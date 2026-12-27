@@ -132,6 +132,16 @@ export function createLootSystem(): GameSystem {
 		ctx.bus.emit('fx:rumble', { strong: 0.15, weak: 0.5, durationMs: 220 });
 	}
 
+	/** Whether the heir can reach something else to use. Giving waits for it: the chest every heir opens first stands beside the house's sign. */
+	function besideAnother(): boolean {
+		const heir = ctx.entities.player?.position;
+		return !!heir && ctx.entities.interactables.all().some((i) => {
+			if (i.id.includes(':give-')) return false;
+			const at = i.position();
+			return Math.hypot(at.x - heir.x, at.z - heir.z) <= i.radius && i.enabled();
+		});
+	}
+
 	/** Everything carried goes home with an heir who stays there for good (#589), loose coins too. */
 	function bankAll(): void {
 		ctx.run.pouch += coins.drain();
@@ -158,7 +168,7 @@ export function createLootSystem(): GameSystem {
 				},
 				labelled: true,
 				position: () => at,
-				enabled: () => nextProject(ctx.kingdom.get().given ?? 0)?.id === project,
+				enabled: () => nextProject(ctx.kingdom.get().given ?? 0)?.id === project && !besideAnother(),
 				interact: giveToVillage,
 			});
 		});

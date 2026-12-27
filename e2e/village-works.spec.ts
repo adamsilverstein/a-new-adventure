@@ -38,3 +38,14 @@ test('one press gives the banked coins to the house, and they stay given', async
 	await page.waitForFunction(() => window.__game?.generation === 2);
 	expect(await saved(page)).toEqual([410, 150]);
 });
+
+test('beside the chest every heir opens first, Interact opens the chest', async ({ page }) => {
+	await bootGame(page, 'works-chest');
+	// The chest's own body holds the heir off, nearer to the coin sign than to it.
+	await game(page, (g) => g.ctx.entities.player.teleport({ x: -10.5, y: 0, z: -3.5 }));
+	await page.evaluate(() => window.__game!.step(2));
+	await page.evaluate(() => window.__game!.press('interact'));
+	await page.evaluate(() => window.__game!.step(2));
+	await page.evaluate(() => window.__game!.press('interact', false));
+	expect(await page.evaluate(() => window.__game!.events)).toContain('note:shown');
+});

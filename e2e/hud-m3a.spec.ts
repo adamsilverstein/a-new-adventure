@@ -12,7 +12,7 @@ type Hook = GameHook & {
 		teach: { mode: string; text: string | null; tried: string[]; held: boolean; left: number };
 		dash: { left: number; max: number };
 		note: string | null;
-		notePage: { page: number; pages: number; text: string; left: number } | null;
+		noteLeft: number;
 		turn: string | null;
 		pouchShort: string | null;
 	};
@@ -97,10 +97,8 @@ function deflectOne(page: Page): Promise<boolean> {
 	});
 }
 
-/** A five-room flood note, about the longest the game writes (#315). */
-const FLOOD_NOTE =
-	'I fell in the reed shallows. The river rose over the willow gate and the old road lies under a hand of water. The reed shallows are a lake now, and the casters keep to the high stones. The mill race broke its banks and took the wheel with it. The ferry landing is under water to the mooring posts, so the ferryman waits on the roof. Heron island is half its size and the shrine stands with its feet wet. The weir is drowned and roaring, and nobody crosses there. Brambles have crept over the pot trail at the forest edge. Grandfather hid a chest in the fallen oak, and it is yours to open. Mind the troll, who is fair if you are. The gauntlets are yours now.';
-
+/** A letter of 20 words, the longest the game shows (#634). */
+const LETTER = 'I fell on the stepping stones. In the woodcutter camp, fire drove the woodcutters out. Their path is still open.';
 /** The founder's note, as the first heir's chest gives it. */
 const FOUNDER_NOTE = 'These gauntlets sealed the treasure. Smash whatever stands in your way, and bring the coins home.';
 
@@ -119,7 +117,7 @@ const noteStands = (page: Page) =>
 			const b = document.querySelector(sel)!.getBoundingClientRect();
 			return b.width > 0 && n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom;
 		});
-		return { top: n.top, bottom: n.bottom, over };
+		return { up: n.height > 0 && getComputedStyle(note).visibility === 'visible', top: n.top, bottom: n.bottom, over };
 	});
 
 const showNote = (page: Page, text: string) => page.evaluate((t) => (window.__game as Hook).emit('note:shown', { text: t, author: 'Bryn' }), text);
@@ -146,40 +144,26 @@ async function learnControls(page: Page): Promise<void> {
 	await expect.poll(async () => (await hud(page)).teach.mode).toBe('none');
 }
 
-/**
- * Every page of `text` stands on screen and clear of the top corners. Pages turn in real seconds, so
- * each later page is shown as a note of its own: a page is laid out the same from whichever sentence it starts at.
- */
-async function expectPagesClear(page: Page, text: string): Promise<void> {
-	// One round trip: the note is laid out inside note:shown, and software GL makes each trip slow.
-	const pages = await page.evaluate((text) => {
-		const g = window.__game as Hook;
-		const note = document.querySelector<HTMLElement>('.hud-note')!;
-		const out: { shown: string; top: number; bottom: number; over: string[] }[] = [];
-		for (let rest = text; rest && out.length < 50; ) {
-			g.emit('note:shown', { text: rest, author: 'Bryn' });
-			// Where it is laid out, not where its rise has it.
-			for (const a of note.getAnimations()) a.finish();
-			const shown = g.hud.notePage!.text;
-			const n = note.getBoundingClientRect();
-			const over = ['.hud-hearts', '.hud-coins', '.hud-dash', '.hud-tr'].filter((sel) => {
-				const b = document.querySelector(sel)!.getBoundingClientRect();
-				return b.width > 0 && n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom;
-			});
-			out.push({ shown, top: n.top, bottom: n.bottom, over });
-			if (!shown || !rest.startsWith(shown)) break;
-			rest = rest.slice(shown.length).trim();
-		}
-		return out;
-	}, text);
-	expect(pages.map((p) => p.shown).join(' ')).toBe(text);
-	const view = page.viewportSize()!;
-	for (const [i, p] of pages.entries()) {
-		expect(p.top, `page ${i + 1} top`).toBeGreaterThanOrEqual(0);
-		expect(p.bottom, `page ${i + 1} bottom`).toBeLessThanOrEqual(view.height);
-		expect(p.over, `page ${i + 1}, at ${Math.round(p.top)} to ${Math.round(p.bottom)}, stands over`).toEqual([]);
-	}
+/** The note stands on screen, clear of the top corners. */
+async function expectNoteClear(page: Page): Promise<void> {
+	const { up, top, bottom, over } = await noteStands(page);
+	// One that has gone stands over nothing.
+	expect(up, 'the note is up').toBe(true);
+	expect(over, `the note, at ${Math.round(top)} to ${Math.round(bottom)}, stands over`).toEqual([]);
+	expect(top).toBeGreaterThanOrEqual(0);
+	expect(bottom).toBeLessThanOrEqual(page.viewportSize()!.height);
 }
+
+/** A room's lesson arriving under a note. In one go: a note goes when the heir leaves a room (#634), so it has to come after the door. */
+const enterUnderNote = (page: Page, room: string, text: string) =>
+	page.evaluate(
+		([room, text]) => {
+			const g = window.__game as Hook;
+			g.do('enterRoom', room);
+			g.emit('note:shown', { text, author: 'Bryn' });
+		},
+		[room, text],
+	);
 
 test.describe('hud M3a', () => {
 	test('the troll shows only its name while it guards, then its bar, the way to spare it, and where next', async ({ page }) => {
@@ -323,11 +307,10 @@ test.describe('hud M3a', () => {
 	test('a deflect hint that arrives under a note is counted when it is first seen, not at the spawn', async ({ page }) => {
 		await bootGame(page, 'hud-deflect-unseen', 'renderer=none');
 		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
-		await showNote(page, 'Mind the troll.');
-		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await enterUnderNote(page, 'reed-shallows', 'Mind the troll.');
 		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
 		expect((await lessons(page)).shown).toBe(0);
-		// The note is read (seven seconds), the hint comes up, and that is the showing.
+		// The note is read (five seconds), the hint comes up, and that is the showing.
 		await expect(page.locator('.hud-note')).toBeHidden({ timeout: 12_000 });
 		await expect(page.locator('#hud-teach')).toBeVisible();
 		await expect.poll(async () => (await lessons(page)).shown).toBe(1);
@@ -335,9 +318,7 @@ test.describe('hud M3a', () => {
 
 	test('a heir who falls before the deflect hint is seen has not spent one of its showings', async ({ page }) => {
 		await bootGame(page, 'hud-deflect-fallen', 'renderer=none');
-		// Long enough at 100% text to outlast the heir.
-		await showNote(page, FLOOD_NOTE);
-		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await enterUnderNote(page, 'reed-shallows', LETTER);
 		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
 		await page.evaluate(() => window.__game!.do('damagePlayer', 10));
 		await page.waitForFunction(() => window.__game!.generation === 2 && window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('generation:started'));
@@ -351,8 +332,7 @@ test.describe('hud M3a', () => {
 	// #393: a bolt sent back behind the note ticked the hidden line, which then came back crossed out for 1.5 s.
 	test('a bolt sent back while the deflect hint waits under a note drops the hint, not struck through later', async ({ page }) => {
 		await bootGame(page, 'hud-deflect-hidden', 'renderer=none');
-		await showNote(page, FLOOD_NOTE);
-		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await enterUnderNote(page, 'reed-shallows', LETTER);
 		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
 		expect(await deflectOne(page)).toBe(true);
 		expect((await hud(page)).teach.mode).toBe('none');
@@ -409,8 +389,7 @@ test.describe('hud M3a', () => {
 	test('a bolt sent back on the frame the note goes drops the unseen deflect hint, and spends no showing', async ({ page }) => {
 		await bootGame(page, 'hud-deflect-note-frame', 'renderer=none');
 		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
-		await showNote(page, 'Mind the troll.');
-		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await enterUnderNote(page, 'reed-shallows', 'Mind the troll.');
 		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
 		// Wait in the page for the frame the note goes, and send the bolt back before the next one.
 		const teach = await page.evaluate(
@@ -443,8 +422,7 @@ test.describe('hud M3a', () => {
 				if (document.querySelector('.hud-live')!.textContent!.includes('to send it back')) (window as unknown as { deflectSaid: number }).deflectSaid++;
 			}).observe(document.querySelector('.hud-live')!, { childList: true, characterData: true, subtree: true });
 		});
-		await showNote(page, FLOOD_NOTE);
-		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await enterUnderNote(page, 'reed-shallows', LETTER);
 		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
 		await expect.poll(() => page.evaluate(() => (window as unknown as { deflectSaid: number }).deflectSaid)).toBe(1);
 		await page.evaluate(() => {
@@ -459,8 +437,7 @@ test.describe('hud M3a', () => {
 	test('a deflect hint replaced by the Cast line before it was seen spends no showing', async ({ page }) => {
 		await bootGame(page, 'hud-deflect-replaced', 'renderer=none');
 		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
-		await showNote(page, 'Mind the troll.');
-		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await enterUnderNote(page, 'reed-shallows', 'Mind the troll.');
 		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
 		// The Cast line, as a first spell found under the note sends it, takes the hint's place.
 		await page.evaluate(() => (window.__game as Hook).emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } }));
@@ -516,77 +493,35 @@ test.describe('hud M3a', () => {
 		await expect(turn).toBeHidden();
 	});
 
-	test('at 200% text a five-room flood note and the new pieces stay on screen', async ({ page }) => {
+	test('at 200% text the longest letter and the new pieces stay on screen', async ({ page }) => {
 		// Only the layout is checked. Drawn in software, the room behind it cost 3 to 7 s for every call into the page.
-		await bootGame(page, 'hud-m3a-200', process.env.PR_MEDIA ? '' : 'renderer=none');
-		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
-		await page.evaluate(
-			({ mods, text }) => {
-				const g = window.__game as Hook;
-				g.do('setSettings', { textScale: 2 });
-				g.emit('magic:changed', { items: ['kingfisher-feather'], stacks: { 'kingfisher-feather': 1 }, mods: { ...mods, dashCharges: 1 } });
-				g.emit('note:shown', { text, author: 'Bryn' });
-				// Where it is laid out, not where its rise has it.
-				for (const a of document.querySelector('.hud-note')!.getAnimations()) a.finish();
-			},
-			{ mods: MODS, text: FLOOD_NOTE },
-		);
-		// Too long for one sheet at this size: it turns its pages, and the whole note is still the note.
-		const state = await hud(page);
-		expect(state.note).toBe(FLOOD_NOTE);
-		expect(state.notePage!.pages).toBeGreaterThan(1);
-		expect(FLOOD_NOTE.startsWith(state.notePage!.text)).toBe(true);
-		await expect(page.locator('.hud-note-page')).toHaveText(`1 / ${state.notePage!.pages}`);
-		await expect(page.locator('.hud-note')).toContainText('Bryn');
-		const view = page.viewportSize()!;
-		for (const sel of ['.hud-note', '.hud-dash', '.hud-hearts']) {
-			const box = (await page.locator(sel).boundingBox())!;
-			expect(box.y, `${sel} top`).toBeGreaterThanOrEqual(0);
-			expect(box.y + box.height, `${sel} bottom`).toBeLessThanOrEqual(view.height);
-			expect(box.x + box.width, `${sel} right`).toBeLessThanOrEqual(view.width);
-		}
-		if (process.env.PR_MEDIA) await page.screenshot({ path: 'docs/pr-media/286/note-200.png' });
-		// The note never climbs over the hearts, the coins or the dash wings.
-		const note = (await page.locator('.hud-note').boundingBox())!;
-		for (const sel of ['.hud-hearts', '.hud-coins', '.hud-dash']) {
-			const box = (await page.locator(sel).boundingBox())!;
-			const overlap = note.x < box.x + box.width && box.x < note.x + note.width && note.y < box.y + box.height && box.y < note.y + note.height;
-			expect(overlap, `note over ${sel}`).toBe(false);
-		}
-		// Each page waits to be read, then the next comes. With the controls panel out of its way (#379) page 1 holds
-		// more words, each worth 0.35 s of reading: the wait follows the page.
-		const reading = state.notePage!.text.split(/\s+/).length * 350;
-		test.setTimeout(60_000 + reading);
-		await expect(page.locator('.hud-note-page')).toHaveText(`2 / ${state.notePage!.pages}`, { timeout: 20_000 + reading });
-		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
-	});
-
-	// CI's fallback serif breaks the note's pages differently, and a full page stood over the coins while the controls panel was under it.
-	// A shorter window does the same with any font: a page is only as tall as the room it has (#376), and the panel waits for the note (#379).
-	test('at 200% text in a shorter window every page of the note keeps under the top corners, and the controls panel waits', async ({ page }) => {
-		await page.setViewportSize({ width: 1280, height: 660 });
-		await bootGame(page, 'hud-m3a-200-short', 'renderer=none');
+		await bootGame(page, 'hud-m3a-200', 'renderer=none');
 		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
 		await page.evaluate((mods) => {
 			const g = window.__game as Hook;
 			g.do('setSettings', { textScale: 2 });
 			g.emit('magic:changed', { items: ['kingfisher-feather'], stacks: { 'kingfisher-feather': 1 }, mods: { ...mods, dashCharges: 1 } });
 		}, MODS);
-		await expect(page.locator('.hud-teach')).toBeVisible();
-		await showNote(page, FLOOD_NOTE);
-		await expect(page.locator('.hud-teach')).toBeHidden();
-		expect((await hud(page)).note).toBe(FLOOD_NOTE);
-		await expectPagesClear(page, FLOOD_NOTE);
+		await showNote(page, LETTER);
+		await expectNoteClear(page);
+		await expect(page.locator('.hud-note')).toContainText(LETTER);
+		await expect(page.locator('.hud-note')).toContainText('Bryn');
+		const view = page.viewportSize()!;
+		for (const sel of ['.hud-dash', '.hud-hearts']) {
+			const box = (await page.locator(sel).boundingBox())!;
+			expect(box.y, `${sel} top`).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width, `${sel} right`).toBeLessThanOrEqual(view.width);
+		}
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 	});
 
-	// The smallest window at the largest text: with the controls panel under it no page was short enough, so the note stood over the hearts,
-	// the coins and the generation. The panel is what gives way (#379).
+	// The smallest window at the largest text: with the controls panel under it the note stood over the hearts, the coins
+	// and the generation. The panel is what gives way (#379).
 	for (const [name, text] of [
 		['founder', FOUNDER_NOTE],
-		['flood', FLOOD_NOTE],
+		['longest', LETTER],
 	] as const) {
-		test(`at 960x540 and 200% text the ${name}'s note keeps under the top corners, with the controls panel due`, async ({ page }) => {
+		test(`at 960x540 and 200% text the ${name} letter keeps under the top corners, with the controls panel due`, async ({ page }) => {
 			await page.setViewportSize({ width: 960, height: 540 });
 			await bootGame(page, `hud-m3a-small-${name}`, 'renderer=none');
 			await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
@@ -597,81 +532,23 @@ test.describe('hud M3a', () => {
 			await showNote(page, text);
 			await expect(page.locator('.hud-teach')).toBeHidden();
 			expect((await hud(page)).teach).toMatchObject({ mode: 'controls', held: true });
-			await expectPagesClear(page, text);
+			await expectNoteClear(page);
 			await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 		});
 	}
 
-	// #394: only a text-size change laid the note out again, so a window made smaller left the page it had over the hearts, coins and generation.
-	test('at 200% text a note up while the window shrinks to 960x540 is laid out again, clear of the top corners', async ({ page }) => {
-		// PR media: `PR_MEDIA=after npx playwright test hud-m3a -g shrinks` (or `before`, on main) shoots the note after the resize.
-		const media = process.env.PR_MEDIA;
+	// #394: a window made smaller left the note it had over the hearts, coins and generation.
+	test('at 200% text a note up while the window shrinks to 960x540 stays clear of the top corners', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 720 });
-		await bootGame(page, 'hud-m3a-shrink', media ? '' : 'renderer=none');
+		await bootGame(page, 'hud-m3a-shrink', 'renderer=none');
 		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
-		await showNote(page, FLOOD_NOTE);
-		const wide = (await hud(page)).notePage!;
-		expect(wide.page).toBe(1);
-		expect((await noteStands(page)).over).toEqual([]);
-
+		await showNote(page, LETTER);
+		await expectNoteClear(page);
 		await page.setViewportSize({ width: 960, height: 540 });
 		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-		if (media) {
-			await page.locator('.hud-note').evaluate((e) => e.getAnimations().forEach((a) => a.finish()));
-			await page.screenshot({ path: `docs/pr-media/394/note-shrunk-960-200-${media}.png` });
-		}
-		const stands = await noteStands(page);
-		expect(stands.over, `the note, at ${Math.round(stands.top)} to ${Math.round(stands.bottom)}, stands over`).toEqual([]);
-		expect(stands.top).toBeGreaterThanOrEqual(0);
-		expect(stands.bottom).toBeLessThanOrEqual(540);
-		// Still the first page, from the same first sentence, with more pages to turn now that each holds less.
-		const small = (await hud(page)).notePage!;
-		expect(small.page).toBe(1);
-		expect(small.pages).toBeGreaterThan(wide.pages);
-		expect(wide.text.startsWith(small.text)).toBe(true);
+		await expectNoteClear(page);
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
-	});
-
-	test('at 200% text a note on its second page when the window grows is laid out again from that page, none skipped', async ({ page }) => {
-		await page.setViewportSize({ width: 960, height: 540 });
-		await bootGame(page, 'hud-m3a-grow', 'renderer=none');
-		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
-		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
-		await showNote(page, FLOOD_NOTE);
-		const first = (await hud(page)).notePage!;
-		const reading = first.text.split(/\s+/).length * 350;
-		test.setTimeout(60_000 + reading);
-		await expect(page.locator('.hud-note-page')).toHaveText(`2 / ${first.pages}`, { timeout: 20_000 + reading });
-		const second = (await hud(page)).notePage!;
-
-		await page.setViewportSize({ width: 1280, height: 720 });
-		// The page in view holds more now, so there are fewer to turn.
-		await expect.poll(async () => (await hud(page)).notePage!.pages).toBeLessThan(first.pages);
-		const grown = (await hud(page)).notePage!;
-		expect(grown.page).toBe(2);
-		expect(grown.text.startsWith(second.text)).toBe(true);
-		expect(FLOOD_NOTE.startsWith(`${first.text} ${grown.text}`)).toBe(true);
-		const stands = await noteStands(page);
-		expect(stands.over, `the note, at ${Math.round(stands.top)} to ${Math.round(stands.bottom)}, stands over`).toEqual([]);
-		expect(stands.top).toBeGreaterThanOrEqual(0);
-		expect(stands.bottom).toBeLessThanOrEqual(720);
-		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
-	});
-
-	// A drag sends many resize events, and each laid the page out with its reading time new (#401 review).
-	test('a resize while a note is up keeps the time already spent reading it', async ({ page }) => {
-		await bootGame(page, 'hud-note-relay-time', 'renderer=none');
-		// One page at either size, so its reading time is the same at both.
-		await showNote(page, FOUNDER_NOTE);
-		const full = (await hud(page)).notePage!.left;
-		await expect.poll(async () => (await hud(page)).notePage!.left, { timeout: 10_000 }).toBeLessThan(full - 2);
-		const before = (await hud(page)).notePage!.left;
-		await page.setViewportSize({ width: 1100, height: 640 });
-		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-		const after = (await hud(page)).notePage!;
-		expect(after.pages).toBe(1);
-		expect(after.left).toBeLessThanOrEqual(before);
 	});
 
 	test('a hint that arrives under a note already up waits, and does not move the note', async ({ page }) => {
@@ -680,7 +557,7 @@ test.describe('hud M3a', () => {
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
 		// Let the first-run panel go, so the note stands alone.
 		await learnControls(page);
-		await showNote(page, FLOOD_NOTE);
+		await showNote(page, LETTER);
 		const settled = async () => {
 			await page.locator('.hud-note').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
 			return (await page.locator('.hud-note').boundingBox())!;
@@ -691,7 +568,7 @@ test.describe('hud M3a', () => {
 		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'cast', held: true, text: null });
 		await expect(page.locator('.hud-teach')).toBeHidden();
 		expect(await settled()).toEqual(before);
-		await expectPagesClear(page, FLOOD_NOTE);
+		await expectNoteClear(page);
 		// Its six seconds start when it can be seen.
 		const { left } = (await hud(page)).teach;
 		await showNote(page, 'Mind the troll.');
@@ -720,7 +597,7 @@ test.describe('hud M3a', () => {
 		await page.waitForTimeout(1500);
 		await page.keyboard.up('KeyD');
 		expect((await hud(page)).teach).toMatchObject({ left: held.left, tried: [] });
-		// The note is read (seven seconds), and the panel is back with what it had.
+		// The note is read (five seconds), and the panel is back with what it had.
 		await expect(page.locator('.hud-note')).toBeHidden({ timeout: 12_000 });
 		await expect(page.locator('.hud-teach')).toBeVisible();
 		const back = (await hud(page)).teach;
@@ -822,53 +699,4 @@ test('media: the troll bar, the toll, the deflect hint, dash wings and the river
 	await card('silt', 'Bryn fell in the reed shallows. The river sank back and left silt over the mill race.');
 	await page.waitForTimeout(900);
 	await shot('turn-silt');
-});
-
-/** PR media for #379: `PR_MEDIA=mac-after npx playwright test hud-m3a -g "media: the note"` shoots the note with the controls panel due, and prints where each stands. */
-test('media: the note and the controls panel at 200% text', async ({ page }) => {
-	test.skip(!process.env.PR_MEDIA, 'PR media only');
-	test.setTimeout(180_000);
-	const tag = process.env.PR_MEDIA;
-	const measure = (name: string) =>
-		page.evaluate((name) => {
-			const box = (sel: string) => {
-				const e = document.querySelector<HTMLElement>(sel);
-				if (!e || e.hidden) return null;
-				for (const a of e.getAnimations()) a.finish();
-				const r = e.getBoundingClientRect();
-				return `${Math.round(r.top)} to ${Math.round(r.bottom)}`;
-			};
-			return `${name}: note ${box('.hud-note')}, panel ${box('.hud-teach')}, hearts ${box('.hud-hearts')}, coins ${box('.hud-coins')}, generation ${box('.hud-tr')}`;
-		}, name);
-	const shoot = async (name: string) => {
-		console.log(await measure(name));
-		await page.screenshot({ path: `docs/pr-media/379/${name}-${tag}.png` });
-	};
-	await page.setViewportSize({ width: 960, height: 540 });
-	await bootGame(page, 'hud-m3a-media-379');
-	await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
-	await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
-	await expect(page.locator('.hud-teach')).toBeVisible();
-	await showNote(page, FOUNDER_NOTE);
-	await page.waitForTimeout(600);
-	await shoot('founder-960-200');
-	await showNote(page, FLOOD_NOTE);
-	await page.waitForTimeout(600);
-	await shoot('flood-960-200');
-
-	// A hint arriving under a note already up, at 1280x720.
-	await page.setViewportSize({ width: 1280, height: 720 });
-	await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
-	await page.reload();
-	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
-	await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
-	await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
-	await learnControls(page);
-	await showNote(page, FLOOD_NOTE);
-	await page.waitForTimeout(600);
-	await shoot('late-1280-200-note-alone');
-	await page.evaluate(() => (window.__game as Hook).emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } }));
-	await page.waitForTimeout(600);
-	await shoot('late-1280-200-cast-arrives');
-	await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 });

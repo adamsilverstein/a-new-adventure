@@ -186,7 +186,7 @@ export function findLine(find: HeirFind): string {
 	return t('family.found', { item: inSentence(itemName(find.itemId)) });
 }
 
-/** The Family tab: one card per heir, oldest first, each focusable so a pad can scroll the list. */
+/** The Family tab: one card per heir, oldest first, with the whole letter each left (#634), each focusable so a pad can scroll the list. */
 export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Record<RoomId, RoomDef>): void {
 	list.replaceChildren();
 	for (const heir of heirs) {
@@ -207,6 +207,7 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 			{ className: `family-heir family-${heir.fate}`, tabIndex: 0, id: `family-${heir.generation}` },
 			portrait(heir.look, heir.name, heir.generation),
 			el('div', { className: 'family-text' }, el('p', { className: 'family-gen' }, t('family.generation', { generation: heir.generation })), name, el('p', { className: 'family-fate' }, fateText(heir, rooms)), facts),
+			...(heir.letter ? [el('figure', { className: 'family-letter' }, el('figcaption', {}, t('family.letter')), el('blockquote', {}, heir.letter))] : []),
 		);
 		card.setAttribute('aria-labelledby', `family-${heir.generation}-name`);
 		name.id = `family-${heir.generation}-name`;

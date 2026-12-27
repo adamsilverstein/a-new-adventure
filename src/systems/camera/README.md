@@ -4,7 +4,7 @@ Fixed three-quarter overhead camera that follows the heir and frames each room; 
 
 | | |
 |---|---|
-| Emits | `cinematic:started`, `cinematic:ended` |
+| Emits | `cinematic:started`, `cinematic:skipped`, `cinematic:ended` |
 | Consumes | `room:entered` (snap and reframe), `cinematic:request`, `kingdom:reset` |
 | Writes | `ctx.camera` transform and fov (sole writer); swaps materials on meshes it cuts away (restored afterwards) |
 | Reads | `ctx.entities.player`, `ctx.camera.userData.shake`, room sizes from `world/rooms` |
@@ -26,9 +26,19 @@ Every frame, rays from the camera to the heir's waist and head find meshes in th
 - If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
 - Debug: `__game.camera` gives `position`, `focus`, `cutaway` (count) and `cut` (mesh names).
 
+## The heir's death (#637)
+
+Over the first second of `ctx.time.fall` the camera comes in from wherever it is to 6 m from the body, which player/ has dropped clear of walls and foes (`fall-way.ts`). It looks a little below them, so hud/'s words fit under. It runs on real time, not steps: at a quarter speed a step comes only every fourth frame. With `prefers-reduced-motion` it stays put. It wins over the duel framing and over any shot, which ends as the heir dies.
+
+## The duel framing (#635, [`duel.ts`](duel.ts))
+
+From `guardian:encountered` (unless it is friendly) until `guardian:resolved` or the room is left, the follow pose holds the heir and the whole guardian: it moves off the heir, and pulls out to 1.45 times the usual distance at most, by just enough. From 13 m apart that fades, and from 19 m on it follows the heir alone (`DUEL_RANGE`, `DUEL_FADE`), so no step swings the picture. `__game.camera.distance` is the live distance.
+
 ## Cinematics
 
 Any system may emit `cinematic:request { id, focus, distance, pushMs, holdMs }`. camera/ emits `cinematic:started { id }`, eases from the game framing to `focus` at `distance` and a 20 degree pitch (`cinematic.ts`) over `pushMs`, holds for `holdMs`, eases back over `pushMs`, then emits `cinematic:ended { id }`. player/ ignores input in between.
+
+With a `path` (keys of `atMs`, `focus`, `distance`, `pitchDeg` and `yawDeg`) it cuts to the first key instead and flies along them for `pushMs + holdMs`, then returns as above; `pushMs: 0` cuts back. Two keys at one time are a cut. The heir is not drawn while the camera passes within 5 m of them. A skip emits `cinematic:skipped { id }` and returns from wherever the camera is; leaving the room ends any shot at once.
 
 ```mermaid
 flowchart LR

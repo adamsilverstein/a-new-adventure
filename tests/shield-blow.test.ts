@@ -20,7 +20,7 @@ async function setup(left: number) {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'shield-test', 1);
 	kingdom.update((k) => void (k.gift = { kind: 'shield', tier: 2, left, from: 'Bryn' }));
-	const time = { inHitStop: false, elapsed: 0 };
+	const time = { inHitStop: false, elapsed: 0, slow: 1 };
 	const scene = new Scene();
 	const ctx = {
 		scene, bus, kingdom, time,

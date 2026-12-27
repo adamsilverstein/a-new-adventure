@@ -67,4 +67,32 @@ describe('cinematic push-in', () => {
 		expect(skippable.done).toBe(true);
 		expect(skippable.pose(start)).toEqual(start);
 	});
+
+	describe('on a path', () => {
+		const key = (atMs: number, distance: number, yawDeg = 0) => ({ atMs, focus: { x: 0, y: 2, z: 0 }, distance, pitchDeg: 0, yawDeg });
+		const path = [key(0, 9, 90), key(1000, 5), key(1000, 8), key(2000, 6)];
+		const start = gamePose({ x: 0, y: 0, z: 0 });
+
+		it('opens on its first pose, cuts where two keys share a time, and returns to the live framing', () => {
+			const cine = new Cinematic({ ...request, pushMs: 500, holdMs: 1500, path }, start);
+			expect(cine.pose(start).distance).toBe(9);
+			// From the east: the camera is out along +x.
+			expect(posePosition(cine.pose(start)).x).toBeCloseTo(9);
+			cine.advance(999);
+			expect(cine.pose(start).distance).toBeCloseTo(5, 1);
+			cine.advance(2);
+			expect(cine.pose(start).distance).toBeCloseTo(8, 1);
+			cine.advance(1499);
+			expect(cine.done).toBe(true);
+			expect(cine.pose(start)).toEqual(start);
+		});
+
+		it('a skip sets off from where it has got to', () => {
+			const cine = new Cinematic({ ...request, pushMs: 500, holdMs: 1500, skipAfterMs: 0, path }, start);
+			cine.advance(500);
+			const was = cine.pose(start);
+			cine.skip();
+			expect(cine.pose(start)).toEqual(was);
+		});
+	});
 });

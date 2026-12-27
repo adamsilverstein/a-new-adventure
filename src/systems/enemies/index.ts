@@ -729,7 +729,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				});
 			}
 		},
-		frame(_alpha, realDt) {
+		frame(_alpha, frameDt) {
+			const realDt = frameDt * ctx.time.slow;
 			const boats = [...enemies.values()].filter((e) => e.tank).map((e) => e.brain);
 			const { colourSafe } = ctx.settings.get();
 			const behind = (at: { x: number; z: number }) => boats.some((b) => behindBoat(at, b, ctx.camera.position));

@@ -18,8 +18,8 @@ const base: RoomStateDef = {
 		{ id: 'tree-out-2', kind: 'tree', x: 6.6, z: -5, w: 1.2, d: 1.2 },
 		{ id: 'tree-out-3', kind: 'tree', x: -6.6, z: -9, w: 1.2, d: 1.2 },
 		{ id: 'tree-out-4', kind: 'tree', x: 6.4, z: 9.8, w: 1.2, d: 1.2 },
-		// A fallen log across the west half of the trail.
-		{ id: 'fallen-log', kind: 'rubble', x: -2, z: 3.6, w: 5, d: 0.7, h: 0.5 },
+		// A fallen log across the west half of the trail, its end short of the line from door to door.
+		{ id: 'fallen-log', kind: 'rubble', x: -2.6, z: 3.6, w: 4, d: 0.7, h: 0.5 },
 		// A shallow stream to wade (visual only).
 		{ id: 'stream', kind: 'water', x: 0, z: 0.5, w: 16, d: 2.2 },
 	],

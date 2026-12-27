@@ -9,7 +9,8 @@ import { Fall } from './fall';
  */
 export interface LoopCallbacks {
 	/** Called before each batch of fixed steps; latch input here. */
-	beginFrame?(realDtMs: number): void;
+	/** `nowMs` is the frame's own time, uncapped; a hand-stepped frame has none. */
+	beginFrame?(realDtMs: number, nowMs?: number): void;
 	/** Fixed simulation step, in scaled seconds. */
 	step(dt: number): void;
 	/** Render with interpolation alpha in [0, 1) and real elapsed seconds. */
@@ -117,7 +118,7 @@ export class FixedLoop {
 	advance(nowMs: number): void {
 		const realDt = this.lastMs === null ? 0 : Math.min((nowMs - this.lastMs) / 1000, this.maxFrameSeconds);
 		this.lastMs = nowMs;
-		this.callbacks.beginFrame?.(realDt * 1000);
+		this.callbacks.beginFrame?.(realDt * 1000, nowMs);
 
 		this.time.fall.update(realDt * this.time.speed);
 		this.time.passLinger(realDt * this.time.speed);

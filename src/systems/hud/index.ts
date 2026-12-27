@@ -595,7 +595,7 @@ export function createHudSystem(): GameSystem {
 		ctx.bus.emit('run:continue', { generation: ctx.kingdom.get().generation });
 	}
 
-	/** Someone in the room is up, a guardian is fighting, or a surprise is on its way. */
+	/** Someone in the room is up, a guardian is fighting, or an ambush is on its way. */
 	function fight(): boolean {
 		const { currentRoomId, damageables } = ctx.entities;
 		return bossFight || surprise || damageables.all().some((d) => d.kind === 'enemy' && d.roomId === currentRoomId && d.health > 0 && (d.awake?.() ?? true));
@@ -1134,7 +1134,8 @@ export function createHudSystem(): GameSystem {
 
 			// Coins knocked out of the pouch: in a boss fight said here, clear of the boss, and by loot/ over the heir otherwise.
 			c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on));
-			c.bus.on('surprise:warned', () => void (surprise = true));
+			// The river's own surprise has a chest on its bare bed to open before the wave, so its prompt stays.
+			c.bus.on('surprise:warned', ({ event }) => void (surprise = event !== 'ebb'));
 			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => void (surprise = false));
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
 				if (sourceId !== 'pouch' || !bossFight) return;

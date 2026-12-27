@@ -42,6 +42,8 @@ export function createCameraSystem(): GameSystem {
 	let ctx: GameContext;
 	/** Smoothed look-at point on the ground, before shake. */
 	const focus = new Vector3();
+	/** Where the picture looks: `focus`, but eased towards the edge of the clear part in a fight. */
+	const shown = new Vector3();
 	const desired = new Vector3();
 	const cutaway = new Cutaway();
 	const targets = [new Vector3(), new Vector3()];
@@ -128,7 +130,7 @@ export function createCameraSystem(): GameSystem {
 			c.bus.on('cinematic:request', (request) => {
 				// A new request cuts the running one short; it starts from wherever the camera is now.
 				if (cinematic) c.bus.emit('cinematic:ended', { id: cinematic.request.id });
-				const from = cinematic ? cinematic.pose(gamePose(focus, distance)) : gamePose(focus, distance);
+				const from = cinematic ? cinematic.pose(gamePose(shown, distance)) : gamePose(shown, distance);
 				cinematic = new Cinematic(request, from);
 				c.bus.emit('cinematic:started', { id: request.id });
 			});
@@ -145,7 +147,7 @@ export function createCameraSystem(): GameSystem {
 			c.bus.on('player:died', () => {
 				if (!cinematic) return;
 				const { id } = cinematic.request;
-				fallFrom = cinematic.pose(gamePose(focus, distance));
+				fallFrom = cinematic.pose(gamePose(shown, distance));
 				cinematic = null;
 				c.bus.emit('cinematic:ended', { id });
 			});
@@ -153,7 +155,7 @@ export function createCameraSystem(): GameSystem {
 			c.debug.expose('cinematic', () => (cinematic ? cinematic.request.id : null));
 			c.debug.expose('camera', () => ({
 				position: { x: c.camera.position.x, y: c.camera.position.y, z: c.camera.position.z },
-				focus: { x: focus.x, y: focus.y, z: focus.z },
+				focus: { x: shown.x, y: shown.y, z: shown.z },
 				distance,
 				cutaway: cutaway.count,
 				cut: cutaway.names(),
@@ -176,6 +178,8 @@ export function createCameraSystem(): GameSystem {
 		},
 		frame(_alpha, realDt) {
 			if (foeId) clear.follow(ctx.overlay, realDt, snap);
+			// A fight that has just ended leaves the picture where it was eased to.
+			if (!foe) focus.copy(shown);
 			const want = desiredFocus();
 			if (!want) return;
 			const wide = want.y;
@@ -194,12 +198,15 @@ export function createCameraSystem(): GameSystem {
 			if (foe) {
 				// It follows and pulls out behind the heir, and neither lag may leave them under the HUD.
 				// Where they are drawn, not where the last step left them: between steps those differ, and the picture would shake.
+				// Kept out of `focus`: easing what was eased the frame before would hang on how long the frames are.
 				const held = holdHeir(focus, drawnAt(player), distance, RIG, ctx.camera.aspect, clear.now, HOLD_SOFT);
-				focus.set(held.x, 0, held.z);
+				shown.set(held.x, 0, held.z);
+			} else {
+				shown.copy(focus);
 			}
 			const calm = prefersReducedMotion();
 			if (!on) fallFrom = null;
-			const game = gamePose(focus, distance);
+			const game = gamePose(shown, distance);
 			let pose = cinematic ? cinematic.pose(game) : game;
 			// Last, so it wins over a guardian's framing and over any shot.
 			if (near > 0 && !calm) pose = blendPose(fallFrom ?? pose, fallenPose(player), near);

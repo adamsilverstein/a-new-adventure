@@ -269,10 +269,9 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 
 	function drape(cape: Mesh): void {
 		loose?.dispose();
-		const busy = othersUp();
-		loose = new LooseCape(cape, busy);
-		ctx.scene.add(cape);
-		if (!busy) ctx.time.linger(CAPE_MOMENT);
+		loose = new LooseCape(cape);
+		ctx.scene.add(loose.group);
+		if (!othersUp()) ctx.time.linger(CAPE_MOMENT);
 	}
 
 	/** The one with the cape is beaten: the grudge is over, and what it took comes back. */
@@ -967,7 +966,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				e.view.setTelegraph(telling(b));
 				e.view.hidden?.(behind(b), colourSafe);
 				e.view.animate(realDt, e.from ? Math.min(1, arrived * 4) : arrived, frozen);
-				e.thief?.frame(realDt, heir && Math.hypot(b.x - heir.x, b.z - heir.z), ctx.camera);
+				e.thief?.frame(realDt, heir, heir ? Math.hypot(b.x - heir.x, b.z - heir.z) : Infinity, ctx.camera);
 			}
 			for (const g of swarms.values()) {
 				const sw = g.swarm;
@@ -1000,7 +999,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				if (!live?.length) return null;
 				return { x: live.reduce((a, m) => a + m.x, 0) / live.length, y: HEAD_Y, z: live.reduce((a, m) => a + m.z, 0) / live.length };
 			});
-			if (loose && !loose.frame(frozen ? 0 : realDt)) {
+			if (loose && !loose.frame(frozen ? 0 : realDt, heir && ctx.entities.player, ctx.camera)) {
 				loose.dispose();
 				loose = null;
 			}

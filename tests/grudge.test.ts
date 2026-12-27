@@ -91,7 +91,7 @@ async function boot(storage = new MemoryStorage()) {
 	};
 	const piles = () => (debug.snapshot().loot as { relics: string[] }).relics;
 	const loose = () => (debug.snapshot().loot as { looseValue: number }).looseValue;
-	const capes = () => scene.children.filter((o) => o.name === 'enemy:cape').length;
+	const capes = () => scene.children.filter((o) => o.name === 'enemy:loose-cape').length;
 	const said: string[] = [];
 	bus.on('bark:show', ({ id, text }) => id === 'grudge.home' && said.push(text));
 	return { lingered, capes, said, bus, kingdom, storage, run, enter, fall, comeHome, enemies, thief, beat, hurt, beaten, piles, loose, grudge: () => kingdom.get().grudge };

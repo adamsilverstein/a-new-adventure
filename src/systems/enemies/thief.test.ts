@@ -1,7 +1,7 @@
-import { Group, Object3D, PerspectiveCamera, SpriteMaterial } from 'three';
-import { afterEach, expect, it, vi } from 'vitest';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, SpriteMaterial, Vector3 } from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nameplate, nameplateBox } from '@core/nameplate';
-import { ThiefName } from './thief';
+import { LooseCape, ThiefName } from './thief';
 
 // There is no canvas in Node to letter it on.
 vi.mock('@art/caption', () => ({
@@ -24,14 +24,16 @@ function setUp(up: number) {
 	camera.updateMatrixWorld();
 	const body = new Group();
 	const name = new ThiefName({ name: 'Bramblejaw', heirName: 'Aldric', kind: 'caster' }, body);
+	const heir = { x: 8, z: 0 };
 	const run = (seconds: number, away = 5) => {
-		for (let t = 0; t < seconds; t += DT) name.frame(DT, away, camera);
+		// The heir stands out of the name's way unless a test moves them.
+		for (let t = 0; t < seconds; t += DT) name.frame(DT, heir, away, camera);
 	};
 	const move = (to: number) => {
 		camera.position.y = -10 * to;
 		camera.updateMatrixWorld();
 	};
-	return { camera, name, run, move, label: body.children[0]! };
+	return { camera, heir, name, run, move, label: body.children[0]! };
 }
 
 it('puts the name over the head, and under the feet when it would be cut off at the top (#638)', () => {
@@ -63,4 +65,69 @@ it('is gone for good once the fight starts, and gives the arrows their place bac
 	t.name.hide();
 	t.run(1);
 	expect([t.label.visible, nameplate.shown]).toEqual([false, null]);
+});
+
+it('goes, and stays gone, once it would lie over the heir', () => {
+	const t = setUp(0);
+	t.run(0.5);
+	expect(t.label.visible).toBe(true);
+	// Between the camera and the enemy, so the name is across them.
+	t.heir.x = 0;
+	t.heir.z = 5;
+	t.run(0.5);
+	expect(t.label.visible).toBe(false);
+	t.heir.x = 8;
+	t.run(1);
+	expect(t.label.visible).toBe(false);
+});
+
+describe('the cape coming loose', () => {
+	const camera = new PerspectiveCamera();
+	const rig = () => {
+		const mesh = new Mesh(new BoxGeometry(1, 1.2, 0.2, 4, 6).translate(0, 0.6, 0), new MeshStandardMaterial());
+		mesh.position.set(0, 0, -2);
+		const cape = new LooseCape(mesh);
+		const heir = { position: new Vector3(), facing: new Vector3(0, 0, -1) };
+		/** The middle of the collar. */
+		const collar = () => new Vector3(0, 1.2, 0).applyQuaternion(mesh.quaternion).multiplyScalar(mesh.scale.x).add(mesh.position);
+		return { mesh, cape, heir, collar, glint: cape.group.children[1]! };
+	};
+
+	it("flies up and over to the heir's shoulders, wherever they have gone, and goes out there in a glint", () => {
+		const { mesh, cape, heir, collar, glint } = rig();
+		let top = 0;
+		let seconds = 0;
+		while (mesh.visible && seconds < 2) {
+			heir.position.x += 0.03;
+			cape.frame(DT, heir, camera);
+			if (mesh.visible) top = Math.max(top, collar().y);
+			seconds += DT;
+		}
+		expect(top).toBeGreaterThan(1.6);
+		expect(collar().distanceTo(new Vector3(heir.position.x, 1.15, 0))).toBeLessThan(0.25);
+		expect(glint.visible).toBe(true);
+		expect(glint.position.x).toBeCloseTo(heir.position.x);
+		while (cape.frame(DT, heir, camera)) seconds += DT;
+		expect(seconds).toBeLessThan(0.8);
+	});
+
+	it('fades where it came off when there is no heir to go to', () => {
+		const { mesh, cape, glint } = rig();
+		while (cape.frame(DT, null, camera));
+		expect(mesh.position.toArray()).toEqual([0, 0, -2]);
+		expect((mesh.material as MeshStandardMaterial).opacity).toBe(0);
+		expect(glint.visible).toBe(false);
+	});
+
+	it('fades where it came off with reduced motion', () => {
+		vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+		vi.stubGlobal('matchMedia', () => ({ matches: true }));
+		try {
+			const { mesh, cape, heir } = rig();
+			while (cape.frame(DT, heir, camera));
+			expect(mesh.position.toArray()).toEqual([0, 0, -2]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 });

@@ -287,6 +287,7 @@ export function createSettingsSystem(): GameSystem {
 		for (const id of TABS) {
 			const button = el('button', { type: 'button', id: `tab-${id}`, className: 'ana-tab' }, t(`settings.tab.${id}`));
 			button.setAttribute('role', 'tab');
+			button.dataset.label = t(`settings.tab.${id}`);
 			button.setAttribute('aria-controls', `panel-${id}`);
 			button.addEventListener('click', () => showTab(id));
 			button.addEventListener('keydown', (e) => {
@@ -900,6 +901,7 @@ export function createSettingsSystem(): GameSystem {
 			const next = mapNeighbour(active, cmd as 'up' | 'down' | 'left' | 'right');
 			if (next) return next.focus();
 		}
+		if (active?.classList.contains('family-heir') && (cmd === 'up' || cmd === 'down') && readCard(active, cmd === 'down' ? 1 : -1)) return;
 		switch (cmd) {
 			case 'prevTab':
 			case 'nextTab':
@@ -945,6 +947,18 @@ export function createSettingsSystem(): GameSystem {
 			case 'close':
 				return close();
 		}
+	}
+
+	/** An heir's card can stand taller than the list, with their letter on it (#634): read to its end before the next one. False when there is no more of it that way. */
+	function readCard(card: HTMLElement, dir: 1 | -1): boolean {
+		const list = card.closest<HTMLElement>('.ana-menu-body');
+		if (!list) return false;
+		const view = list.getBoundingClientRect();
+		const box = card.getBoundingClientRect();
+		const more = dir > 0 ? box.bottom - view.bottom : view.top - box.top;
+		if (more <= 1) return false;
+		list.scrollBy({ top: dir * Math.min(more, view.height * 0.75) });
+		return true;
 	}
 
 	/**

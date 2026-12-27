@@ -7,6 +7,7 @@ import type { RoomId, Vec2, Vec3 } from '@core/types';
 import { Group, Vector3 } from 'three';
 import { MouseAim, pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
+import { FALLEN_LENGTH, fallWay } from './fall-way';
 import { Stride } from './stride';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import { uprightRoll } from './upright';
@@ -36,6 +37,8 @@ export function createPlayerSystem(): GameSystem {
 	let known = new Set<RoomId>();
 	/** A guardian here that is no friend, met and not yet settled with. */
 	let guarded = false;
+	/** A surprise is on its way or under way (#588), even between its waves. */
+	let surprised = false;
 
 	const root = new Group();
 	root.name = 'heir';
@@ -99,7 +102,7 @@ export function createPlayerSystem(): GameSystem {
 	function quiet(): boolean {
 		const { entities, kingdom } = ctx;
 		const id = entities.currentRoomId;
-		if (!id || entities.hurried || entities.foesAwake || guarded) return false;
+		if (!id || entities.hurried || entities.foesAwake || guarded || surprised) return false;
 		// Changed for this heir, it is a new room again.
 		return known.has(id) && kingdom.room(id).changedInGeneration !== kingdom.get().generation;
 	}
@@ -128,6 +131,22 @@ export function createPlayerSystem(): GameSystem {
 			knockback: s.knockback,
 			...(s.combo === -1 && { dashStrike: true as const }),
 		});
+	}
+
+	/** Clear floor from the heir that way, up to a body's length. */
+	function openFloor(way: Vec2): number {
+		const { rapier, world } = ctx.physics;
+		const ray = new rapier.Ray({ x: root.position.x, y: 0.4, z: root.position.z }, flat(way));
+		const hit = world.castRay(ray, FALLEN_LENGTH, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static | Layer.breakable));
+		return hit?.timeOfImpact ?? FALLEN_LENGTH;
+	}
+
+	function drop(): void {
+		const near = ctx.entities.damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === ctx.entities.currentRoomId);
+		const others = near.map((d) => ({ x: d.position().x - root.position.x, z: d.position().z - root.position.z, radius: d.radius }));
+		const way = fallWay(handle.facing, openFloor, others);
+		handle.facing.set(way.x, 0, way.z);
+		visual.dead = true;
 	}
 
 	function nearestInteractable(): Interactable | null {
@@ -187,7 +206,7 @@ export function createPlayerSystem(): GameSystem {
 				onDeath: () => {
 					handle.controllable = false;
 					handle.dashing = false;
-					visual.dead = true;
+					drop();
 				},
 			};
 			c.entities.damageables.add(damageable);
@@ -228,7 +247,7 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('player:damaged', () => visual.drawOver());
 			c.bus.on('spell:cast', ({ direction }) => visual.onCast(direction));
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
-				guarded = false;
+				guarded = surprised = false;
 				// Its shader is built for the room's lights here and not at the first blow.
 				visual.drawOver();
 				handle.teleport(spawn);
@@ -237,6 +256,8 @@ export function createPlayerSystem(): GameSystem {
 
 			c.bus.on('guardian:encountered', ({ disposition }) => (guarded = disposition !== 'friendly'));
 			c.bus.on('guardian:resolved', () => (guarded = false));
+			for (const e of ['surprise:warned', 'surprise:started'] as const) c.bus.on(e, () => (surprised = true));
+			for (const e of ['surprise:called-off', 'surprise:ended'] as const) c.bus.on(e, () => (surprised = false));
 
 			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it.
 			c.bus.on('cinematic:started', ({ id }) => {
@@ -349,7 +370,7 @@ export function createPlayerSystem(): GameSystem {
 			offset.lerpVectors(prev, curr, alpha).sub(curr);
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.behindFigure = handle.behindFigure ?? false;
-			visual.update(realDt, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop, stride.amount);
+			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop, stride.amount);
 			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).
 			visual.setScreenRoll(uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset)));
 		},

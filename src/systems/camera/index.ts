@@ -1,8 +1,9 @@
 import type { GameContext, GameSystem } from '@core/context';
+import type { PlayerHandle } from '@core/entities';
 import { prefersReducedMotion } from '@core/motion';
 import { Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
-import { Cinematic, gamePose, posePosition } from './cinematic';
+import { blendPose, type CameraPose, Cinematic, gamePose, posePosition } from './cinematic';
 import { Cutaway } from './cutaway';
 import { FOE_SIZE, type Foe, frameDuel } from './duel';
 import { clampToRoom, groundHalfExtents, lookAhead, RIG } from './framing';
@@ -12,6 +13,11 @@ const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
 
 /** Points on a kneeling guardian to keep in sight: metres to its side, up, and ahead. Its middle low and high, each side, its tail, its neck and a stag's lowered antlers. */
 const KNEELING = [[0, 0.6, 0], [0, 2, 0], [1.2, 0.7, 0], [-1.2, 0.7, 0], [0, 0.7, -1.4], [0, 0.6, 1.7], [0.8, 0.5, 2.8], [-0.8, 0.5, 2.8]] as const;
+
+/** The heir's death (#637): how close the camera comes, and how far below the body it looks, so there is room for the words. */
+const FALL_VIEW = { distance: 6, below: 0.6, pitchDeg: 52 } as const;
+/** From a fallen heir's feet to the middle of them and to their head, metres. */
+const FALLEN_AT = [0.8, 1.5] as const;
 
 /** Metres round the camera a flown shot keeps clear of the heir. */
 const LENS_CLEAR = 5;
@@ -45,6 +51,8 @@ export function createCameraSystem(): GameSystem {
 	const lookAt = new Vector3();
 	/** The heir is out of sight, too close to the camera on its way past. */
 	let lensCleared = false;
+	/** Where a shot had the camera when the heir died in it: the fall sets off from there. */
+	let fallFrom: CameraPose | null = null;
 
 	/** Where the guardian here stands. */
 	function opponent(): Foe | null {
@@ -69,6 +77,11 @@ export function createCameraSystem(): GameSystem {
 		if (!against) return desired.set(x, RIG.distance, z);
 		const view = frameDuel({ x, z }, player.position, against, RIG, ctx.camera.aspect);
 		return desired.set(view.x, view.distance, view.z);
+	}
+
+	function fallenPose({ position: p, facing: f }: PlayerHandle): CameraPose {
+		const { distance, below, pitchDeg } = FALL_VIEW;
+		return { focus: { x: p.x + f.x * FALLEN_AT[0], y: 0, z: p.z + f.z * FALLEN_AT[0] + below }, pitchDeg, distance };
 	}
 
 	return {
@@ -104,6 +117,14 @@ export function createCameraSystem(): GameSystem {
 				foeId = foe = null;
 				if (!cinematic) return;
 				const { id } = cinematic.request;
+				cinematic = null;
+				c.bus.emit('cinematic:ended', { id });
+			});
+			// Nothing goes on over a death: not the shot, its title or its bands.
+			c.bus.on('player:died', () => {
+				if (!cinematic) return;
+				const { id } = cinematic.request;
+				fallFrom = cinematic.pose(gamePose(focus, distance));
 				cinematic = null;
 				c.bus.emit('cinematic:ended', { id });
 			});
@@ -146,18 +167,28 @@ export function createCameraSystem(): GameSystem {
 				distance += (wide - distance) * (1 - Math.exp(-PULL_RATE * realDt));
 				if (Math.abs(wide - distance) < 0.01) distance = wide;
 			}
-			const pose = cinematic ? cinematic.pose(gamePose(focus, distance)) : gamePose(focus, distance);
+			const { on, near } = ctx.time.fall;
+			const player = ctx.entities.player!;
+			const calm = prefersReducedMotion();
+			if (!on) fallFrom = null;
+			const game = gamePose(focus, distance);
+			let pose = cinematic ? cinematic.pose(game) : game;
+			// Last, so it wins over a guardian's framing and over any shot.
+			if (near > 0 && !calm) pose = blendPose(fallFrom ?? pose, fallenPose(player), near);
+			else if (fallFrom && !calm) pose = fallFrom;
 			const at = posePosition(pose);
 			ctx.camera.position.set(at.x, at.y, at.z);
 			ctx.camera.lookAt(lookAt.set(pose.focus.x, pose.focus.y, pose.focus.z));
 
-			const player = ctx.entities.player!;
 			// A shot that flies past the heir would fill the picture with the back of their head.
-			const inLens = !!cinematic?.request.path && Math.hypot(at.x - player.position.x, at.y - 1, at.z - player.position.z) < LENS_CLEAR;
+			const inLens = !on && !!cinematic?.request.path && Math.hypot(at.x - player.position.x, at.y - 1, at.z - player.position.z) < LENS_CLEAR;
 			if (inLens !== lensCleared) player.object.visible = !(lensCleared = inLens);
 			const p = player.object.getWorldPosition(targets[0]!);
-			targets[0]!.set(p.x, 0.6, p.z);
+			const { facing: f } = player;
 			targets[1]!.set(p.x, 1.7, p.z);
+			targets[0]!.set(p.x, 0.6, p.z);
+			// Lying down, it is their length along the ground that has to be seen.
+			if (on) FALLEN_AT.forEach((d, i) => targets[i]!.set(p.x + f.x * d, 0.3, p.z + f.z * d));
 			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt, beheld);
 			player.behindFigure = cutaway.figureCut;
 

@@ -1,3 +1,4 @@
+import { withAir } from '@art/look/atmosphere';
 import {
 	BackSide,
 	CircleGeometry,
@@ -28,6 +29,8 @@ export const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true
 const SHOT = new MeshBasicMaterial({ color: 0xffa468, vertexColors: true });
 /** A bolt the heir sent back: pale and bigger, so it reads as turned without colour. */
 const SHOT_RETURNED = new MeshBasicMaterial({ color: 0xdcebff, vertexColors: true });
+/** Stands for every enemy's body, each its own copy: figures are lit apart from the scenery, so with their own shader (#573). */
+const FIGURE = withAir(materials.vertex.clone(), 'figure');
 export const ringGeometry = new RingGeometry(0.92, 1, 40);
 export const shadowGeometry = new CircleGeometry(1, 20);
 const shotGeometry = flameGeometry();
@@ -49,6 +52,8 @@ export interface EnemyView {
 	flash(blow?: Blow): void;
 	/** A hit it shrugged off: a shake of the shoulders, no flash, and the tell keeps going. */
 	shrug(): void;
+	/** Metres off the ground, for the jump of one that hears the alarm (#615). Its shadow stays down. */
+	lift?(height: number): void;
 	/** Show its shape through what stands in front of it, red through a wind-up, or pale if `colourSafe`. Call after `setTelegraph`. */
 	hidden?(on: boolean, colourSafe?: boolean): void;
 	/** Real-time animation: flash fade, spawn fade-in, recoil, death. `frozen` in a hit pause. Returns false once a death has finished. */
@@ -95,7 +100,7 @@ export function prepareEnemyModels(): void {
 export function createWarmUp(...more: Mesh[]): Group {
 	const group = new Group();
 	group.name = 'enemy:warm-up';
-	group.add(...[TELL, SHADOW, OUTLINE].map((m) => new Mesh(ringGeometry, m)), ...[SHOT, SHOT_RETURNED].map((m) => new Mesh(shotGeometry, m)), new Mesh(critter().wing, WING), ...hiddenShape(critter()).hulls, ...more);
+	group.add(...[TELL, SHADOW, OUTLINE].map((m) => new Mesh(ringGeometry, m)), ...[SHOT, SHOT_RETURNED].map((m) => new Mesh(shotGeometry, m)), new Mesh(critter().wing, WING), new Mesh(critter().body, FIGURE), ...hiddenShape(critter()).hulls, ...more);
 	for (const mesh of group.children) {
 		mesh.scale.setScalar(0);
 		mesh.frustumCulled = false;
@@ -145,7 +150,7 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 	const group = new Group();
 	group.name = `enemy:${kind}`;
 	// Its own copy of the shared vertex-coloured material, so the tell and the flash tint only this one.
-	const body = materials.vertex.clone();
+	const body = withAir(materials.vertex.clone(), 'figure');
 	const struck = new Group();
 	group.add(struck);
 	const pose = new Group();
@@ -220,9 +225,13 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 	let flashLeft = 0;
 	let shrugLeft = 0;
 	let telegraph: number | null = null;
+	let lifted = 0;
 
 	return {
 		group,
+		lift(height) {
+			lifted = height;
+		},
 		setTelegraph(progress) {
 			telegraph = progress;
 			ring.visible = progress !== null;
@@ -256,6 +265,8 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 			shrugLeft = Math.max(0, shrugLeft - realDt);
 			pose.rotation.z = shrugLean(shrugLeft);
 			if (legs.length) walk(realDt);
+			else pose.position.y = 0;
+			pose.position.y += lifted;
 			const lasts = reaction.update(realDt, frozen);
 			if (reaction.falling) {
 				if (reaction.dust) spend(body, shadow);
@@ -295,7 +306,7 @@ const CRITTER_Y = 0.75;
 export function createCritterView(radius: number, phase = 0): EnemyView {
 	const group = new Group();
 	group.name = 'enemy:swarm';
-	const body = materials.vertex.clone();
+	const body = withAir(materials.vertex.clone(), 'figure');
 	const pose = new Group();
 	pose.position.y = CRITTER_Y;
 	const struck = new Group();
@@ -328,9 +339,13 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 	let telegraph: number | null = null;
 	/** Offset per critter so a swarm's wings don't beat in lockstep. */
 	let clock = phase;
+	let lifted = 0;
 
 	return {
 		group,
+		lift(height) {
+			lifted = height;
+		},
 		setTelegraph(progress) {
 			telegraph = progress;
 		},
@@ -369,7 +384,7 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 			const jitter = buzz ? 0.05 + 0.05 * (telegraph ?? 0) : 0;
 			pose.position.set(
 				jitter * Math.sin(clock * 91),
-				CRITTER_Y + 0.08 * Math.sin(clock * 5) + jitter * Math.sin(clock * 77),
+				CRITTER_Y + lifted + 0.08 * Math.sin(clock * 5) + jitter * Math.sin(clock * 77),
 				jitter * Math.cos(clock * 83),
 			);
 			const lasts = reaction.update(realDt, frozen);

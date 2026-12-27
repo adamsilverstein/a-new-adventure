@@ -40,6 +40,7 @@ Warm, bright, a little bittersweet (04, D29): Wind Waker with Hades' family warm
 | Place line (`story.place.*`) | 25 | 12 | Narrator, present tense, what the heir sees |
 | Chronicle (`story.chronicle.*`) | 25 | 15 | One per generation card, 110 characters |
 | Inherited note (`note.change.*`) | 25 | 12 | One change per line, first person past heir, at most 140 characters. Shipped notes use one to three short sentences. The river's turn takes one sentence however many rooms it moved, so a flood year's note reads as a letter, not a list (#359) |
+| Short letter (`note.short.*`) | 10 for a room's line, 20 for the whole letter (**test**) | 8 | The letter as play shows it (#634): where they fell and one change. A room's line does not name the room: the letter puts it in front ("At the weir, ..."), so start with a word that can take a small letter |
 | Item name (`item.<id>`) | 3 | 2 | |
 | Item find line (`item.<id>.desc`) | 12 | 8 | |
 | Item family-tree line (`item.<id>.tree`) | 15 | 8 | |
@@ -93,7 +94,7 @@ A PR that adds a fact for lines (the troll's payer, the river's turn) adds its t
 - No em or en dashes, ellipsis characters or curly quotes. Use " - ", "..." and straight quotes.
 - No exclamation marks outside children's lines: `story.child.*` and the river's fisher child, whose key is `story.fisher-child.*`. Four shipped M2 lines are grandfathered in `lint.ts`; none are added.
 - No double spaces. No two lines with the same words.
-- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes (`note.deed.<room>.<deed>[.<form>]` for a guardian deed its room's change doesn't tell, with `.fawn` when the heir met the fawn, `note.turn.<flood|silt>.<two|more|unseen>` for a river's turn that moved more than one room, or only rooms the family hasn't seen, `note.seal.<seal>` for a seal the heir broke), `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
+- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes (`note.deed.<room>.<deed>[.<form>]` for a guardian deed its room's change doesn't tell, with `.fawn` when the heir met the fawn, `note.turn.<flood|silt>.<two|more|unseen>` for a river's turn that moved more than one room, or only rooms the family hasn't seen, `note.seal.<seal>` for a seal the heir broke, `note.short.<room>.<state>` for the letter in play), `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
 
 ## Items
 

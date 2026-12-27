@@ -21,11 +21,11 @@ const RUN = DEFAULT_TUNING.runSpeed;
 const ROOM = 'nowhere';
 
 /** The real heir, enemies and combat rules in one empty room, stepped in the game's own order. */
-async function setup({ known = true, generation = 2 } = {}) {
+async function setup({ known = true, generation = 2, room = ROOM } = {}) {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'stride-test', 1);
 	kingdom.update((k) => void (k.generation = generation));
-	kingdom.room(ROOM).visited = known;
+	kingdom.room(room).visited = known;
 	const held = new Set<string>();
 	let move = { x: 1, y: 0 };
 	const debug = new Debug();
@@ -47,8 +47,8 @@ async function setup({ known = true, generation = 2 } = {}) {
 	debug.install(hook, {});
 	const game = hook.__game as { do(name: string, ...args: unknown[]): unknown };
 	bus.emit('run:started', { runId: 'r1' } as never);
-	entities.currentRoomId = ROOM;
-	bus.emit('room:entered', { roomId: ROOM, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+	entities.currentRoomId = room;
+	bus.emit('room:entered', { roomId: room, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
 	const heir = entities.player!;
 	const step = (...press: string[]) => {
 		press.forEach((a) => held.add(a));
@@ -96,6 +96,37 @@ describe('hitting their stride', () => {
 		s.bus.emit('guardian:resolved', { guardianId: 'old-stag', roomId: ROOM, outcome: 'spared', generation: 2 });
 		expect(s.run(3)).toBeGreaterThan(RUN * 1.2);
 		s.entities.hurried = true;
+		expect(s.run(0.1)).toBeLessThanOrEqual(RUN + 1e-3);
+	});
+
+	it('waits for a surprise to be over, between its waves too', async () => {
+		const s = await setup();
+		s.run(3);
+		s.bus.emit('surprise:warned', { event: 'ambush', roomId: ROOM, seconds: 1 });
+		expect(s.run(0.1)).toBeLessThanOrEqual(RUN + 1e-3);
+		s.bus.emit('surprise:started', { event: 'ambush', roomId: ROOM, generation: 2 });
+		expect(s.run(3)).toBeLessThanOrEqual(RUN + 1e-3);
+		s.bus.emit('surprise:ended', { event: 'ambush', roomId: ROOM, generation: 2, won: true });
+		expect(s.run(3)).toBeGreaterThan(RUN * 1.2);
+	});
+
+	it('is over when a swarm has heard its neighbour, though it has yet to set off', async () => {
+		const s = await setup({ room: 'mushroom-ring' });
+		s.game.do('clearEnemies');
+		s.run(3);
+		// The room's walls keep these two well behind the heir.
+		s.game.do('spawnEnemy', 'swarm', 0, 0, 4);
+		const struck = s.game.do('spawnEnemy', 'rusher', 0, 5) as string;
+		expect(s.run(1)).toBeGreaterThan(RUN * 1.2);
+		let heard = false;
+		s.bus.on('enemy:alarmed', () => (heard = true));
+		const foe = s.entities.damageables.get(struck)!;
+		foe.health = 0;
+		const blow = { attackerId: 'player', amount: 9, direction: { x: 1, y: 0, z: 0 }, knockback: 0, position: foe.position() };
+		foe.onHit!(blow);
+		foe.onDeath!(blow);
+		for (let i = 0; i < 120 && !heard; i++) s.step();
+		expect(heard).toBe(true);
 		expect(s.run(0.1)).toBeLessThanOrEqual(RUN + 1e-3);
 	});
 

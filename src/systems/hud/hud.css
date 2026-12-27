@@ -42,6 +42,11 @@
 	text-shadow: none;
 }
 
+/* The brightest of the HUD goes with the colour as an heir falls, and comes back with the next (core/fall.ts). */
+.ana-hud :is(.hud-guardian, .hud-tr) {
+	opacity: calc(1 - var(--drained, 0));
+}
+
 /* Colour-safe palette: blue-violet and amber, never a red/green pair. */
 :root[data-colour-safe='true'] .ana-hud {
 	--hud-heart: #ffffff;
@@ -353,7 +358,7 @@
 	margin: 0;
 }
 
-/* The ancestor's note: linen in a woven border, the one place the HUD uses many words. */
+/* The ancestor's letter: linen in a woven border. Twenty words at most (#634); the whole of it is on the Family tab. */
 .hud-note {
 	max-inline-size: 28em;
 	margin: 0;
@@ -364,29 +369,29 @@
 	color: var(--ui-ink);
 	text-shadow: none;
 	font-size: 1.1em;
+	text-wrap: pretty;
 	animation: hud-rise 0.4s ease-out;
+}
+
+/* With the heir or an enemy where it would stand: at the head of the screen, between the top corners. */
+.hud-note[data-at='head'] {
+	position: absolute;
+	inset-block-start: 0.5em;
+	inset-inline: 0;
+	inline-size: fit-content;
+	margin-inline: auto;
+	/* index.ts narrows it to the room between the corners, or drops it under them. */
 }
 
 .hud-note blockquote {
 	margin: 0;
 }
 
-.hud-note figcaption {
-	display: flex;
-	justify-content: space-between;
-	gap: 1em;
-	margin-block-start: 0.4em;
-}
-
 .hud-note-author {
-	margin-inline-start: auto;
+	margin-block-start: 0.2em;
 	color: var(--ui-family);
 	font-weight: 700;
-}
-
-/* A long note turns its pages (#286): which one this is. */
-.hud-note-page {
-	font-size: 0.85em;
+	text-align: end;
 }
 
 .hud-veil {
@@ -416,7 +421,19 @@
 }
 
 .hud-veil[data-mode='death'] {
-	background: radial-gradient(circle, #0b0a0d99 0%, #0b0a0df2 70%);
+	/* The heir is seen to fall first: core/fall.ts says when, and hud/ sets both. */
+	background: rgb(11 10 13 / calc(var(--dark, 1) * 55%));
+	animation: none;
+}
+
+.hud-death {
+	place-self: end center;
+	padding-block: 2.5em;
+	opacity: var(--words, 1);
+}
+
+.hud-death[data-side='top'] {
+	place-self: start center;
 }
 
 .hud-death-name {
@@ -1117,6 +1134,22 @@
 	display: none;
 }
 
+/* On a phone the letter's words stop at 20 px, as the other notes' do on the shortest (touch.css). */
+@container hud (max-height: 30em) and (max-width: 960px) {
+	.hud-toasts .hud-note,
+	.hud-note[data-at='head'] {
+		font-size: min(1em, 20px);
+	}
+}
+
+/* On the smallest phone, 20 px words left the letter no room below a heir at mid-screen, so it was seldom seen: 16 px, as the prompts there. */
+@container hud (max-height: 350px) and (max-width: 960px) {
+	.hud-toasts .hud-note,
+	.hud-note[data-at='head'] {
+		font-size: min(1em, 16px);
+	}
+}
+
 /*
  * A short screen at the player's text size (#429): a phone held sideways, or a tablet or a 720p window at 200%.
  * The card's parts stand in one centred column, so the chronicle line never runs under the heir's name or the
@@ -1126,6 +1159,19 @@
 	/* Half the woven border on the note, and a plain gold edge on a find, as on the menus: the height is worth more to the field here. */
 	.hud-note {
 		--ui-stitch: 1px;
+		padding: 0.3em 0.7em;
+		font-size: 1em;
+		line-height: 1.25;
+	}
+
+	/* The name runs on from the last word: a line of its own is a line over the field. */
+	.hud-note > * {
+		display: inline;
+	}
+
+	.hud-note-author {
+		margin-inline-start: 0.5em;
+		white-space: nowrap;
 	}
 
 	.hud-item {
@@ -1183,6 +1229,17 @@
 		justify-content: safe center;
 		gap: 0.75em;
 		overflow: hidden;
+	}
+
+	.hud-death {
+		align-self: center;
+		margin-block-start: auto;
+		padding-block: 1.25em;
+	}
+
+	.hud-death[data-side='top'] {
+		align-self: center;
+		margin-block: 0 auto;
 	}
 
 	.hud-turn,

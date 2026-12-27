@@ -12,6 +12,7 @@ import { createMagicSystem } from './magic';
 import { createPlayerSystem } from './player';
 import { createSettingsSystem } from './settings';
 import { createStorySystem } from './story';
+import { createSurprisesSystem } from './surprises';
 import { createTelemetrySystem } from './telemetry';
 import { createTitleSystem } from './title';
 import { createTouchSystem } from './touch';
@@ -32,6 +33,8 @@ import { createWorldSystem } from './world';
  * hearts. guardian sits with the enemies, story after loot (it reacts to
  * outcomes), audio after juice (juice turns feel into `fx:sound`).
  *
+ * surprises (#588) follows combat, so it counts the living after this step's blows.
+ *
  * touch (#424) sits just before hud for draw order only: its controls go
  * under the HUD in the overlay. No event depends on where it is.
  *
@@ -49,6 +52,7 @@ export function createSystems(): GameSystem[] {
 		createEnemiesSystem(),
 		createGuardianSystem(),
 		createCombatSystem(),
+		createSurprisesSystem(),
 		createLootSystem(),
 		createStorySystem(),
 		createJuiceSystem(),

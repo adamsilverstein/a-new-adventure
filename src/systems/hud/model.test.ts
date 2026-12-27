@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsArmourHint, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast } from './model';
+import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -256,15 +256,6 @@ describe('promptCost', () => {
 	});
 });
 
-describe('wantsArmourHint', () => {
-	it('shows once an heir until the family has knocked a boat off', () => {
-		expect(wantsArmourHint({ shown: 0, broken: false }, 6)).toBe(true);
-		expect(wantsArmourHint({ shown: 1, broken: false, generation: 6 }, 6)).toBe(false);
-		expect(wantsArmourHint({ shown: 1, broken: false, generation: 6 }, 7)).toBe(true);
-		expect(wantsArmourHint({ shown: 1, broken: true, generation: 6 }, 7)).toBe(false);
-	});
-});
-
 describe('wantsDeflectHint', () => {
 	it('hints at the first perched caster of a run', () => {
 		expect(wantsDeflectHint({ shown: 0, deflected: false }, 4)).toBe(true);
@@ -297,30 +288,6 @@ describe('parleyEnded', () => {
 
 	it('is no fight when the prompt is gone with the room', () => {
 		expect(parleyEnded(true, null, true)).toBe(false);
-	});
-});
-
-describe('note pages', () => {
-	const text = 'I fell in the weir. The river rose. Mind the troll, who is fair! The gauntlets are yours now.';
-
-	it('splits a note into sentences that join back into it', () => {
-		const parts = splitSentences(text);
-		expect(parts).toHaveLength(4);
-		expect(parts.join('')).toBe(text);
-		expect(splitSentences('No full stop')).toEqual(['No full stop']);
-		expect(splitSentences('')).toEqual([]);
-	});
-
-	it('fills a page with as many sentences as fit', () => {
-		const parts = splitSentences(text);
-		const fits = (page: string) => page.length <= 40;
-		expect(pageEnd(parts, 0, fits)).toBe(2);
-		expect(pageEnd(parts, 2, fits)).toBe(3);
-		expect(pageEnd(parts, 3, fits)).toBe(4);
-	});
-
-	it('always takes one sentence, even one that does not fit', () => {
-		expect(pageEnd(splitSentences(text), 0, () => false)).toBe(1);
 	});
 });
 
@@ -465,5 +432,44 @@ describe('the interact prompt on a small phone at large text (#515)', () => {
 		// Clear of the name already, or no room either side: null, and it goes under the name as before.
 		expect(capBeside({ ...chip, top: 110, bottom: 144 }, [name], [hearts, gen], 568, 8, 8)).toBeNull();
 		expect(capBeside(chip, [{ ...name, left: 20, right: 548 }], [], 568, 8, 8)).toBeNull();
+	});
+});
+
+describe('placeLetter', () => {
+	const FRAME = 1 / 60;
+	const start: LetterPlace = { at: 'foot', shown: true, free: 0, waited: 0 };
+	/** Plays `seconds` of frames; `free(at, frame)` says which ends are free. */
+	const play = (seconds: number, free: (at: string, frame: number) => boolean, from = start) => {
+		const seen: LetterPlace[] = [];
+		let asked = 0;
+		let place = from;
+		for (let i = 0; i < Math.round(seconds / FRAME); i++) seen.push((place = placeLetter(place, FRAME, (at) => (asked++, free(at, i)))));
+		const all = [from, ...seen];
+		const changes = (key: 'at' | 'shown') => all.filter((p, i) => i > 0 && p[key] !== all[i - 1]![key]).length;
+		return { last: place, asked, moves: changes('at'), blinks: changes('shown') };
+	};
+
+	it('stays while its end is free, and swaps at once when only the other is', () => {
+		expect(play(1, () => true).last).toEqual(start);
+		expect(placeLetter(start, FRAME, (at) => at === 'head')).toMatchObject({ at: 'head', shown: true });
+	});
+
+	it('goes out of sight at once with both ends taken, and then does not swap ends every frame', () => {
+		expect(placeLetter(start, FRAME, () => false).shown).toBe(false);
+		const { last, moves, asked } = play(3, () => false);
+		expect(last.shown).toBe(false);
+		expect(moves).toBeLessThanOrEqual(3 / LETTER_RETURN_SECONDS + 1);
+		// One end per frame, bar the first, which tries both.
+		expect(asked).toBe(181);
+	});
+
+	it('stays out of sight while an end is free only for moments', () => {
+		expect(play(4, (_, i) => i % 12 > 5).blinks).toBe(1);
+	});
+
+	it('returns once an end has stayed free, whichever end that is', () => {
+		const hidden = placeLetter(start, FRAME, () => false);
+		expect(play(LETTER_RETURN_SECONDS - 0.05, () => true, hidden).last.shown).toBe(false);
+		for (const end of ['foot', 'head']) expect(play(LETTER_RETURN_SECONDS * 2 + 0.1, (at) => at === end, hidden).last).toMatchObject({ at: end, shown: true });
 	});
 });

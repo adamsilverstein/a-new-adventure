@@ -1,0 +1,405 @@
+import { Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { EventBus } from '@core/bus';
+import type { GameContext } from '@core/context';
+import { Debug } from '@core/debug';
+import { Entities, type PlayerHandle } from '@core/entities';
+import type { GameEvents } from '@core/events';
+import { KingdomStore } from '@core/kingdom';
+import { MemoryStorage } from '@core/storage';
+import { createSurprisesSystem } from '.';
+import { ROOMS, arrival } from '../world/rooms';
+import { SURPRISE, roomsBefore } from './rules';
+
+/** As in player/tuning.ts. */
+const RUN_SPEED = 7;
+
+function setup(storage = new MemoryStorage()) {
+	const bus = new EventBus<GameEvents>();
+	const entities = new Entities();
+	const kingdom = new KingdomStore(storage, bus, 'k', 1);
+	entities.player = { position: new Vector3(), controllable: true } as unknown as PlayerHandle;
+	const heir = { id: 'player', team: 'player' as const, kind: 'player' as const, subkind: 'heir', roomId: '', radius: 0.45, maxHealth: 3, health: 3, position: () => ({ x: 0, y: 0, z: 0 }) };
+	entities.damageables.add(heir);
+	const system = createSurprisesSystem();
+	const time = { speed: 1 };
+	const debug = new Debug();
+	system.init({ bus, entities, kingdom, time, debug } as unknown as GameContext);
+	const log: string[] = [];
+	bus.on('surprise:warned', () => log.push('warned'));
+	bus.on('doors:shut', ({ shut }) => log.push(shut ? 'shut' : 'open'));
+	bus.on('surprise:called-off', () => log.push('called off'));
+	bus.on('surprise:ended', ({ won }) => log.push(won ? 'won' : 'over'));
+	bus.on('heal:request', () => log.push('heal'));
+	const foes: (() => void)[] = [];
+	bus.on('enemy:reinforce', ({ roomId, spawns }) => {
+		log.push(`wave ${spawns.length}`);
+		for (const s of spawns) foes.push(entities.damageables.add({ ...heir, id: `${roomId}:${s.id}`, team: 'enemy', kind: 'enemy', subkind: s.kind, roomId, health: 1 }));
+	});
+	return {
+		log,
+		bus,
+		time,
+		heir,
+		kingdom,
+		entities,
+		enter(roomId: string) {
+			bus.emit('room:exited', { roomId: '' });
+			entities.currentRoomId = roomId;
+			bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		},
+		run(seconds: number) {
+			for (let t = 0; t < seconds; t += 1 / 60) system.update!(1 / 60);
+		},
+		flown: () => (debug.snapshot().surprise as { ambush: { flown: boolean } | null }).ambush?.flown,
+		clear: () => foes.splice(0).forEach((off) => off()),
+	};
+}
+
+/** Walk far enough that the next room may hold it, then into that room. */
+function walkTo(g: ReturnType<typeof setup>, last = 'mushroom-ring') {
+	const { seed, generation } = g.kingdom.get();
+	for (let i = 0; i < roomsBefore(seed, generation); i++) g.enter(i % 2 ? 'woodcutter-camp' : 'thorn-maze');
+	expect(g.log).toEqual([]);
+	g.enter(last);
+}
+
+describe('an ambush', () => {
+	it('shuts the doors, sends two waves, then opens them and gives a heart back', () => {
+		const g = setup();
+		walkTo(g);
+		g.run(SURPRISE.quiet + 0.1);
+		expect(g.log).toEqual(['warned']);
+		g.run(SURPRISE.dread);
+		expect(g.log).toEqual(['warned', 'shut']);
+		g.run(SURPRISE.warning);
+		expect(g.log).toEqual(['warned', 'shut', 'wave 2']);
+		g.run(3);
+		g.clear();
+		g.run(SURPRISE.between + 0.1);
+		expect(g.log).toEqual(['warned', 'shut', 'wave 2', 'wave 1']);
+		g.clear();
+		g.run(0.1);
+		expect(g.log.slice(4)).toEqual(['open', 'heal', 'won']);
+	});
+
+	it('comes once in a life, not again after a reload, and not twice running in one room', () => {
+		const storage = new MemoryStorage();
+		const g = setup(storage);
+		walkTo(g);
+		g.run(2);
+		const again = setup(storage);
+		for (let i = 0; i < 12; i++) {
+			again.enter(i % 2 ? 'woodcutter-camp' : 'mushroom-ring');
+			again.run(2);
+		}
+		expect(again.log).toEqual([]);
+
+		again.kingdom.update((s) => void s.generation++);
+		const { seed, generation } = again.kingdom.get();
+		for (let i = 0; i < roomsBefore(seed, generation) + 3; i++) {
+			again.enter('mushroom-ring');
+			again.run(2);
+		}
+		expect(again.log).toEqual([]);
+		again.enter('woodcutter-camp');
+		again.run(SURPRISE.quiet + SURPRISE.dread + 0.2);
+		expect(again.log).toEqual(['warned', 'shut']);
+	});
+
+	it('waits for the room to be clear, the heir to be away from the doors, and two hearts', () => {
+		const g = setup();
+		walkTo(g);
+		const off = g.entities.damageables.add({ ...g.heir, id: 'mushroom-ring:a', team: 'enemy', kind: 'enemy', roomId: 'mushroom-ring' });
+		g.run(2);
+		expect(g.log).toEqual([]);
+		off();
+		g.heir.health = 1;
+		g.run(2);
+		expect(g.log).toEqual([]);
+		g.heir.health = 3;
+		g.run(SURPRISE.quiet + SURPRISE.dread + 0.2);
+		expect(g.log).toEqual(['warned', 'shut']);
+	});
+
+	it('never locks an heir in: the doors open when time is up, or when they leave', () => {
+		const g = setup();
+		walkTo(g);
+		g.run(SURPRISE.limit + 2);
+		expect(g.log.slice(-2)).toEqual(['open', 'over']);
+		const h = setup();
+		walkTo(h);
+		h.run(SURPRISE.quiet + SURPRISE.dread + 0.2);
+		h.enter('woodcutter-camp');
+		expect(h.log).toEqual(['warned', 'shut', 'open', 'over']);
+	});
+
+	it('leaves an heir alone at a shrine or a chest, and while they read what it gave them', () => {
+		const g = setup();
+		walkTo(g);
+		let full = true;
+		g.entities.interactables.add({ id: 'mushroom-ring:chest', roomId: 'mushroom-ring', position: () => ({ x: 0.8, y: 0, z: 0 }), radius: 1.6, prompt: '', enabled: () => full, interact: () => {} });
+		g.run(4);
+		expect(g.log).toEqual([]);
+		full = false;
+		g.bus.emit('chest:opened', { chestId: 'chest', kind: 'shrine', roomId: 'mushroom-ring', position: { x: 0.8, y: 0, z: 0 } });
+		g.run(SURPRISE.reading - 0.5);
+		expect(g.log).toEqual([]);
+		g.run(1);
+		expect(g.log).toEqual(['warned']);
+	});
+
+	it('slams the doors early on an heir who runs for one, and lets go of one who got out before that', () => {
+		const g = setup();
+		walkTo(g);
+		g.run(SURPRISE.quiet + 0.1);
+		const room = ROOMS['mushroom-ring']!;
+		const door = arrival(room, room.doors[0]!);
+		g.entities.player!.position.set(door.x, 0, door.z);
+		g.run(0.05);
+		expect(g.log).toEqual(['warned', 'shut']);
+
+		const h = setup();
+		walkTo(h);
+		h.run(SURPRISE.quiet + 0.1);
+		h.enter('woodcutter-camp');
+		expect(h.log).toEqual(['warned', 'called off']);
+		h.run(SURPRISE.quiet + SURPRISE.dread + SURPRISE.warning + 0.2);
+		expect(h.log).toEqual(['warned', 'called off', 'warned', 'shut', 'wave 2']);
+	});
+
+	it('starts only far enough from a door that an heir who runs for one still sees the birds go up first', () => {
+		const g = setup();
+		walkTo(g);
+		const room = ROOMS['mushroom-ring']!;
+		const door = arrival(room, room.doors[0]!);
+		const inward = Math.sign(-door.z || -1);
+		const at = (gap: number) => g.entities.player!.position.set(door.x, 0, door.z + inward * gap);
+		at(SURPRISE.startGap - 0.1);
+		g.run(3);
+		expect(g.log).toEqual([]);
+		at(SURPRISE.startGap + 0.05);
+		g.run(SURPRISE.quiet + 0.05);
+		expect(g.log).toEqual(['warned']);
+		// Straight for the door, as fast as an heir runs.
+		let gap: number = SURPRISE.startGap;
+		let dread = 0;
+		while (!g.log.includes('shut') && dread < 3) {
+			at((gap -= RUN_SPEED / 60));
+			g.run(1 / 60);
+			dread += 1 / 60;
+		}
+		expect(dread).toBeGreaterThan(SURPRISE.hush);
+	});
+
+	it('sends the birds up at the same moment for an heir who dashes at a door before they fly', () => {
+		const g = setup();
+		walkTo(g);
+		while (!g.log.length) g.run(1 / 60);
+		const room = ROOMS['mushroom-ring']!;
+		const door = arrival(room, room.doors[0]!);
+		g.entities.player!.position.set(door.x, 0, door.z);
+		g.run(SURPRISE.hush - 0.1);
+		expect(g.log).toEqual(['warned', 'shut']);
+		expect(g.flown()).toBe(false);
+		g.run(0.15);
+		expect(g.flown()).toBe(true);
+		expect(g.log).toEqual(['warned', 'shut']);
+	});
+
+	it('gives the whole dread before the first wave, even when the doors slam early', () => {
+		const g = setup();
+		walkTo(g);
+		g.run(SURPRISE.quiet + 0.1);
+		const room = ROOMS['mushroom-ring']!;
+		const door = arrival(room, room.doors[0]!);
+		g.entities.player!.position.set(door.x, 0, door.z);
+		g.run(SURPRISE.dread);
+		expect(g.log).toEqual(['warned', 'shut']);
+		g.run(SURPRISE.warning + 0.1);
+		expect(g.log).toEqual(['warned', 'shut', 'wave 2']);
+	});
+
+	const upTo = (g: ReturnType<typeof setup>, what: string) => {
+		for (let t = 0; t < 10 && !g.log.includes(what); t += 0.05) g.run(0.05);
+		expect(g.log).toContain(what);
+	};
+
+	it('holds its breath through a cutscene, whether that starts before the slam or after it', () => {
+		for (const last of ['warned', 'shut']) {
+			const g = setup();
+			walkTo(g);
+			upTo(g, last);
+			const before = [...g.log];
+			g.bus.emit('cinematic:started', { id: 'seal' });
+			g.run(6);
+			expect(g.log, `after ${last}`).toEqual(before);
+			g.bus.emit('cinematic:ended', { id: 'seal' });
+			g.run(SURPRISE.dread + SURPRISE.warning + 0.2);
+			expect(g.log.at(-1), `after ${last}`).toBe('wave 2');
+		}
+	});
+
+	it('does not begin during a cutscene or the card between lives', () => {
+		const g = setup();
+		walkTo(g);
+		g.bus.emit('cinematic:started', { id: 'stash' });
+		g.run(3);
+		g.bus.emit('generation:started', { generation: 1, heirName: 'A', changedRooms: [] });
+		g.bus.emit('cinematic:ended', { id: 'stash' });
+		g.run(3);
+		expect(g.log).toEqual([]);
+		g.bus.emit('intro:finished', { generation: 1 });
+		g.run(1);
+		expect(g.log).toEqual(['warned']);
+	});
+
+	it('lets the heir go if they fall below two hearts before a wave is due', () => {
+		const g = setup();
+		walkTo(g);
+		upTo(g, 'shut');
+		g.heir.health = 1;
+		g.run(2);
+		expect(g.log).toEqual(['warned', 'shut', 'open', 'over']);
+
+		const h = setup();
+		walkTo(h);
+		upTo(h, 'wave 2');
+		h.heir.health = 1;
+		h.clear();
+		h.run(2);
+		expect(h.log).toEqual(['warned', 'shut', 'wave 2', 'open', 'over']);
+	});
+
+	it('says so when it is called off before the doors slam: the heir is too hurt, or a cutscene outlasts it', () => {
+		const g = setup();
+		walkTo(g);
+		upTo(g, 'warned');
+		g.heir.health = 1;
+		g.run(0.1);
+		expect(g.log).toEqual(['warned', 'called off']);
+
+		const h = setup();
+		walkTo(h);
+		upTo(h, 'warned');
+		h.bus.emit('cinematic:started', { id: 'endless' });
+		h.run(SURPRISE.limit + 0.1);
+		expect(h.log).toEqual(['warned', 'called off']);
+	});
+
+	it('counts its limit in real seconds, whatever the game speed', () => {
+		const g = setup();
+		g.time.speed = 0.5;
+		walkTo(g);
+		upTo(g, 'wave 2');
+		// Half a game second passes in each real one.
+		g.run(SURPRISE.limit / 2 - 3);
+		expect(g.log.at(-1)).toBe('wave 2');
+		g.run(3);
+		expect(g.log.slice(-2)).toEqual(['open', 'over']);
+	});
+
+	it('opens the doors when nobody has come near the heir for a while, unless someone is attacking from afar', () => {
+		for (const shooting of [false, true]) {
+			const g = setup();
+			walkTo(g);
+			upTo(g, 'wave 2');
+			for (const d of g.entities.damageables.all()) if (d.kind === 'enemy') d.position = () => ({ x: 9, y: 0, z: 9 });
+			for (let t = 0; t < SURPRISE.idle + 2; t++) {
+				if (shooting) g.bus.emit('enemy:telegraph', { id: 'a', position: { x: 9, y: 0, z: 9 }, durationMs: 600 } as never);
+				g.run(1);
+			}
+			expect(g.log.includes('open'), `shooting ${shooting}`).toBe(!shooting);
+		}
+	});
+
+	/** A family with the first seal and two finds: danger level 1. */
+	const grown = (g: ReturnType<typeof setup>) => g.kingdom.update((s) => {
+		s.items = ['founders-gauntlets', 'ember-charm'];
+		s.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'A', outcome: 'spared' };
+	});
+
+	it('sends the second wave while one of the first still stands, once the family has grown', () => {
+		for (const more of [false, true]) {
+			const g = setup();
+			if (more) grown(g);
+			walkTo(g);
+			upTo(g, 'wave 2');
+			const first = g.entities.damageables.all().find((d) => d.kind === 'enemy')!;
+			first.health = 0;
+			g.run(SURPRISE.between + 0.2);
+			expect(g.log.slice(3), `grown ${more}`).toEqual(more ? ['wave 3'] : []);
+			// It isn't won while anyone of either wave stands.
+			for (const d of g.entities.damageables.all()) if (d.kind === 'enemy' && d.id.includes('wave-2')) d.health = 0;
+			g.run(1);
+			expect(g.log).not.toContain('won');
+			g.clear();
+			g.run(more ? 0.2 : SURPRISE.between + 0.2);
+			if (more) expect(g.log.at(-1)).toBe('won');
+		}
+	});
+
+	it('springs past an enemy across the water, and is won with them still there, but not past one who can come over', () => {
+		for (const [at, springs] of [[{ x: 8.5, y: 0, z: 2 }, true], [{ x: -6.5, y: 0, z: 5 }, false]] as const) {
+			const g = setup();
+			walkTo(g, 'weir');
+			g.entities.player!.position.set(-8.5, 0, 5);
+			g.entities.damageables.add({ ...g.heir, id: 'weir:islet-caster', team: 'enemy', kind: 'enemy', roomId: 'weir', position: () => at });
+			g.run(4);
+			expect(g.log.includes('shut'), JSON.stringify(at)).toBe(springs);
+			if (!springs) continue;
+			g.clear();
+			g.run(SURPRISE.between + 0.2);
+			g.clear();
+			g.run(0.2);
+			expect(g.log.at(-1)).toBe('won');
+		}
+	});
+
+	it('follows an heir who dashes over a gap in the dread: nobody is left waiting on the bank they came from', () => {
+		for (const wait of [0.4, SURPRISE.dread + 0.2]) {
+			const g = setup();
+			const came: number[] = [];
+			g.bus.on('enemy:reinforce', ({ spawns }) => came.push(...spawns.map((s) => s.x)));
+			walkTo(g, 'weir');
+			g.entities.player!.position.set(3, 0, 2);
+			g.run(SURPRISE.quiet + 0.1);
+			expect(g.log).toEqual(['warned']);
+			g.run(wait);
+			// Over the tailrace, to the west bank.
+			g.entities.player!.position.set(-8, 0, 1);
+			g.run(3);
+			expect(came.length, `after ${wait}`).toBeGreaterThan(0);
+			for (const x of came) expect(x, `after ${wait}`).toBeLessThan(-4.75);
+		}
+	});
+
+	it('stays away for good from an heir who has had another surprise', () => {
+		const g = setup();
+		g.bus.emit('surprise:started', { event: 'ebb', roomId: 'willow-gate', generation: g.kingdom.get().generation });
+		for (let i = 0; i < 12; i++) {
+			g.enter(i % 2 ? 'woodcutter-camp' : 'mushroom-ring');
+			g.run(3);
+		}
+		expect(g.log).toEqual([]);
+	});
+
+	it('takes walking into the next room as having read about a gift', () => {
+		const g = setup();
+		walkTo(g, 'thorn-maze');
+		g.bus.emit('item:granted', { itemId: 'ember-charm', source: 'chest' });
+		g.enter('mushroom-ring');
+		g.run(SURPRISE.quiet + 0.1);
+		expect(g.log).toEqual(['warned']);
+	});
+
+	it('works on a save from before there were surprises', () => {
+		const storage = new MemoryStorage();
+		const old = setup(storage);
+		old.kingdom.update((k) => void delete k.systems.surprises);
+		old.kingdom.save();
+		const g = setup(storage);
+		walkTo(g);
+		upTo(g, 'shut');
+	});
+});

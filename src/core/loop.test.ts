@@ -24,6 +24,16 @@ describe('FixedLoop', () => {
 		expect(steps.length).toBe(3);
 	});
 
+	it('slows down for slow motion, on top of game speed', () => {
+		const { time, steps, loop } = makeLoop();
+		time.speed = 0.5;
+		time.fall.start();
+		loop.advance(0);
+		for (let ms = 100; ms <= 800; ms += 100) loop.advance(ms);
+		expect(steps.length).toBe(6);
+		expect(time.fall.at).toBeCloseTo(0.4);
+	});
+
 	it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])('holds a hit-stop of %i frames for exactly that many, stepped by hand or at 60 fps', (frames) => {
 		const hand = makeLoop();
 		hand.time.hitStop(frames);

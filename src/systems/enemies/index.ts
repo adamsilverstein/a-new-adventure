@@ -206,6 +206,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				maxHealth: tuning.health,
 				health: tuning.health,
 				position: () => ({ x: brain.x, y: BODY_Y, z: brain.z }),
+				awake: () => brain.state !== 'idle' && brain.state !== 'spawning',
 				...(tank && {
 					aim: () => slamAim(brain, tuning),
 				}),
@@ -450,6 +451,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					maxHealth: SWARM.health,
 					health: SWARM.health,
 					position: () => ({ x: m.x, y: CRITTER_Y, z: m.z }),
+					awake: () => swarm.state !== 'idle' && swarm.state !== 'spawning',
 					onHit: (hit) => {
 						cry(m);
 						if (hitSwarm(swarm, i, { x: hit.direction.x, z: hit.direction.z }, hit.knockback)) {

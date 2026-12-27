@@ -164,6 +164,8 @@ export function roomFight(roomId: string, kit: FamilyKit, style: Style, seed: nu
 
 	let detour: Detour | null = null;
 	let nextPress = 0;
+	let lastPress = -Infinity;
+	let pressGap = Infinity;
 	let engaged: number | null = null;
 	let strikeAt = Infinity;
 	let nextRush = 0;
@@ -227,11 +229,15 @@ export function roomFight(roomId: string, kit: FamilyKit, style: Style, seed: nu
 				}
 			} else engaged = null;
 		}
+		if (attack) {
+			pressGap = time - lastPress;
+			lastPress = time;
+		}
 		const step = motor.step(DT, { move, dash, attack, aim: dash ? null : to });
 		if (step.dashStarted) bus.emit('player:dash', { from: heir.position(), direction: { x: step.dashStarted.x, y: 0, z: step.dashStarted.z } });
 		if (step.swing) {
 			const s = step.swing;
-			bus.emit('player:attack', { origin: { x: position.x + s.direction.x * s.reach, y: 0.5, z: position.z + s.direction.z * s.reach }, direction: { x: s.direction.x, y: 0, z: s.direction.z }, radius: s.radius, damage: s.damage, knockback: s.knockback, ...(s.combo === -1 && { dashStrike: true as const }) });
+			bus.emit('player:attack', { origin: { x: position.x + s.direction.x * s.reach, y: 0.5, z: position.z + s.direction.z * s.reach }, direction: { x: s.direction.x, y: 0, z: s.direction.z }, radius: s.radius, damage: s.damage, knockback: s.knockback, pressGap, ...(s.combo === -1 && { dashStrike: true as const }) });
 		}
 		const p = resolveCircle(obstacles, position.x + step.delta.x, position.z + step.delta.z, HEIR_RADIUS);
 		position.x = p.x;

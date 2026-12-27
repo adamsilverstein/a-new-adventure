@@ -68,7 +68,7 @@ void main() {
 `;
 const HALO_FRAGMENT = /* glsl */ `
 uniform vec3 uColor;
-uniform float uTime, uAmount;
+uniform float uTime, uAmount, uClear;
 varying vec2 vAt;
 ${NOISE}
 void main() {
@@ -81,7 +81,7 @@ void main() {
 	float glow = pow(max(0.0, 1.0 - r), 2.0);
 	float light = disc + glow * (0.3 + 0.9 * smoothstep(0.15, 0.6, shaft) * smoothstep(0.12, 0.4, r));
 	// Alpha is where art/look lets no sun shafts fall: they would whiten the trees behind it. It ends softly, or the card's edge shows as a line.
-	gl_FragColor = vec4(uColor * light * uAmount, clamp(uAmount, 0.0, 1.0) * smoothstep(${CARD}, 1.2, r));
+	gl_FragColor = vec4(uColor * light * uAmount, uClear * smoothstep(${CARD}, 1.2, r));
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
@@ -149,7 +149,7 @@ export function createScenery(form: GuardianForm): Scenery {
 	const light = new ShaderMaterial({
 		vertexShader: HALO_VERTEX,
 		fragmentShader: HALO_FRAGMENT,
-		uniforms: { uTime: time, uAmount: { value: 0 }, uColor: { value: new Color(t.halo) }, uBack: { value: t.haloBack } },
+		uniforms: { uTime: time, uAmount: { value: 0 }, uClear: { value: 0 }, uColor: { value: new Color(t.halo) }, uBack: { value: t.haloBack } },
 		transparent: true,
 		depthWrite: false,
 		blending: CustomBlending,
@@ -197,6 +197,7 @@ export function createScenery(form: GuardianForm): Scenery {
 			mist.uniforms.uPart!.value = set.part;
 			mist.uniforms.uAmount!.value = set.mist * t.amount;
 			light.uniforms.uAmount!.value = set.halo;
+			light.uniforms.uClear!.value = set.clear;
 			if (!drops) return;
 			const s = set.splash === null ? -1 : set.splash / 1000;
 			for (let i = 0; i < DROPS; i++) {

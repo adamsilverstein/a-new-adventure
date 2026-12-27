@@ -76,6 +76,58 @@ test('a spill of one coin says coin, not coins (#235)', async ({ page }) => {
 	await expect(page.locator('.loot-float')).toContainText('Dropped 1 coin - grab it!');
 });
 
+test('two hits leave one line over the heir, about the second (#709)', async ({ page }) => {
+	await bootGame(page, 'loot-spill-twice', 'renderer=none');
+	await fillPouch(page, 40);
+	const lines = await page.evaluate(async () => {
+		const g = window.__game!;
+		const texts = () => [...document.querySelectorAll('.loot-float > div')].map((e) => e.textContent);
+		g.do('damagePlayer', 0.5);
+		const first = texts();
+		g.step(90);
+		g.do('damagePlayer', 0.5);
+		return { first, second: texts() };
+	});
+	expect(lines.first).toEqual(['Dropped 6 coins - grab them!']);
+	expect(lines.second).toEqual(['Dropped 5 coins - grab them!']);
+});
+
+for (const [width, height, scale] of [
+	[844, 390, 1],
+	[568, 320, 1],
+	[568, 320, 2],
+] as const) {
+	test(`with an enemy up, a spill is said by the pouch, the first two with what to do about it, at ${width}x${height} and ${scale * 100}% text (#709)`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await page.addInitScript((s) => localStorage.setItem('ana:settings', JSON.stringify({ textScale: s })), scale);
+		await bootGame(page, `loot-spill-foe-${width}-${scale}`, 'renderer=none');
+		const hits = await page.evaluate(async () => {
+			const g = window.__game as unknown as Hook & { ctx: { run: { pouch: number }; entities: { foeUp(): boolean; player: { position: { x: number; z: number } } } } };
+			g.do('clearEnemies');
+			const { x, z } = g.ctx.entities.player.position;
+			g.do('spawnEnemy', 'rusher', x + 3, z);
+			for (let i = 0; i < 300 && !g.ctx.entities.foeUp(); i++) g.step(1);
+			const seen = [];
+			for (let i = 0; i < 3; i++) {
+				g.ctx.run.pouch = 40;
+				g.do('healPlayer', 9);
+				g.do('damagePlayer', 0.5);
+				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+				for (const a of document.getAnimations()) if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
+				const grab = document.querySelector<HTMLElement>('.hud-pouch-short')!;
+				const box = grab.getBoundingClientRect();
+				const heir = document.querySelector('.hud-tr')!.getBoundingClientRect();
+				seen.push({ pouch: document.querySelector<HTMLElement>('.hud-spilled')!.innerText, grab: grab.hidden ? null : grab.innerText, clear: grab.hidden || (box.left >= 0 && box.right < heir.left), over: document.querySelector('.loot-float')!.textContent });
+				// Past the line's time, for the next to be a new one.
+				await new Promise((done) => setTimeout(done, 3000));
+			}
+			return seen;
+		});
+		const line = { pouch: '-6', clear: true, over: '' };
+		expect(hits).toEqual([{ ...line, grab: 'Grab the coins!' }, { ...line, grab: 'Grab the coins!' }, { ...line, grab: null }]);
+	});
+}
+
 for (const [width, height, scale, touch] of [
 	[844, 390, 1, true],
 	[568, 320, 2, true],

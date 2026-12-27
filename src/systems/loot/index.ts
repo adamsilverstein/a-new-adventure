@@ -75,6 +75,8 @@ export function createLootSystem(): GameSystem {
 
 	/** A fight with a guardian is on. */
 	let bossFight = false;
+	/** The line over the heir about coins knocked out. */
+	let spillLine: HTMLElement | null = null;
 
 	function drop(sourceId: string, value: number, position: Vec3, opts?: SpawnOptions): string | null {
 		const amount = Math.floor(value);
@@ -378,8 +380,11 @@ export function createLootSystem(): GameSystem {
 					// Say so, so a stranger knows the coins on the floor are theirs to pick back up (#215).
 					// The river's wave throws them up beside the heir: no time to read, and nothing to look for.
 					if (sourceId.startsWith('ebb:')) return;
-					// In a boss fight the line lay over its next move, so hud/ says it beside the pouch.
-					if (!bossFight) floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
+					// In a fight the line lay over the next blow, so hud/ says it beside the pouch (#709).
+					if (bossFight || ctx.entities.foeUp()) return;
+					// One line at a time: a second hit's takes the place of the first's.
+					floats.drop(spillLine);
+					spillLine = floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
 				}),
 				c.bus.on('player:died', ({ position, roomId: room }) => {
 					heirDown = true;

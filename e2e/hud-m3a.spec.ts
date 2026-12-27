@@ -304,6 +304,14 @@ test.describe('hud M3a', () => {
 	});
 
 	// #393: the showing was counted at the caster's spawn, so a hint held under a note could be spent without being seen.
+	test('the deflect hint goes with the caster when the heir leaves the room (#709)', async ({ page }) => {
+		await bootGame(page, 'hud-deflect-leave', 'renderer=none');
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect.poll(async () => (await hud(page)).teach.mode).toBe('deflect');
+		await page.evaluate(() => window.__game!.do('enterRoom', 'village-square'));
+		await expect.poll(async () => (await hud(page)).teach.mode).not.toBe('deflect');
+	});
+
 	test('a deflect hint that arrives under a note is counted when it is first seen, not at the spawn', async ({ page }) => {
 		await bootGame(page, 'hud-deflect-unseen', 'renderer=none');
 		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));

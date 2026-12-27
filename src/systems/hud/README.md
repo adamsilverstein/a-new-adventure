@@ -59,7 +59,7 @@ Timers run on real time and stop while the menu is open. A lone long frame count
 | Stage | What is up | What waits |
 |---|---|---|
 | `chest` | The square, and the family's chest | The place line and the minimap |
-| `letter` | The ancestor's letter, alone | Those, the key over whatever is in reach (a press still works), loot/'s "+7 banked", the thankful traveller |
+| `letter` | The ancestor's letter, alone | Those, the key over whatever is in reach (a press still works), loot/'s "+7 banked", the thankful traveller. No savings can be given while their sign is hidden |
 | `line` | The place line | The minimap and the traveller |
 | `null` | The minimap, for its usual two seconds | Nothing |
 

@@ -60,7 +60,7 @@ export function createLootSystem(): GameSystem {
 	let heirDown = false;
 	let roomId: RoomId | null = null;
 	let bankSpot: Vec3 | null = null;
-	/** The ancestor's letter is being read on the doorstep. */
+	/** The ancestor's letter is being read: nothing is said beside it, and no savings are taken while their sign is hidden (#726). */
 	let letterUp = false;
 	let offBank: (() => void) | null = null;
 	let offGive: (() => void) | null = null;
@@ -174,7 +174,7 @@ export function createLootSystem(): GameSystem {
 				},
 				labelled: true,
 				position: () => at,
-				enabled: () => nextProject(ctx.kingdom.get().given ?? 0)?.id === project && !besideAnother(),
+				enabled: () => nextProject(ctx.kingdom.get().given ?? 0)?.id === project && !letterUp && !besideAnother(),
 				interact: giveToVillage,
 			});
 		});

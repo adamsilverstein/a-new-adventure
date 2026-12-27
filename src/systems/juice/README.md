@@ -5,7 +5,7 @@ Hit-stop, screen shake, drawn hit marks, debris physics, sparks and coin sparkle
 | | |
 |---|---|
 | Emits | `fx:sound` (one per recipe with a sound, same cue at most every 0.03 s) |
-| Consumes | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop`, `fx:puff` (dust, no sound: where a beaten enemy goes), plus gameplay events: `combat:hit`, `breakable:smashed`, `wall:broken`, `enemy:hit`, `enemy:armour-broken`, `enemy:died`, `spell:attack` (a scorch when `burns`), `player:dash`, `player:damaged`, `player:died`, `loot:dropped`, `loot:picked`, `room:entered`, `room:exited`, `kingdom:reset`, `settings:changed` |
+| Consumes | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop`, `fx:puff` (dust, no sound: where a beaten enemy goes; with `kick`, a little earth from a running foot), plus gameplay events: `combat:hit`, `breakable:smashed`, `wall:broken`, `enemy:hit`, `enemy:armour-broken`, `enemy:died`, `spell:attack` (a scorch when `burns`), `player:dash`, `player:damaged`, `player:died`, `loot:dropped`, `loot:picked`, `room:entered`, `room:exited`, `kingdom:reset`, `settings:changed` |
 | Writes | `ctx.time.hitStop()`, `ctx.camera.userData.shake` (`{x,y,z}` offset; camera/ adds it), scene objects (`juice:marks`, `juice:debris`, `juice:sparks`, `juice:puffs`, `juice:flash`, `juice:scuffs`), Rapier bodies on `Layer.debris`, `kingdom.room(id).scuffs` (last 30 per room) |
 | Reads | `ctx.settings` (`screenShake`, `rumble`), `prefers-reduced-motion`, `ctx.entities.player` (pickup sparks home on the heir), `ctx.entities.currentRoomId` |
 

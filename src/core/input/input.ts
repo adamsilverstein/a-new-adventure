@@ -85,6 +85,8 @@ export class Input {
 	/** Actions held by a gamepad button or an injected press at the last poll. */
 	private prevPolled = new Set<Action>();
 	private prevHeld = new Set<Action>();
+	/** Actions still down at the last poll: `prevHeld` without the taps that ended before it. */
+	private stillDown = new Set<Action>();
 	private stick: Axis = { x: 0, y: 0 };
 	private touchStick: Axis = { x: 0, y: 0 };
 	/** Fingers on the screen as of the last touch event, and when that was (`Event.timeStamp`). */
@@ -310,6 +312,8 @@ export class Input {
 			if (end && !on) press(false);
 
 			// A tap that ended before this poll still reads as held until the next one.
+			if (end) this.stillDown.add(action);
+			else this.stillDown.delete(action);
 			const held = end || pressed;
 			if (!held && this.prevHeld.has(action)) this.releasedLatch.add(action);
 			if (held) this.prevHeld.add(action);
@@ -348,6 +352,19 @@ export class Input {
 		return this.prevHeld.has(action);
 	}
 
+	/**
+	 * Real seconds `action` has been down without a break, as of the last poll; 0 when it is up, or once its release has
+	 * come, read or not. By the press's own time, as `pressGap`; a gamepad's counts from the frame that read it.
+	 */
+	heldSeconds(action: Action): number {
+		const last = this.rhythm.get(action);
+		if (!last || !this.stillDown.has(action)) return 0;
+		const codes = this.bindings.keyboard[action];
+		const touch = touchCode(action, '');
+		if (this.changes.some(({ code, isDown }) => !isDown && (codes.includes(code) || code.startsWith(touch)))) return 0;
+		return this.clock - last.at;
+	}
+
 	pressed(action: Action): boolean {
 		return this.presses.has(action);
 	}
@@ -367,6 +384,11 @@ export class Input {
 	 */
 	pressGap(action: Action): number {
 		return this.rhythm.get(action)?.gap ?? Infinity;
+	}
+
+	/** Whether a mouse button is among what holds `action`, as of the last poll. */
+	heldByMouse(action: Action): boolean {
+		return this.bindings.keyboard[action].some((code) => code.startsWith('Mouse') && this.down.has(code));
 	}
 
 	/** True when this step's press of `action` came from a mouse button, e.g. a click attack that should aim at the cursor. */

@@ -42,7 +42,7 @@ export interface GameEvents {
 	// Player (owner: player/; damage events owner: combat/)
 	'player:spawned': { position: Vec3; roomId: RoomId };
 	/** `dashStrike`: an attack out of a dash, which breaks armour. */
-	/** `pressGap`: real seconds between the last two presses of attack, whatever the game's speed or pauses. */
+	/** `pressGap`: real seconds between the last two presses of attack, whatever the game's speed or pauses; none for a swing from holding it. */
 	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; pressGap?: number; dashStrike?: true };
 	'player:dash': { from: Vec3; direction: Vec3 };
 	'player:dash-ended': { position: Vec3 };
@@ -129,6 +129,8 @@ export interface GameEvents {
 	/** Request: put the pouch and any loose coins in the bank, wherever the heir stands. loot/ answers with loot:banked if there were any. */
 	'bank:request': Record<string, never>;
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };
+	/** The enemy with a fallen heir's cape is beaten, and the grudge is over. */
+	'grudge:beaten': { name: string; heirName: string; fromGeneration: number; relicId: string | null; roomId: RoomId; position: Vec3 };
 	'relic:recovered': { relicId: string; roomId: RoomId; coins: number; fromGeneration: number };
 	/** Request: take coins from the pouch. loot/ answers with exactly one of pouch:spent or pouch:refused; a repeat of a requestId that already paid gets no answer. */
 	'pouch:spend': { requestId: string; coins: number; reason: string };
@@ -186,8 +188,8 @@ export interface GameEvents {
 	'fx:shake': { strength: number; durationMs: number };
 	'fx:rumble': { strong: number; weak: number; durationMs: number };
 	'fx:hitstop': { frames: number };
-	/** A puff of dust, seen and not heard: where a beaten enemy comes down and goes. */
-	'fx:puff': { position: Vec3; strength: number };
+	/** A puff of dust, seen and not heard: where a beaten enemy comes down and goes. `kick`: the little earth a running foot raises. */
+	'fx:puff': { position: Vec3; strength: number; kick?: true };
 
 	// Sound requests any system may emit (owner: audio/)
 	/** Play a cue from audio/'s catalogue (see systems/audio/README.md). juice/ maps its recipes to cues. */

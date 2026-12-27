@@ -574,6 +574,52 @@
 }
 
 /* A play triangle drawn in CSS, so the button reads without its words. */
+/* The card's words and the button stand together; one alone keeps the middle as before. */
+:where(.hud-veil:has(> .hud-continue:not([hidden]))) {
+	align-content: center;
+	row-gap: 0.75em;
+}
+
+/* The line goes between the name and the button, painted card or not. */
+.hud-veil:has(> .hud-continue:not([hidden])) > .hud-chronicle {
+	position: static;
+}
+
+/* The focus ring stands 0.45em off the button: a clear 12 px between it and the line above, and it stays on the screen. */
+.hud-continue {
+	margin-block: calc(0.45em + 12px) 0.45em;
+}
+
+/* Under a card its place is kept, unseen: the words above it stay put when it comes up (#667). */
+.hud-veil[data-mode='card'] .hud-continue {
+	visibility: hidden;
+	animation: none;
+}
+
+.hud-continue-named {
+	display: none;
+}
+
+.hud-continue-key {
+	display: inline-grid;
+	place-items: center;
+	min-inline-size: 1.5em;
+	block-size: 1.5em;
+	padding: 0 0.3em;
+	border: 0.12em solid currentColor;
+	border-block-end-width: 0.25em;
+	font: inherit;
+	font-size: 0.85em;
+}
+
+.hud-continue-key[data-device='gamepad'] {
+	inline-size: 1.5em;
+	padding: 0;
+	box-sizing: border-box;
+	border-radius: 50%;
+	border-block-end-width: 0.12em;
+}
+
 .hud-continue-play {
 	inline-size: 0;
 	block-size: 0;
@@ -1144,6 +1190,20 @@
 	font-weight: 700;
 }
 
+/* No height for the mark beside the chronicle line: hud/ measures (fitTurn). The name alone, then neither, but for a screen reader. */
+.hud-turn:is([data-fit='name'], [data-fit='heard']) .hud-turn-icon {
+	display: none;
+}
+
+.hud-turn[data-fit='heard'] {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 /*
  * Behind a card or the Continue prompt the first-run controls wait (#429): the toast column sits low,
  * where the chronicle line is on a phone. They show again with the play.
@@ -1260,13 +1320,18 @@
 		margin-block: 0 auto;
 	}
 
-	.hud-turn,
+	.hud-turn:not([data-fit='heard']),
 	.hud-chronicle {
 		position: static;
 	}
 
 	.hud-turn {
 		order: -1;
+	}
+
+	/* Nothing on the card is squeezed under its own words: the river's mark gives way instead. */
+	.hud-veil > * {
+		flex-shrink: 0;
 	}
 
 	.hud-chronicle {
@@ -1335,6 +1400,17 @@
 
 	.hud-continue {
 		font-size: 1em;
+	}
+
+	/* No room for the name and the button both: the button takes the name's place, and says it. */
+	.hud-veil[data-mode='card'] .hud-continue,
+	.hud-veil[data-mode='prompt'] .hud-card,
+	.hud-continue-plain {
+		display: none;
+	}
+
+	.hud-continue-named {
+		display: inline;
 	}
 }
 

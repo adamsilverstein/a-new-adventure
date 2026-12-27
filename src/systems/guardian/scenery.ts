@@ -1,9 +1,9 @@
-import { AdditiveBlending, Color, IcosahedronGeometry, MeshStandardMaterial, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, PlaneGeometry, RingGeometry, ShaderMaterial, DoubleSide, NormalBlending } from 'three';
+import { Color, CustomBlending, IcosahedronGeometry, MeshStandardMaterial, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, OneFactor, PlaneGeometry, RingGeometry, ShaderMaterial, DoubleSide, NormalBlending } from 'three';
 import type { EntranceSet } from './entrance';
 import type { GuardianForm } from './tuning';
 
 /** Value noise in two octaves: enough to break a soft edge up. */
-const NOISE = /* glsl */ `
+export const NOISE = /* glsl */ `
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float value(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
@@ -52,6 +52,7 @@ void main() {
 `;
 
 /** The light behind it: a soft disc with shafts turning slowly out of it. */
+const CARD = '1.8';
 const HALO_VERTEX = /* glsl */ `
 uniform float uBack;
 varying vec2 vAt;
@@ -59,14 +60,15 @@ void main() {
 	vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
 	// Straight behind the guardian from wherever the camera is.
 	c.xyz *= 1.0 + uBack / length(c.xyz);
-	c.xy += position.xy * length(modelMatrix[0].xyz);
-	vAt = position.xy * 2.0;
+	// The light ends at 1; the card goes on past it, to keep the shafts off the whole picture.
+	vAt = position.xy * 2.0 * ${CARD};
+	c.xy += vAt * 0.5 * length(modelMatrix[0].xyz);
 	gl_Position = projectionMatrix * c;
 }
 `;
 const HALO_FRAGMENT = /* glsl */ `
 uniform vec3 uColor;
-uniform float uTime, uAmount;
+uniform float uTime, uAmount, uClear;
 varying vec2 vAt;
 ${NOISE}
 void main() {
@@ -78,7 +80,8 @@ void main() {
 	float disc = smoothstep(0.17, 0.15, r) * 0.5 + smoothstep(0.4, 0.1, r) * 0.3;
 	float glow = pow(max(0.0, 1.0 - r), 2.0);
 	float light = disc + glow * (0.3 + 0.9 * smoothstep(0.15, 0.6, shaft) * smoothstep(0.12, 0.4, r));
-	gl_FragColor = vec4(uColor * light * uAmount, 1.0);
+	// Alpha is where art/look lets no sun shafts fall: they would whiten the trees behind it. It ends softly, or the card's edge shows as a line.
+	gl_FragColor = vec4(uColor * light * uAmount, uClear * smoothstep(${CARD}, 1.2, r));
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
@@ -146,10 +149,12 @@ export function createScenery(form: GuardianForm): Scenery {
 	const light = new ShaderMaterial({
 		vertexShader: HALO_VERTEX,
 		fragmentShader: HALO_FRAGMENT,
-		uniforms: { uTime: time, uAmount: { value: 0 }, uColor: { value: new Color(t.halo) }, uBack: { value: t.haloBack } },
+		uniforms: { uTime: time, uAmount: { value: 0 }, uClear: { value: 0 }, uColor: { value: new Color(t.halo) }, uBack: { value: t.haloBack } },
 		transparent: true,
 		depthWrite: false,
-		blending: AdditiveBlending,
+		blending: CustomBlending,
+		blendSrc: OneFactor,
+		blendDst: OneFactor,
 	});
 	const halo = new Mesh(card, light);
 	halo.position.y = t.haloY;
@@ -192,6 +197,7 @@ export function createScenery(form: GuardianForm): Scenery {
 			mist.uniforms.uPart!.value = set.part;
 			mist.uniforms.uAmount!.value = set.mist * t.amount;
 			light.uniforms.uAmount!.value = set.halo;
+			light.uniforms.uClear!.value = set.clear;
 			if (!drops) return;
 			const s = set.splash === null ? -1 : set.splash / 1000;
 			for (let i = 0; i < DROPS; i++) {

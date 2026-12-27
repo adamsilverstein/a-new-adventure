@@ -16,6 +16,8 @@ export interface PlayerHandle {
 	dashCharges?: { left: number; max: number };
 	/** Written by camera/: it has faded a guardian that stands in front of the heir, so player/ draws them over it. */
 	behindFigure?: boolean;
+	/** How far into their stride a running heir is, 0 to 1 (#640), for the camera and the grass. */
+	stride?: number;
 	/** Teleport, e.g. on room entry or new heir. Resets velocity and physics body. */
 	teleport(to: Vec3): void;
 	/** Shove, e.g. knockback from combat/. */
@@ -37,6 +39,8 @@ export interface Damageable {
 	aim?(): { x: number; z: number; r: number } | null;
 	/** Whether its red ring is out now, for a blow on its way: world/ turns its mark at the edge of the screen red (#651). */
 	windingUp?(): boolean;
+	/** Whether an enemy is up and about, not standing idle where it was left. Without it, it counts as awake: hud/ hides the "Cut" cap for it. */
+	awake?(): boolean;
 	maxHealth: number;
 	/** Current health. combat/ writes this. */
 	health: number;
@@ -112,6 +116,10 @@ export class Entities {
 	player: PlayerHandle | null = null;
 	/** Room the heir is in. Written by world/ on room:entered. */
 	currentRoomId: RoomId | null = null;
+	/** Something in this room has noticed the heir, or a shot is still in the air. Written by enemies/ each step. */
+	foesAwake = false;
+	/** Something is more pressing than getting about: the heir never hits their stride. Any system may set it. */
+	hurried = false;
 	/** Whether a spot in that room has dry floor: not water, a hole or a plank that broke. Written by world/. */
 	dry: ((x: number, z: number) => boolean) | null = null;
 	readonly damageables = new Registry<Damageable>();

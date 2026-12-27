@@ -1,18 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, gotoGame, test, type GameHook } from './game';
+import { expect, test, type GameHook } from './game';
+import { bootHeld as boot } from './held-clock';
 
 /**
  * How the guardians come on (#635). `skipIntro` skips these too, so this spec passes the title and the card itself.
  * From then on the game's clock stands still unless a test moves it: CI draws a frame in up to a second, and a
  * guardian left to itself between two looks has knocked the heir out of the door by the second one.
  */
-declare global {
-	interface Window {
-		/** Milliseconds the clock moves each frame, or null for real time. */
-		__frameMs: number | null;
-	}
-}
-
 type Hook = GameHook & {
 	guardian: { form: string; state: string; x: number; z: number; entrance: { kind: string; ms: number } | null } | null;
 	cinematic: string | null;
@@ -24,35 +18,6 @@ type Hook = GameHook & {
 		entities: { player: { position: { x: number; z: number } } };
 	};
 };
-
-async function boot(page: Page, kingdom: string): Promise<void> {
-	await page.addInitScript(() => {
-		const real = window.requestAnimationFrame.bind(window);
-		let now = 0;
-		let last = 0;
-		window.__frameMs = null;
-		// Every callback of one frame gets the same time.
-		window.requestAnimationFrame = (cb) =>
-			real((t) => {
-				if (t !== last) now += window.__frameMs ?? t - last;
-				last = t;
-				cb(now);
-			});
-	});
-	await gotoGame(page, `/?seed=1&fresh=1&kingdom=${kingdom}`);
-	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
-	// Past the generation's card.
-	await page.waitForFunction(() => {
-		const g = window.__game!;
-		if (g.events.includes('intro:finished')) return true;
-		g.press('interact', true);
-		g.step(2);
-		g.press('interact', false);
-		g.step(10);
-		return false;
-	});
-	await page.evaluate(() => void (window.__frameMs = 0));
-}
 
 /** In through a door, read in the same breath: no frame runs in between. */
 const walkIn = (page: Page, room: string) =>

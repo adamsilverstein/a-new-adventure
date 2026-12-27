@@ -1,12 +1,13 @@
 import { atAge, lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
-import { isAdded } from '@core/danger';
+import { dangerLevel, isAdded } from '@core/danger';
 import { FALL_SECONDS, FALL_SLOW } from '@core/fall';
 import { registerStrings, t } from '@core/strings';
-import type { HeirGift, RegionEvent } from '@core/kingdom';
+import type { Grudge, HeirGift, RegionEvent } from '@core/kingdom';
 import type { HeirLook, RoomId } from '@core/types';
-import { ROOMS, changeableRooms } from '../world/rooms';
+import { ROOMS, changeableRooms, spawnsIn, thiefSpawn } from '../world/rooms';
 import { giftFrom, giftTier, mayStay, nearlyBetter, readGift } from './gift';
+import { grudgeAfter, killerId } from './grudge';
 import { createHome, HOME_STRINGS } from './home';
 import { HEIRLOOM, STRINGS, guardianForms, heirNote, sealsBrokenBy, tellTurn } from './notes';
 import { SHORT_STRINGS, openingOf, shortNote } from './notes-short';
@@ -55,6 +56,8 @@ interface GenerationSlice {
 	 * Absent the rest of the time.
 	 */
 	untold?: Applied;
+	/** Every name an enemy with an heir's cape has had (#638), so none comes round again too soon. Absent until the first. */
+	grudgeNames?: string[];
 }
 
 /** What a handoff did, for `announceChanges`. */
@@ -158,6 +161,23 @@ export function createGenerationSystem(): GameSystem {
 		handoffAt = ctx.time.elapsed + HANDOFF_DELAY_S;
 	}
 
+	/** Whoever felled the heir keeps their cape (#638). Before the letter is written, so it can say who. */
+	function holdGrudge(roomId: RoomId, sourceId: string): void {
+		const save = ctx.kingdom.get();
+		const names = (slice.grudgeNames ??= []);
+		const next = grudgeAfter(save, { roomId, area: ROOMS[roomId]?.area, sourceId, kind: ctx.entities.damageables.get(killerId(sourceId))?.subkind }, names);
+		if (next === (save.grudge ?? null)) return;
+		if (next) names.push(next.name);
+		setGrudge(next);
+	}
+
+	function setGrudge(grudge: Grudge | null): void {
+		ctx.kingdom.update((s) => {
+			if (grudge) s.grudge = grudge;
+			else delete s.grudge;
+		});
+	}
+
 	/** Write this heir's history and decide the next one, the rooms that change and the note. `home`: they grew old by the fire. */
 	function endLife(roomId: RoomId | null, home?: { giver: HeirLook; gift: HeirGift }): void {
 		const save = ctx.kingdom.get();
@@ -174,9 +194,18 @@ export function createGenerationSystem(): GameSystem {
 			peaceful: home !== undefined,
 		});
 		const turn = region?.changes ?? [];
+		// A grudge ends where none of its kind will stand (#638). An heir who comes home leaves theirs to the next.
+		const held = save.grudge;
+		const den = held && ROOMS[held.roomId];
+		if (held) {
+			const stateId = [...changes, ...turn].filter((c) => c.roomId === held.roomId).at(-1)?.stateId ?? save.rooms[held.roomId]?.stateId ?? 'base';
+			if (!den || !thiefSpawn(held, spawnsIn(den, stateId, dangerLevel(save), save.seed))) setGrudge(null);
+		}
+		// Only this heir's own: an older one has been told already.
+		const thief = save.grudge?.generation === save.generation ? { name: save.grudge.name, coins: ctx.run.pouch > 0 } : undefined;
 		// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).
-		const letter = heirNote(ROOMS, roomId, changes, tellTurn(turn, save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home !== undefined);
-		const short = shortNote(ROOMS, { fellIn: roomId, home: home !== undefined, changes, turn: turn.filter((c) => save.rooms[c.roomId]?.visited), seals: sealsBrokenBy(save), stashes: save.stashes, generation: save.generation });
+		const letter = heirNote(ROOMS, roomId, changes, tellTurn(turn, save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home !== undefined, thief);
+		const short = shortNote(ROOMS, { fellIn: roomId, home: home !== undefined, changes, turn: turn.filter((c) => save.rooms[c.roomId]?.visited), seals: sealsBrokenBy(save), stashes: save.stashes, generation: save.generation, thief: thief?.name });
 		slice.pending = {
 			generation,
 			region,
@@ -407,10 +436,13 @@ export function createGenerationSystem(): GameSystem {
 				// loot/ saved the bank before it sent this, so the count goes out with the next save.
 				unsaved = true;
 			});
-			c.bus.on('player:died', ({ roomId }) => {
+			c.bus.on('player:died', ({ roomId, sourceId }) => {
 				if (home.staying) return;
 				home.reset();
-				if (handoffAt === null && awaitingContinue === null) recordDeath(roomId || c.entities.currentRoomId);
+				if (handoffAt !== null || awaitingContinue !== null) return;
+				const fellIn = roomId || c.entities.currentRoomId;
+				if (fellIn) holdGrudge(fellIn, sourceId);
+				recordDeath(fellIn);
 			});
 			// loot/ turns the pouch and any loose coins into the relic after recordDeath, so its count is the true one (#212).
 			c.bus.on('relic:dropped', ({ coins }) => {
@@ -426,6 +458,15 @@ export function createGenerationSystem(): GameSystem {
 					if (record) (record.recovered ??= []).push({ coins, by: s.heir.name });
 				});
 				// loot/ saved the relic gone just before this; keep the two together.
+				c.kingdom.save();
+			});
+			// The Family tab says who took the cape back, and from what.
+			c.bus.on('grudge:beaten', ({ name, heirName, fromGeneration }) => {
+				c.bus.emit('bark:show', { id: 'grudge.home', text: t('grudge.home', { heir: heirName }), speaker: null, position: null, durationMs: 3500, channel: 'bark' });
+				c.kingdom.update((s) => {
+					const record = [...s.history].reverse().find((r) => r.generation === fromGeneration);
+					if (record) record.cape = { by: s.heir.name, from: name };
+				});
 				c.kingdom.save();
 			});
 			c.bus.on('chest:opened', ({ kind }) => {

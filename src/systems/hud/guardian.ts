@@ -38,6 +38,8 @@ export class GuardianBar {
 	state: GuardianBarState = 'hidden';
 	share = 1;
 	private outcomeLeft = 0;
+	/** A shot has the HUD put away: the outcome's time to be read starts after it. */
+	held = false;
 
 	constructor(slay: string, yieldShare: number) {
 		this.root.className = 'hud-guardian';
@@ -93,6 +95,7 @@ export class GuardianBar {
 	}
 
 	hide(): void {
+		this.held = false;
 		this.guardianId = null;
 		this.setState('hidden');
 	}
@@ -103,7 +106,7 @@ export class GuardianBar {
 		if (health) this.share = healthShare(health.health, health.maxHealth);
 		this.fill.style.setProperty('--share', this.share.toFixed(3));
 		this.root.querySelector('.hud-guardian-bar')!.setAttribute('aria-valuenow', String(Math.round(this.share * 100)));
-		if (this.state === 'resolved' && (this.outcomeLeft -= realDt) <= 0) this.hide();
+		if (this.state === 'resolved' && !this.held && (this.outcomeLeft -= realDt) <= 0) this.hide();
 	}
 
 	private setState(state: GuardianBarState): void {

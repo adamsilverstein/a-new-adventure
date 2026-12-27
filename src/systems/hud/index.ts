@@ -970,6 +970,8 @@ export function createHudSystem(): GameSystem {
 			});
 			c.bus.on('cinematic:started', () => void (guardian.held = true));
 			c.bus.on('cinematic:ended', () => void (guardian.held = false));
+			// "The way to the seal is open" has nothing left to say.
+			c.bus.on('seal:broken', () => void (guardian.state === 'resolved' && guardian.hide()));
 			c.bus.on('guardian:resolved', (resolved) => {
 				const { guardianId, outcome } = resolved;
 				if (guardianId !== guardian.guardianId) return;

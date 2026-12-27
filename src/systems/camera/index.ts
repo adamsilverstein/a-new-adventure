@@ -6,7 +6,7 @@ import { ROOMS } from '../world/rooms';
 import { blendPose, type CameraPose, Cinematic, gamePose, posePosition } from './cinematic';
 import { Cutaway } from './cutaway';
 import { FOE_SIZE, type Foe, frameDuel } from './duel';
-import { clampToRoom, groundHalfExtents, lookAhead, RIG } from './framing';
+import { clampToRoom, groundHalfExtents, lensClear, lookAhead, RIG } from './framing';
 
 /** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
 const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
@@ -52,6 +52,8 @@ export function createCameraSystem(): GameSystem {
 	let foe: Foe | null = null;
 	let cinematic: Cinematic | null = null;
 	const lookAt = new Vector3();
+	/** Where drawing starts, metres from the lens, but in a guardian's fall. */
+	let lens = 0;
 	/** The heir is out of sight, too close to the camera on its way past. */
 	let lensCleared = false;
 	/** Where a shot had the camera when the heir died in it: the fall sets off from there. */
@@ -92,6 +94,7 @@ export function createCameraSystem(): GameSystem {
 		init(c) {
 			ctx = c;
 			c.camera.fov = RIG.fovDeg;
+			lens = c.camera.near;
 			c.camera.updateProjectionMatrix();
 			c.bus.on('room:entered', ({ roomId }) => {
 				roomSize = ROOMS[roomId]?.size ?? null;
@@ -185,9 +188,15 @@ export function createCameraSystem(): GameSystem {
 			const at = posePosition(pose);
 			ctx.camera.position.set(at.x, at.y, at.z);
 			ctx.camera.lookAt(lookAt.set(pose.focus.x, pose.focus.y, pose.focus.z));
+			const inFall = cinematic?.request.id === 'guardian-fall';
+			const from = inFall ? Math.max(lens, lensClear(at.y, pose.pitchDeg)) : lens;
+			if (from !== ctx.camera.near) {
+				ctx.camera.near = from;
+				ctx.camera.updateProjectionMatrix();
+			}
 
 			// A shot that flies past the heir would fill the picture with the back of their head.
-			const inLens = !on && !!cinematic?.request.path && Math.hypot(at.x - player.position.x, at.y - 1, at.z - player.position.z) < (cinematic.request.id === 'guardian-fall' ? FALL_CLEAR : LENS_CLEAR);
+			const inLens = !on && !!cinematic?.request.path && Math.hypot(at.x - player.position.x, at.y - 1, at.z - player.position.z) < (inFall ? FALL_CLEAR : LENS_CLEAR);
 			if (inLens !== lensCleared) player.object.visible = !(lensCleared = inLens);
 			const p = player.object.getWorldPosition(targets[0]!);
 			const { facing: f } = player;
@@ -195,13 +204,13 @@ export function createCameraSystem(): GameSystem {
 			targets[0]!.set(p.x, 0.6, p.z);
 			// Lying down, it is their length along the ground that has to be seen.
 			if (on) FALLEN_AT.forEach((d, i) => targets[i]!.set(p.x + f.x * d, 0.3, p.z + f.z * d));
-			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt, beheld, cinematic?.request.id === 'guardian-fall');
+			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt, beheld, inFall);
 			player.behindFigure = cutaway.figureCut;
 
 			// juice/ writes a shake offset here each frame, before this runs.
 			const shake = ctx.camera.userData.shake as { x: number; y: number; z: number } | undefined;
 			// A slain guardian's one still picture (reduced motion) holds quite still.
-			const still = cinematic?.request.id === 'guardian-fall' && cinematic.request.path?.length === 1;
+			const still = inFall && cinematic?.request.path?.length === 1;
 			if (shake && !still) ctx.camera.position.add(shake);
 		},
 		dispose() {

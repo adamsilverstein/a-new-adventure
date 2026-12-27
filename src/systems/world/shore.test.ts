@@ -1,5 +1,6 @@
 import { bankSteps, layShore, type Shore } from '@art/kit/living/shore';
 import { BRIDGE_WATER_DEPTH } from '@art/kit/river/index';
+import { Color, LinearSRGBColorSpace } from 'three';
 import { describe, expect, it } from 'vitest';
 import { floorPlan, groundInput } from './floor-plan';
 import type { Rect } from './geometry';
@@ -54,6 +55,16 @@ describe('drawn edges of water and pits (#639)', () => {
 
 	it('takes every bank of deep water down past the lowest water, under the bridge', () => {
 		for (const over of ['ground', 'ford'] as const) expect(bankSteps({ kind: 'deep', over }).at(-1)!.y).toBeLessThan(-BRIDGE_WATER_DEPTH);
+	});
+
+	it('makes a dry drop black from just below its rim, with no ledge for the sun to pick out', () => {
+		const steps = bankSteps({ kind: 'pit', over: 'ground' });
+		const light = (hex: number) => new Color(hex).getHSL({ h: 0, s: 0, l: 0 }, LinearSRGBColorSpace).l;
+		for (const { y, colour } of steps) if (y <= -0.2) expect(light(colour), `${y}`).toBeLessThan(0.006);
+		for (const [i, b] of steps.entries()) {
+			const a = steps[i - 1];
+			if (a) expect((a.y - b.y) / Math.max(0.01, b.out - a.out), `${b.y}`).toBeGreaterThan(3);
+		}
 	});
 
 	it('draws the edge of a drop within 0.2 m of where the heir falls, but for the odd inner corner', () => {

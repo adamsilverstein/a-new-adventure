@@ -192,6 +192,24 @@ describe('loot', () => {
 		expect(JSON.parse(storage.getItem('ana:kingdom:loot-test')!).bank).toBe(17);
 	});
 
+	it('gives banked coins to the village in one press, saved at once (#700)', async () => {
+		const { ctx, kingdom, storage, enter, of } = await setup();
+		enter('village');
+		const house = ctx.entities.interactables.get('village:give-house')!;
+		const lamps = ctx.entities.interactables.get('village:give-lamps')!;
+		expect([house.prompt, house.enabled(), lamps.enabled()]).toEqual(['prompt.give.house.none', true, false]);
+		house.interact();
+		expect(of('village:given')).toEqual([]);
+
+		kingdom.update((s) => (s.bank = 170));
+		expect(house.prompt).toBe('prompt.give.house');
+		house.interact();
+		expect(of('village:given')).toEqual([{ amount: 150, given: 150, landMs: expect.any(Number) }]);
+		expect([house.enabled(), lamps.enabled()]).toEqual([false, true]);
+		const again = await setup(storage);
+		expect([again.kingdom.get().bank, again.kingdom.get().given]).toEqual([20, 150]);
+	});
+
 	it('has no bank outside the village', async () => {
 		const { ctx, enter } = await setup();
 		enter('village');

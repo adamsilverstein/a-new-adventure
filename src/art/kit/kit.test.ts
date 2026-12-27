@@ -357,6 +357,12 @@ describe('kit', () => {
 		for (const piece of [kit.house({ w: 9, d: 6, h: 3.2, seed: 4 }), kit.yardWall({ w: 14, d: 0.5, h: 3, seed: 4 })]) expect(meshes(piece)[0]!.geometry.getAttribute('color').itemSize).toBe(3);
 	});
 
+	it('keeps the family\'s door and windows where they are while the house is mended (#700)', () => {
+		const f = { w: 9, d: 6, h: 3.2, seed: 4 };
+		const done = kit.house(f, 3);
+		for (const step of [0, 1, 2] as const) expect(kit.house(f, step).userData.lights).toEqual(done.userData.lights);
+	});
+
 	it('dims the heir behind a neighbour less than behind the family\'s house', () => {
 		const { x, y, z } = rigOffset(RIG);
 		/** How much of the heir's contrast is left, for a heir standing just behind the block, averaged along it. */

@@ -46,6 +46,8 @@ interface State {
 	lit: { x: number; y: number; z: number; reach: number; color: Color; flame: boolean }[];
 }
 
+const lit = (g: Glow): State['lit'][number] => ({ x: g.x, y: g.y, z: g.z, reach: g.reach, color: new Color(g.color).multiplyScalar(g.strength), flame: g.flame !== false });
+
 const start = moodFor('village', 0);
 const state: State = { room: null, from: start, to: start, now: start, t: 1, still: false, lit: [] };
 let moved = true;
@@ -57,8 +59,13 @@ export function enterAir(room: AirRoom, atOnce = false): void {
 	state.t = atOnce || state.still || !state.room ? 1 : 0;
 	state.room = room;
 	for (let i = 0; i < MAX_DOORS; i++) ATMOSPHERE.atmDoors.value[i]!.set(room.doors?.[i]?.x ?? 1e4, room.doors?.[i]?.z ?? 1e4);
-	state.lit = room.glows.slice(0, MAX_GLOWS).map((g) => ({ x: g.x, y: g.y, z: g.z, reach: g.reach, color: new Color(g.color).multiplyScalar(g.strength), flame: g.flame !== false }));
+	relight(room.glows);
 	moved = true;
+}
+
+/** Change what gives light in the room the heir is in: a lamp was lit. */
+export function relight(glows: readonly Glow[]): void {
+	state.lit = glows.slice(0, MAX_GLOWS).map(lit);
 }
 
 /** Reduced motion: mist, leaf light and flames hold still. */

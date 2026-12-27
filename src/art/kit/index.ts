@@ -1,5 +1,6 @@
 import type { Group } from 'three';
-import { banner, column, crackedWall, door, fence, forestGate, house, neighbour, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well, yardWall } from './buildings';
+import { banner, boots, column, crackedWall, door, fence, forestGate, house, neighbour, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well, yardWall } from './buildings';
+export type { HouseLights, Mended } from './buildings';
 import { lanternPost } from './lantern';
 import { cached } from './cache';
 import { burntTent } from './burnt';
@@ -9,7 +10,7 @@ import { ground, pit, scatter } from './ground';
 import { campfire, log, planks, rottenLog, stump, woodpile } from './logs';
 import { type GlowPiece, sealStone, shrine } from './monuments';
 import { bramble, grove, thicket, tree, treeLine, woods } from './nature';
-import { bank, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
+import { bank, coinSign, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
 import { cinders, torch } from './thresholds';
 import { banks, outcrop, rock, rockPile, standingStone, stones } from './rocks';
 import { bankStones, brokenFlags, debris, earthBank, fallenStone, marker, menhir, parapetStub, ruinWall, spoil } from './ruins';
@@ -45,6 +46,7 @@ export const kit = {
 	pit: cached('pit', pit),
 	// Village.
 	house: cached('house', house),
+	boots: cached('boots', boots),
 	stoneWall: cached('stoneWall', stoneWall),
 	yardWall: cached('yardWall', yardWall),
 	neighbour: cached('neighbour', neighbour),
@@ -56,6 +58,7 @@ export const kit = {
 	barrel: cached('barrel', barrel),
 	chest,
 	bank: cached('bank', bank),
+	coinSign: cached('coinSign', coinSign),
 	well: cached('well', well),
 	door,
 	plank: cached('plank', plank),

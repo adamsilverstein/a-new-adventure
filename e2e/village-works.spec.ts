@@ -1,0 +1,34 @@
+import type { Page } from '@playwright/test';
+import type { KingdomSave } from '../src/core/kingdom';
+import { bootGame, expect, gotoGame, test, type GameHook } from './game';
+
+/** The family's coins mend the house, and stay given (#700). */
+type Hook = GameHook & {
+	kingdom: KingdomSave;
+	hud: { interact: string | null };
+	ctx: { kingdom: { update(fn: (k: KingdomSave) => void): void }; entities: { player: { teleport(p: object): void } } };
+};
+
+const game = <T>(page: Page, fn: (g: Hook) => T): Promise<T> => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
+const saved = (page: Page) => game(page, (g) => [g.kingdom.bank, g.kingdom.given]);
+const toTheLadder = (page: Page) => game(page, (g) => g.ctx.entities.player.teleport({ x: -9.6, y: 0, z: -3.2 }));
+
+test('one press gives the banked coins to the house, and they stay given', async ({ page }) => {
+	await bootGame(page, 'village-works', 'renderer=none');
+	await toTheLadder(page);
+	await expect.poll(() => game(page, (g) => g.hud.interact)).toBe('E Banked coins mend the house');
+	await game(page, (g) => g.ctx.kingdom.update((k) => (k.bank = 60)));
+	await expect.poll(() => game(page, (g) => g.hud.interact)).toBe('E Mend the house');
+	await page.keyboard.press('KeyE');
+	await expect.poll(() => saved(page)).toEqual([0, 60]);
+
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=village-works&renderer=none');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	await expect.poll(() => saved(page)).toEqual([0, 60]);
+	await game(page, (g) => g.ctx.kingdom.update((k) => (k.bank = 500)));
+	await toTheLadder(page);
+	await expect.poll(() => game(page, (g) => g.hud.interact)).toBe('E Mend the house');
+	await page.keyboard.press('KeyE');
+	// Only what the house still needs.
+	await expect.poll(() => saved(page)).toEqual([410, 150]);
+});

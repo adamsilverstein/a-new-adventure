@@ -37,7 +37,7 @@ export const PLACE_STRINGS: Record<string, string> = {
 	'story.place.danger-2': 'Fresh tracks circle the forest gate, more than last season. The wilds are wary of the family now.',
 	'story.place.danger-3': 'The whole wild is awake. Whatever waits out there waits in numbers for {heir}.',
 	'story.place.home': 'Someone has left flowers on the doorstep for {lastHeir}.',
-	'story.place.home-fire': "There is smoke from the chimney, and {lastHeir}'s old boots are by the door.",
+	'story.place.home-fire': "{lastHeir} came home for good. The old boots are on the step.",
 	'story.place.fell-here': 'This is where {lastHeir} fell. The place feels quieter for it.',
 	'story.place.fell-here-2': 'The ground still remembers {lastHeir}. Step softly here.',
 	'story.place.fell-here-3': '{lastHeir} made a last stand here. The air is very still.',

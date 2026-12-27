@@ -1,10 +1,11 @@
 import { applyLighting } from '@art/lighting';
-import { airMood, airStill, airTime, enterAir } from '@art/look/air';
+import { airMood, airStill, airTime, enterAir, relight } from '@art/look/air';
 import { Clippings } from '@art/kit/living/clippings';
 import { floorPlan, groundInput } from './floor-plan';
 import { type Body, prepareGround } from './living';
 import { advanceWind, WIND } from '@art/wind';
 import type * as RiverKit from '@art/kit/river/index';
+import type { GameEvents } from '@core/events';
 import type { GameContext, GameSystem } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
@@ -20,6 +21,7 @@ import { clearFade } from './fade';
 import { Footfalls } from './footfalls';
 import { INDOOR_ROOMS } from './indoors';
 import { lightRoom, type RoomLights } from './lamps';
+import { nextProject, projectStep } from '@core/village';
 import { wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
@@ -34,6 +36,9 @@ const KICK_RINGS = 1.1;
 const LEAN_REACH = 9;
 /** Milliseconds a frame spends on the ground of the rooms next door, once this one is settled. */
 const AHEAD_MS = 1;
+/** The family house's lights, its lantern the last, and how far apart they come on. */
+const HOUSE_LIGHTS = 4;
+const LIGHT_GAP_S = 0.28;
 /** How long the castle gate's line stays, ms: two sentences. */
 const GATE_LINE_MS = 4500;
 
@@ -50,6 +55,8 @@ export function createWorldSystem(): GameSystem {
 	let room: RoomDef | null = null;
 	let built: BuiltRoom | null = null;
 	let lights: RoomLights | null = null;
+	/** What the coins just given still have to change, and when, on `clock`. */
+	let works: { at: number; show(): void }[] = [];
 	/** Door the heir arrived through; it re-arms once they are clear of it or head back into it. */
 	let disarmedDoor: string | null = null;
 	let falls = 0;
@@ -120,6 +127,28 @@ export function createWorldSystem(): GameSystem {
 		});
 	}
 
+	/** Show the coins given at work: the house a step at a time, its lights one after another, then the lamps. */
+	function mend({ amount, given, landMs }: GameEvents['village:given']): void {
+		const was = projectStep(given - amount, 'house');
+		const house = projectStep(given, 'house');
+		const next = nextProject(given)?.id ?? null;
+		const land = landMs / 1000;
+		works = [];
+		const at = (seconds: number, show: () => void) => void works.push({ at: clock + seconds, show });
+		const lit = () => {
+			if (!room || !built || !lights) return;
+			lights.group.removeFromParent();
+			lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), given);
+			built.group.add(lights.group);
+			relight(lights.glows);
+		};
+		for (let step = was + 1; step <= Math.min(house, 2); step++) at((land * (step - was)) / (house - was), () => built?.mendHouse(step, 0, 'house'));
+		if (house === 3 && was < 3) for (let i = 1; i <= HOUSE_LIGHTS; i++) at(land * 0.5 + (i - 1) * LIGHT_GAP_S, () => built?.mendHouse(3, i, i < HOUSE_LIGHTS ? null : next));
+		at(works.length ? works[works.length - 1]!.at - clock : land, lit);
+		if (was === 3) at(land, () => built?.mendHouse(3, HOUSE_LIGHTS, next));
+		works.sort((a, b) => a.at - b.at);
+	}
+
 	/**
 	 * `newRun`: the heir starts here rather than walking in, so there is no `fromRoomId`.
 	 * `at`: where the heir appears when they come by waystone rather than a door.
@@ -131,6 +160,7 @@ export function createWorldSystem(): GameSystem {
 		const transition = built !== null;
 		if (room) ctx.bus.emit('room:exited', { roomId: room.id });
 		built?.dispose();
+		works = [];
 		clippings?.clear();
 		const record = ctx.kingdom.room(roomId);
 		const state = stateOf(def, record.stateId);
@@ -160,7 +190,7 @@ export function createWorldSystem(): GameSystem {
 			state,
 		);
 		// Its own group in the room's, so the lights go when the room does.
-		lights = lightRoom(def, state);
+		lights = lightRoom(def, state, ctx.kingdom.get().given);
 		built.group.add(lights.group);
 		enterAir(
 			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, doors: def.doors.map((d) => doorPosition(def, d)) },
@@ -488,6 +518,8 @@ export function createWorldSystem(): GameSystem {
 			});
 			c.bus.on('spell:attack', ({ origin }) => (attackOrigin = origin));
 			// Door-tell edge pins are play UI: they hide while any cinematic runs.
+			// The village changes while the coins land.
+			c.bus.on('village:given', mend);
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			c.bus.on('seal:broken', ({ sealId, generation }) => {
@@ -594,6 +626,7 @@ export function createWorldSystem(): GameSystem {
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);
 			lights?.animate();
+			while (works[0] && works[0].at <= clock) works.shift()!.show();
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
 			if (fade > 0) fade = clearFade(fade, realDt);
 			if (fadeEl) fadeEl.style.opacity = fade.toFixed(3);

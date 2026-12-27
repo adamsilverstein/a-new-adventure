@@ -373,8 +373,8 @@
 	animation: hud-rise 0.4s ease-out;
 }
 
-/* With the heir or an enemy where it would stand: at the head of the screen, between the top corners. */
-.hud-note[data-at='head'] {
+/* With the heir or an enemy where it would stand: at the head of the screen, between the top corners. A fighting lesson does the same (#664). */
+:is(.hud-note, .hud-teach)[data-at='head'] {
 	position: absolute;
 	inset-block-start: 0.5em;
 	inset-inline: 0;

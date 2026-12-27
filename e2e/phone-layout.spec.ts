@@ -288,6 +288,8 @@ test.describe('the inherited chest (#580)', () => {
 				const check = async (when: string) => {
 					await settled(page);
 					const shown = await boxes(page, { find: '.hud-item', note: '.hud-note', hearts: '.hud-hearts', coins: '.hud-coins', generation: '.hud-tr' });
+					// One that has gone stands over nothing.
+					expect(shown.map((b) => b.name), `what is up ${when}`).toContain(when === 'with the find up' ? 'find' : 'note');
 					for (const b of shown.filter((b) => b.name === 'find' || b.name === 'note')) {
 						expect.soft(b.top, `the ${heir} heir's ${b.name} under the top ${when}`).toBeGreaterThanOrEqual(0);
 						expect.soft(b.bottom, `the ${heir} heir's ${b.name} over the foot ${when}`).toBeLessThanOrEqual(view.height);

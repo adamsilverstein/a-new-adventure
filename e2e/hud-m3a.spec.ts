@@ -117,7 +117,7 @@ const noteStands = (page: Page) =>
 			const b = document.querySelector(sel)!.getBoundingClientRect();
 			return b.width > 0 && n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom;
 		});
-		return { top: n.top, bottom: n.bottom, over };
+		return { up: n.height > 0 && getComputedStyle(note).visibility === 'visible', top: n.top, bottom: n.bottom, over };
 	});
 
 const showNote = (page: Page, text: string) => page.evaluate((t) => (window.__game as Hook).emit('note:shown', { text: t, author: 'Bryn' }), text);
@@ -146,7 +146,9 @@ async function learnControls(page: Page): Promise<void> {
 
 /** The note stands on screen, clear of the top corners. */
 async function expectNoteClear(page: Page): Promise<void> {
-	const { top, bottom, over } = await noteStands(page);
+	const { up, top, bottom, over } = await noteStands(page);
+	// One that has gone stands over nothing.
+	expect(up, 'the note is up').toBe(true);
 	expect(over, `the note, at ${Math.round(top)} to ${Math.round(bottom)}, stands over`).toEqual([]);
 	expect(top).toBeGreaterThanOrEqual(0);
 	expect(bottom).toBeLessThanOrEqual(page.viewportSize()!.height);

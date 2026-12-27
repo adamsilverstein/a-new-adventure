@@ -78,7 +78,8 @@ const frames = (page: Page, n: number) =>
 		tick(n);
 	}), n);
 
-async function openInheritedChest(page: Page): Promise<void> {
+/** Open the ancestor's chest. Returns the notes on screen as soon as one is: they last five seconds (#634), less than a slow runner may need for its next call. */
+async function openInheritedChest(page: Page): Promise<string[]> {
 	const before = await page.evaluate(() => window.__game!.events.filter((e) => e === 'note:shown').length);
 	await inGame(page, (g) => {
 		const chest = g.ctx.entities.interactables.all().find((i: { id: string }) => i.id.endsWith('inherited-chest'));
@@ -88,7 +89,12 @@ async function openInheritedChest(page: Page): Promise<void> {
 	await page.evaluate(() => window.__game!.press('interact'));
 	await page.evaluate(() => window.__game!.step(2));
 	await page.evaluate(() => window.__game!.press('interact', false));
-	await page.waitForFunction((n) => window.__game!.events.filter((e) => e === 'note:shown').length > n, before);
+	const notes = await page.waitForFunction((n) => {
+		if (window.__game!.events.filter((e) => e === 'note:shown').length <= n) return null;
+		const up = [...document.querySelectorAll<HTMLElement>('#inherited-note, .hud-note')].filter((e) => e.getBoundingClientRect().height > 0 && getComputedStyle(e).visibility === 'visible');
+		return up.length > 0 && up.map((e) => e.textContent!);
+	}, before);
+	return (await notes.jsonValue()) as string[];
 }
 
 /**
@@ -134,8 +140,6 @@ async function continueAsNextHeir(page: Page, viaPrompt = false): Promise<void> 
 }
 
 /** Every inheritance note on screen: generation/'s stopgap overlay and hud/'s note, whichever exist. */
-const visibleNotes = (page: Page) => page.locator('#inherited-note, .hud-note').filter({ visible: true });
-
 test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ page }) => {
 	// About 15 s locally; a shared CI runner rendering with SwiftShader needs several times that.
 	test.setTimeout(150_000);
@@ -151,10 +155,10 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	expect(await page.evaluate(() => window.__game!.generation)).toBe(1);
 
 	// The founder's chest grants the gauntlets, which player/ applies at once.
-	await openInheritedChest(page);
+	const founder = await openInheritedChest(page);
 	expect(await page.evaluate(() => window.__game!.events)).toContain('item:granted');
 	expect(await inGame(page, (g) => g.player.heavy)).toBe(true);
-	await expect(visibleNotes(page)).toHaveCount(1);
+	expect(founder).toHaveLength(1);
 
 	// Smash a real village pot with a real key press: coins spray and the magnet fills the pouch.
 	const pot = await inGame(page, (g) => g.ctx.entities.damageables.all().find((d: { id: string }) => d.id.endsWith('pot-1')).position());
@@ -246,9 +250,7 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	expect(await inGame(page, (g) => typeof g.camera.cutaway)).toBe('number');
 
 	// The fallen heir's note, shown once even with hud/ and generation/ both listening.
-	await openInheritedChest(page);
-	await expect(visibleNotes(page)).toHaveCount(1);
-	await expect(visibleNotes(page)).toContainText('I fell in the pot corridor');
+	expect(await openInheritedChest(page)).toEqual([expect.stringContaining('I fell in the pot corridor')]);
 
 	// The death room builds its new state, and the relic waits there.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor', 'west'));
@@ -642,8 +644,7 @@ test('M3a river: a second kingdom spares the troll, the bridge mends, and its gi
 
 	// Generation 2: the troll has mended its bridge, the note says why, and it lets the heir past.
 	expect(await roomRecord(page, 'ruined-bridge')).toMatchObject({ stateId: 'mended', changedInGeneration: 2 });
-	await openInheritedChest(page);
-	await expect(visibleNotes(page)).toContainText('On the ruined bridge, the troll has mended every plank. Walk across.');
+	expect(await openInheritedChest(page)).toEqual([expect.stringContaining('On the ruined bridge, the troll has mended every plank. Walk across.')]);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge', 'south'));
 	expect(await page.evaluate(() => window.__game!.roomState)).toBe('mended');
 	await page.waitForFunction(() => (window.__game as unknown as { guardian: { state: string } | null }).guardian?.state === 'friendly');

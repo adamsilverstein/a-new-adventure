@@ -122,6 +122,11 @@ export class EbbClock {
 		if (this.phase === 'open') this.t = Math.max(this.t, EBB.open - EBB.spring);
 	}
 
+	/** The wave is on its way. */
+	get hurried(): boolean {
+		return this.phase === 'roar' || this.phase === 'wave';
+	}
+
 	/** 0 to 1 through the phase. */
 	get k(): number {
 		return Math.min(1, this.t / lasts(this.phase, this.reach));

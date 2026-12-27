@@ -172,6 +172,37 @@ test('the chase: nothing else to use, gold ahead of the crest, and a close escap
 	expect(got.flung).toBeGreaterThanOrEqual(3);
 });
 
+test('an heir who keeps running by the west door as the wave comes stays to see it, and goes when they mean to', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-door');
+	await playTo(page, 'open');
+	const got = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		const { player } = g.ctx.entities;
+		const lines: string[] = [];
+		g.ctx.bus.on('bark:show', ((b: { id: string }) => void lines.push(b.id)) as never);
+		while (g.ebb.phase !== 'roar') g.step(1);
+		player.teleport({ x: -8.3, y: 0, z: -6 });
+		g.press('moveDown', true);
+		g.step(60 * 1.5);
+		g.press('moveDown', false);
+		const ran = [g.currentRoom, g.ebb.phase, lines.includes('ebb.stay')];
+		player.teleport({ x: -9, y: 0, z: 0 });
+		g.press('moveLeft', true);
+		g.step(20);
+		g.press('moveLeft', false);
+		const pushed = [g.currentRoom, lines.filter((l) => l === 'ebb.stay').length];
+		while ((g.ebb.phase as string) === 'wave') g.step(1);
+		g.step(10);
+		const after = g.currentRoom;
+		g.press('moveLeft', true);
+		g.step(20);
+		g.press('moveLeft', false);
+		return { ran, pushed, after, left: g.currentRoom };
+	});
+	expect(got).toEqual({ ran: ['willow-gate', 'wave', false], pushed: ['willow-gate', 1], after: 'willow-gate', left: 'reed-shallows' });
+});
+
 test('leaving, dying and pausing in the middle of it all leave a river that runs', async ({ page }) => {
 	test.slow();
 	await boot(page, 'ebb-cut-short');

@@ -128,7 +128,7 @@ export class Entities {
 	ground: ((x: number, z: number) => number) | null = null;
 	/** What the follow camera frames beside the heir, and how, while something bigger than a fight goes on. camera/ eases to it, and back once it is null. */
 	view: View | null = null;
-	/** Nothing can be used, and no prompt shows: there is something more pressing to do. */
+	/** Nothing can be used, no prompt shows and no door takes the heir: there is something more pressing to do. */
 	hurried = false;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();

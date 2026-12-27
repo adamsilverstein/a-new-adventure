@@ -323,6 +323,11 @@ export function createWorldSystem(): GameSystem {
 	function checkDoors(): void {
 		const player = ctx.entities.player;
 		if (!room || !built || !player || !player.controllable) return;
+		if (ctx.entities.hurried) {
+			// Nobody leaves by running past. After it, whoever has stopped in a doorway goes through only if they mean to.
+			disarmedDoor = built.doors.find((d) => inDoorway(room!, d.def, player.position))?.def.id ?? disarmedDoor;
+			return;
+		}
 		for (const door of built.doors) {
 			// The door the heir came in by re-arms once they're clear of it, or as soon as they steer back into it.
 			if (disarmedDoor === door.def.id && (clearOfArrival(room, door.def, player.position) || headingInto(door.def))) disarmedDoor = null;

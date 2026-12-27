@@ -155,4 +155,17 @@ describe.each(places)('the bed of %s, %s', (roomId, stateId) => {
 		for (const d of near) expect(d).toBeLessThan(3);
 		s.dispose();
 	});
+
+	it("leaves an heir who pushes at the wreck's chest before the roar where they are", async () => {
+		const s = await setup(roomId, stateId);
+		await s.to('open');
+		const { chest } = EBB_ROOMS[roomId]!;
+		s.player.teleport({ x: chest.x, y: 0, z: chest.z - 1.1 });
+		s.move.y = 1;
+		for (let t = 0; t < 1.5; t += DT) {
+			s.step();
+			expect(s.game.ebb.climbing).toBe(false);
+		}
+		s.dispose();
+	});
 });

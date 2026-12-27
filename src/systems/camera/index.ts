@@ -168,7 +168,9 @@ export function createCameraSystem(): GameSystem {
 
 			// juice/ writes a shake offset here each frame, before this runs.
 			const shake = ctx.camera.userData.shake as { x: number; y: number; z: number } | undefined;
-			if (shake) ctx.camera.position.add(shake);
+			// A slain guardian's one still picture (reduced motion) holds quite still.
+			const still = cinematic?.request.id === 'guardian-fall' && cinematic.request.path?.length === 1;
+			if (shake && !still) ctx.camera.position.add(shake);
 		},
 		dispose() {
 			cutaway.dispose();

@@ -304,7 +304,8 @@ export function createHudSystem(): GameSystem {
 		return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
 	}
 
-	const noteCorners = (rect: DOMRect) => cornerBoxes(rect, '.hud-tl > *, .hud-tr, [data-keep-clear="true"]');
+	const NOTE_CORNERS = '.hud-tl > *, .hud-tr, [data-keep-clear="true"]';
+	const noteCorners = (rect: DOMRect) => cornerBoxes(rect, NOTE_CORNERS);
 
 	/** Bring the note up, or hold it back while a find has the room. Said aloud when it comes up, so once. */
 	function openNote(): void {
@@ -1185,7 +1186,7 @@ export function createHudSystem(): GameSystem {
 			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"]'), () => (named ? cornerBoxes(rect, named) : []), () => cornerBoxes(rect, '.hud-item, .hud-toasts > .hud-guardian'), (at) => {
 				const who = at ?? ctx.entities.player?.position;
 				return who ? bodyBox(who, 0.4, rect) : null;
-			});
+			}, () => [...noteCorners(rect), ...(named ? cornerBoxes(rect, named) : [])]);
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

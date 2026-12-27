@@ -493,12 +493,23 @@ describe('headSpot', () => {
 		{ left: 750, top: 0, right: 844, bottom: 55 },
 	];
 
-	it('is centred between the top corners, slid off a corner it would touch', () => {
-		expect(headSpot({ width: 300, height: 75 }, corners, 844, 12, 5)).toEqual({ x: 425, y: 12 });
-		expect(headSpot({ width: 200, height: 75 }, corners, 844, 12, 5)).toEqual({ x: 422, y: 12 });
+	it('is centred between the top corners, slid off a corner it would come near', () => {
+		expect(headSpot({ width: 200, height: 75 }, corners, 844, 12, 16, 224)).toEqual({ x: 422, y: 12, width: 200 });
+		expect(headSpot({ width: 300, height: 75 }, corners, 844, 12, 16, 224)).toEqual({ x: 436, y: 12, width: 300 });
 	});
 
-	it('is under the corners where they leave no room', () => {
-		expect(headSpot({ width: 520, height: 75 }, corners, 844, 12, 5)).toEqual({ x: 422, y: 65 });
+	it('is narrower where a corner has grown, and under the corners where that leaves too little', () => {
+		const rich = [{ ...corners[0]!, right: 460 }, corners[1]!];
+		expect(headSpot({ width: 300, height: 75 }, rich, 844, 12, 16, 224)).toEqual({ x: 605, y: 12, width: 258 });
+		expect(headSpot({ width: 300, height: 75 }, rich, 844, 12, 16, 280)).toEqual({ x: 422, y: 68, width: 300 });
+	});
+
+	it('goes beside the bodies it would cover under the corners, on the side with more room', () => {
+		const small = [{ left: 0, top: 0, right: 290, bottom: 50 }, { left: 470, top: 0, right: 568, bottom: 100 }];
+		const pair = [{ left: 95, top: 130, right: 130, bottom: 190 }, { left: 150, top: 125, right: 180, bottom: 185 }];
+		expect(headSpot({ width: 316, height: 75 }, small, 568, 6, 16, 224)).toEqual({ x: 284, y: 58, width: 316 });
+		expect(headSpot({ width: 316, height: 75 }, small, 568, 6, 16, 224, pair)).toEqual({ x: 346, y: 108, width: 316 });
+		// No side has room for it: it stays in the middle.
+		expect(headSpot({ width: 316, height: 75 }, small, 568, 6, 16, 224, [{ left: 200, top: 60, right: 400, bottom: 160 }])).toEqual({ x: 284, y: 58, width: 316 });
 	});
 });

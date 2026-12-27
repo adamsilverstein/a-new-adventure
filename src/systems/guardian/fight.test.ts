@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { guardianGlade } from '../world/rooms/forest/guardian-glade';
 import { buildArena, inRect } from './arena';
 import { createBrain, damageTaken, fighting, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
+import { hidden, huntDue, huntFloor, startHunt } from './hunt';
 import { shouldYield } from './memory';
 import { testDeck } from './fixtures';
 import { createTroll, hitTroll, provokeTroll, sitTroll, stepTroll, trollDamageTaken, trollFighting } from './troll';
@@ -40,17 +41,19 @@ interface Result {
 	/** Hearts lost. */
 	hearts: number;
 	charges: number;
+	/** Seconds it was in the trees, where nothing reaches it. */
+	hidden: number;
 }
 
 /**
  * `halfDodge`: the heir side-steps every other charge that would have hit it,
  * starting with the first (`'first'`) or the second (`'second'`), so it really
- * dodges half of them whatever the kit. Tests run both.
+ * dodges half of them whatever the kit. Tests run both. `'all'` side-steps every one.
  */
-type HalfDodge = 'first' | 'second';
+type HalfDodge = 'first' | 'second' | 'all';
 const HALF_DODGES: HalfDodge[] = ['first', 'second'];
 
-function fight(form: StagForm, damage: number[], halfDodge: HalfDodge | false = false, limit = 120): Result {
+function fight(form: StagForm, damage: number[], halfDodge: HalfDodge | false = false, limit = 120, hearts = HEARTS, start = { x: 0, wait: 0 }): Result {
 	/** Charges that would have hit so far. */
 	let threats = 0;
 	const room = guardianGlade;
@@ -59,11 +62,11 @@ function fight(form: StagForm, damage: number[], halfDodge: HalfDodge | false = 
 	const t = FORMS[form];
 	let health = t.health;
 	// The heir walks in from the south door.
-	const heir = { x: 0, z: 10, kx: 0, kz: 0 };
+	const heir = { x: start.x, z: 10, kx: 0, kz: 0 };
 	let combo = 0;
-	let busy = 0;
+	let busy = start.wait;
 	let iframes = 0;
-	const out: Result = { kneel: Infinity, died: false, swings: 0, hearts: 0, charges: 0 };
+	const out: Result = { kneel: Infinity, died: false, swings: 0, hearts: 0, charges: 0, hidden: 0 };
 	/** The current charge is being side-stepped. */
 	let dodged = false;
 
@@ -74,18 +77,18 @@ function fight(form: StagForm, damage: number[], halfDodge: HalfDodge | false = 
 			if (a.type !== 'attack' || iframes > 0 || dodged) continue;
 			if (Math.hypot(a.origin.x - heir.x, a.origin.z - heir.z) > a.radius + HEIR_R) continue;
 			// The first moment a charge would hit decides whether this one is side-stepped.
-			if (a.attack === 'charge' && halfDodge && threats++ % 2 === (halfDodge === 'first' ? 0 : 1)) {
+			if (a.attack !== 'sweep' && halfDodge && (halfDodge === 'all' || threats++ % 2 === (halfDodge === 'first' ? 0 : 1))) {
 				dodged = true;
 				continue;
 			}
 			b.landed = true;
-			out.hearts += a.attack === 'sweep' ? t.sweep.damage : t.damage;
-			if (a.attack === 'charge') out.charges++;
+			out.hearts += a.attack === 'rush' ? a.damage : a.attack === 'sweep' ? t.sweep.damage : t.damage;
+			if (a.attack !== 'sweep') out.charges++;
 			iframes = IFRAMES;
 			heir.kx = a.direction.x * t.knockback;
 			heir.kz = a.direction.z * t.knockback;
 			busy = 0.3;
-			if (out.hearts >= HEARTS) {
+			if (out.hearts >= hearts) {
 				out.died = true;
 				return out;
 			}
@@ -102,6 +105,11 @@ function fight(form: StagForm, damage: number[], halfDodge: HalfDodge | false = 
 		const d = Math.hypot(dx, dz) || 1;
 		busy -= DT;
 		if (busy > 0) continue;
+		// It is in the trees: they wait for it in the open.
+		if (hidden(b)) {
+			out.hidden += DT;
+			continue;
+		}
 		const inReach = d - t.radius <= REACH + RADIUS[combo]! - 0.2;
 		if (!inReach) {
 			const step = Math.min(RUN * DT, d - t.radius - HEIR_R);
@@ -115,13 +123,14 @@ function fight(form: StagForm, damage: number[], halfDodge: HalfDodge | false = 
 		out.swings++;
 		if (Math.hypot(b.x - hx, b.z - hz) <= RADIUS[combo]! + t.radius && fighting(b)) {
 			const amount = damage[combo]!;
-			health -= damageTaken(b, amount);
+			health = Math.max(huntFloor(b, t.health), health - damageTaken(b, amount));
 			if (shouldYield(health, t.health)) {
 				kneelBrain(b);
 				out.kneel = time;
 				return out;
 			}
 			hitBrain(b, { direction: { x: dx / d, z: dz / d }, knockback: KNOCKBACK[combo]!, amount, heavy: false });
+			if (huntDue(b, health, t.health)) startHunt(b, heir, arena);
 		}
 		busy = RECOVERY[combo]!;
 		combo = (combo + 1) % 3;
@@ -161,10 +170,43 @@ describe('guardian fight, plain chase-and-swing (QA H3)', () => {
 				const half = fight('fawn', damage, phase);
 				expect(half.died, phase).toBe(false);
 				expect(half.hearts, phase).toBeLessThanOrEqual(HEARTS - 1);
-				expect(half.kneel, phase).toBeGreaterThan(fight('old-stag', damage, phase).kneel);
+				expect(half.hearts, phase).toBeGreaterThanOrEqual(fight('old-stag', damage, phase).hearts);
 			}
 		});
 	}
+});
+
+/** 63 fights, no two alike: where the heir walks in and when they first press on. One fight turns on a single swing; these don't. */
+const fights = (damage: number[], dodges: HalfDodge | false, hearts = Infinity): Result[] =>
+	Array.from({ length: 63 }, (_, n) => fight('old-stag', damage, dodges, 120, hearts, { x: (n % 7) - 3, wait: Math.floor(n / 7) * 0.13 }));
+const mean = (rs: Result[], of: (r: Result) => number) => rs.reduce((sum, r) => sum + of(r), 0) / rs.length;
+
+describe('the Old Stag, with its charges out of the trees (#636)', () => {
+	for (const [kit, damage] of [['no items', BARE], ['gauntlets', GAUNTLETS], ['blade and gauntlets', KITTED]] as const) {
+		it(`is beaten soonest, and for nothing, by the heir who dodges every charge (${kit})`, () => {
+			const all = fights(damage, 'all');
+			expect(Math.max(...all.map((r) => r.hearts))).toBe(0);
+			for (const other of ['first', 'second', false] as const) expect(mean(all, (r) => r.kneel), String(other)).toBeLessThan(mean(fights(damage, other), (r) => r.kneel) + 0.05);
+		});
+
+		it(`costs the heir who never dodges two hearts at most (${kit})`, () => {
+			for (const r of fights(damage, false)) expect(r.hearts).toBeLessThanOrEqual(2);
+		});
+
+		it(`leaves an heir with two hearts who dodges every other charge alive (${kit})`, () => {
+			for (const phase of HALF_DODGES) for (const r of fights(damage, phase, 2)) expect(r.died, phase).toBe(false);
+		});
+
+		it(`is out of reach for seven seconds at most (${kit})`, () => {
+			for (const dodges of ['all', 'first', 'second', false] as const) for (const r of fights(damage, dodges)) expect(r.hidden).toBeLessThan(7);
+		});
+	}
+
+	it('lasts an heir with no items some 18 seconds', () => {
+		const seconds = mean(fights(BARE, 'all'), (r) => r.kneel);
+		expect(seconds).toBeGreaterThan(16);
+		expect(seconds).toBeLessThan(20);
+	});
 });
 
 interface TrollResult extends Result {
@@ -194,7 +236,7 @@ function trollFight(damage: number[], halfDodge: HalfDodge | false = false, limi
 	let iframes = 0;
 	let threats = 0;
 	let dodged = false;
-	const out: TrollResult = { kneel: Infinity, died: false, swings: 0, hearts: 0, charges: 0, slams: 0, stuck: 0, lobs: 0, sweeps: 0 };
+	const out: TrollResult = { kneel: Infinity, died: false, swings: 0, hearts: 0, charges: 0, hidden: 0, slams: 0, stuck: 0, lobs: 0, sweeps: 0 };
 
 	for (let time = 0; time < limit; time += DT) {
 		if (inRect(deck, heir.x, heir.z)) provokeTroll(b);

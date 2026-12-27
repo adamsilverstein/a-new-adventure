@@ -1,6 +1,5 @@
 import {
 	AdditiveBlending,
-	ConeGeometry,
 	DataTexture,
 	DoubleSide,
 	Group,
@@ -9,6 +8,7 @@ import {
 	MeshStandardMaterial,
 	Plane,
 	PlaneGeometry,
+	Quaternion,
 	Raycaster,
 	Shape,
 	ShapeGeometry,
@@ -223,37 +223,50 @@ export function buildBarredMarker(width: number, mats: ExitMaterials): Group {
 
 /** Pins float at this height, like the door-tell pins. */
 const PIN_HEIGHT = 1.5;
+const FACING = new Vector3(0, 0, 1);
+
+/** How long the edge arrow is on a screen `height` pixels tall: the same towards every door, however far off it lies. */
+export const exitPinSize = (height: number): number => Math.max(28, Math.min(40, height * 0.085));
+
+/** An arrow one unit long that points up, head and shaft; `grow` makes its rim. */
+function arrowShape(grow: number): Shape {
+	const g = grow;
+	const half: [number, number][] = [[0.42 + g * 1.9, 0.02 - g], [0.15 + g, 0.02 - g], [0.15 + g, -0.5 - g]];
+	const shape = new Shape();
+	shape.moveTo(0, 0.5 + g * 1.5);
+	for (const [x, y] of half) shape.lineTo(x, y);
+	for (const [x, y] of [...half].reverse()) shape.lineTo(-x, y);
+	return shape.closePath() as Shape;
+}
 
 /**
- * A plain arrow on the screen edge towards an exit that's out of frame. No icon
- * and no caption, so it never reads as a changed-room tell pin.
+ * A plain arrow on the screen edge towards an exit that's out of frame, flat to the screen so it is the
+ * same arrow whichever way it points. No icon and no caption, so it never reads as a changed-room tell pin.
  */
-export function buildExitPin(mats: ExitMaterials, target: () => Vector3, door: { x: number; z: number }): TellPin {
+export function buildExitPin(mats: ExitMaterials, target: () => Vector3): TellPin {
 	const group = new Group();
 	group.name = 'exit-pin';
 	group.visible = false;
-	const arrow = new Mesh(new ConeGeometry(0.28, 0.7, 3), mats.exitPin);
+	const arrow = new Mesh(new ShapeGeometry(arrowShape(0)), mats.exitPin);
 	arrow.renderOrder = 9;
-	// Cone points up its y axis; lay it flat along +z, then yaw the holder at the door.
-	arrow.rotation.x = Math.PI / 2;
-	const rim = new Mesh(arrow.geometry, mats.exitPinRim);
+	const rim = new Mesh(new ShapeGeometry(arrowShape(0.1)), mats.exitPinRim);
 	rim.renderOrder = 8;
-	rim.scale.setScalar(1.3);
 	arrow.add(rim);
-	const holder = new Group();
-	holder.add(arrow);
-	group.add(holder);
+	group.add(arrow);
 
+	const spot = new Vector3();
 	const ndc = new Vector3();
 	const ray = new Raycaster();
 	const plane = new Plane(new Vector3(0, 1, 0), -PIN_HEIGHT);
 	const hit = new Vector3();
 	const screen = new Vector2();
+	const toward = new Vector3();
+	const turn = new Quaternion();
 	const point: PinAt = { x: 0, y: 0 };
 	return {
 		group,
 		animate: (t) => {
-			arrow.position.z = 0.1 * Math.sin(t * 4);
+			arrow.position.y = 0.12 * Math.sin(t * 4);
 		},
 		aim(camera: Camera, bottom?: number) {
 			ndc.copy(target()).project(camera);
@@ -263,19 +276,19 @@ export function buildExitPin(mats: ExitMaterials, target: () => Vector3, door: {
 			if (at) at.captionOnly = false;
 			return at;
 		},
-		place(at, camera) {
-			if (!at) {
-				group.visible = false;
-				return;
-			}
+		place(at, camera, height = 0) {
+			group.visible = false;
+			if (!at) return;
 			ray.setFromCamera(screen.set(at.x, at.y), camera);
-			if (!ray.ray.intersectPlane(plane, hit)) {
-				group.visible = false;
-				return;
-			}
+			if (!ray.ray.intersectPlane(plane, hit)) return;
 			group.position.copy(hit);
+			turn.copy(camera.quaternion).invert();
+			// `projectionMatrix[5]` is 1 / tan(half the view's angle).
+			const deep = -toward.subVectors(hit, camera.position).applyQuaternion(turn).z;
+			group.scale.setScalar(height > 0 ? (exitPinSize(height) / height) * ((2 * deep) / camera.projectionMatrix.elements[5]!) : 1);
+			toward.subVectors(spot.copy(target()), hit).applyQuaternion(turn);
+			group.quaternion.copy(camera.quaternion).multiply(turn.setFromAxisAngle(FACING, Math.atan2(-toward.x, toward.y)));
 			group.visible = true;
-			holder.rotation.y = Math.atan2(door.x - hit.x, door.z - hit.z);
 		},
 	};
 }

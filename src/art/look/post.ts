@@ -154,10 +154,10 @@ ${SCREEN_GLSL}
 void main() {
 	vec4 drawn = texture2D(tColor, vUv);
 	vec3 c = drawn.rgb;
-	if (useShade > 0.5) {
+	if (useShade > 0.0) {
 		vec2 s = texture2D(tShade, vUv).rg;
-		c *= mix(shadeColor, vec3(1.0), max(s.r, clamp(drawn.a, 0.0, 1.0)));
-		c += shaftColor * smoothstep(0.22, 0.8, s.g) * (1.0 - clamp(drawn.a, 0.0, 1.0));
+		c *= mix(shadeColor, vec3(1.0), max(mix(1.0, s.r, useShade), clamp(drawn.a, 0.0, 1.0)));
+		c += shaftColor * useShade * smoothstep(0.22, 0.8, s.g) * (1.0 - clamp(drawn.a, 0.0, 1.0));
 	}
 	if (bloom > 0.0) c += (texture2D(tBloomA, vUv).rgb * 0.5 + texture2D(tBloomB, vUv).rgb * 0.7 + texture2D(tBloomC, vUv).rgb * 0.8) * bloom;
 	c = atmMute(c, grade.x);
@@ -172,10 +172,10 @@ void main() {
 `;
 
 export interface PostSettings {
-	/** Contact shade and sun shafts: the dearest pass. */
-	shade: boolean;
-	/** Glow round flames, lamps and glints. */
-	bloom: boolean;
+	/** Contact shade and sun shafts, 0 to 1: the dearest pass, and not drawn at 0. */
+	shade: number;
+	/** Glow round flames, lamps and glints, 0 to 1. */
+	bloom: number;
 }
 
 /** Whether this browser can draw into the 16-bit colour the passes need. Without it the game draws straight to the canvas. */
@@ -185,7 +185,7 @@ export function canPost(renderer: WebGLRenderer): boolean {
 
 /** The atmosphere's screen passes: contact shade, sun shafts, glow and the grade. */
 export class AtmospherePost {
-	settings: PostSettings = { shade: true, bloom: true };
+	readonly settings: PostSettings = { shade: 1, bloom: 1 };
 	private readonly quad = new Mesh(new PlaneGeometry(2, 2));
 	private readonly ortho = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 	private readonly size = new Vector2();
@@ -261,7 +261,7 @@ export class AtmospherePost {
 		renderer.setRenderTarget(this.color);
 		renderer.render(scene, camera);
 
-		if (settings.shade) {
+		if (settings.shade > 0) {
 			// Soft and blurred, so a sharp screen loses nothing at a third.
 			const by = renderer.getPixelRatio() >= 1.5 ? 3 : 2;
 			const sw = Math.ceil(w / by);
@@ -280,10 +280,10 @@ export class AtmospherePost {
 			(passes.smooth.uniforms.px!.value as Vector2).set(1 / sw, 1 / sh);
 			this.run(passes.smooth, this.shadeB);
 		}
-		if (settings.bloom) this.glow(w, h);
+		if (settings.bloom > 0) this.glow(w, h);
 		const f = passes.finish.uniforms;
-		f.useShade!.value = settings.shade ? 1 : 0;
-		f.bloom!.value = settings.bloom ? this.bloom : 0;
+		f.useShade!.value = settings.shade;
+		f.bloom!.value = this.bloom * settings.bloom;
 		this.run(passes.finish, null);
 	}
 

@@ -1,8 +1,8 @@
 import { type Camera, type Object3D, Vector3 } from 'three';
 
 /** The heir's box on screen: this tall from the feet, this wide either side. Generous, so the hair and sword stay clear too. */
-const HEIR_HEIGHT = 2.3;
-const HEIR_HALF_WIDTH = 0.55;
+export const HEIR_HEIGHT = 2.3;
+export const HEIR_HALF_WIDTH = 0.55;
 /** Floor in front of the feet (towards the camera) counted as the heir's: its shadow and stance. */
 const HEIR_FRONT = 0.4;
 /** Clear space left between a moved caption and the heir, in normalised screen units. */

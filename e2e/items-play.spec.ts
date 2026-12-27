@@ -169,7 +169,7 @@ for (const path of ['spare', 'slay'] as const) {
 		for (let i = 0; i < 1200; i++) {
 			const state = await page.evaluate(() => (window.__game as YieldHook).guardian?.state);
 			if (state === 'kneel') break;
-			if (state === 'recover' || state === 'dazed') await strike(100);
+			if (['recover', 'dazed', 'skid'].includes(state ?? '')) await strike(100);
 			else
 				await page.evaluate(() => {
 					const g = window.__game as YieldHook;

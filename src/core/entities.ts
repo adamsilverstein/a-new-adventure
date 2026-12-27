@@ -118,6 +118,8 @@ export class Entities {
 	foesAwake = false;
 	/** Something is more pressing than getting about: the heir never hits their stride. Any system may set it. */
 	hurried = false;
+	/** Whether a spot in that room has dry floor: not water, a hole or a plank that broke. Written by world/. */
+	dry: ((x: number, z: number) => boolean) | null = null;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
 }

@@ -20,8 +20,10 @@ const OVER_TIME = 0.4;
  */
 const LIFT_UNITS = -60000;
 /** Game seconds a dying heir takes to reach the ground, and then the cape. Both are seen at a quarter of the speed. */
-const FALLS_IN = 0.18;
+export const FALLS_IN = 0.18;
 const CAPE_SETTLES = 0.24;
+/** Half a lying body's thickness, metres: they tip about their feet, which would leave that much of them in the ground. */
+const LIES_UP = 0.2;
 /** How far the cape billows, radians. */
 const CAPE_LIFT = 0.9;
 const FLASH_TIME = 0.05;
@@ -533,11 +535,15 @@ export class HeirVisual {
 		// Slow to tip, then quick to the ground.
 		this.turn.rotation.x = this.fallen * this.fallen * (Math.PI / 2) * 0.95 + (RUN_LEAN * this.moving * Math.min(1, speed / 7) + STRIDE.lean * this.stride) * (1 - this.fallen);
 
+		this.turn.position.y = LIES_UP * this.fallen * this.fallen;
+
 		this.rig.position.copy(offset);
 		this.drawDash(dt, speed, dashing, frozen);
 		// A roll about world z, carried into turn's frame: turn^-1 * Rz * turn.
-		if (this.screenRoll === 0) this.upright.quaternion.identity();
-		else this.upright.quaternion.copy(this.turn.quaternion).invert().multiply(ROLL.setFromAxisAngle(Z_AXIS, this.screenRoll)).multiply(this.turn.quaternion);
+		// None for one who lies there: it would lift their head off the ground or sink it.
+		const roll = this.screenRoll * (1 - this.fallen);
+		if (roll === 0) this.upright.quaternion.identity();
+		else this.upright.quaternion.copy(this.turn.quaternion).invert().multiply(ROLL.setFromAxisAngle(Z_AXIS, roll)).multiply(this.turn.quaternion);
 	}
 
 	/** Step the swing's drawn frames. The hit pause holds the full sweep on screen. */

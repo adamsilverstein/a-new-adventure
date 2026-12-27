@@ -7,11 +7,11 @@ import type { Vec2, Vec3 } from '@core/types';
 import { Group, Vector3 } from 'three';
 import { MouseAim, pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
-import { FALLEN_LENGTH, fallWay } from './fall-way';
+import { FALLEN_LENGTH, THROWN_MOST, fallWay } from './fall-way';
 import { Stride } from './stride';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import { uprightRoll } from './upright';
-import { BODY_CENTRE, HeirVisual } from './visual';
+import { BODY_CENTRE, FALLS_IN, HeirVisual } from './visual';
 
 const RADIUS = 0.4;
 const HALF_HEIGHT = 0.45;
@@ -51,6 +51,9 @@ export function createPlayerSystem(): GameSystem {
 	const mouseAim = new MouseAim();
 	const rebasePointer = () => mouseAim.rebase();
 	let interactTarget: Interactable | null = null;
+	/** Back to where an heir thrown to the bank was struck down, and the seconds they are still drawn on the way. */
+	const back = new Vector3();
+	let thrownFor = 0;
 	/** Id of the cinematic holding the heir still, or null. Input is ignored until it ends. */
 	let cinematic: string | null = null;
 	/** A generation card is up (#479): input is ignored, so nothing pressed there acts unseen behind it. */
@@ -107,13 +110,13 @@ export function createPlayerSystem(): GameSystem {
 		return kingdom.knewBefore(id) && kingdom.room(id).changedInGeneration !== kingdom.get().generation;
 	}
 
-	function moveBy(delta: Vec2): void {
+	function moveBy(delta: Vec2, past = motor.dashing): void {
 		if (!collider || !controller) {
 			root.position.x += delta.x;
 			root.position.z += delta.z;
 			return;
 		}
-		const solid = motor.dashing ? Layer.static : Layer.static | Layer.breakable | Layer.enemy;
+		const solid = past ? Layer.static : Layer.static | Layer.breakable | Layer.enemy;
 		controller.computeColliderMovement(collider, { x: delta.x, y: 0, z: delta.z }, ctx.physics.rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, solid));
 		const m = controller.computedMovement();
 		const t = collider.translation();
@@ -134,18 +137,38 @@ export function createPlayerSystem(): GameSystem {
 		});
 	}
 
-	/** Clear floor from the heir that way, up to a body's length. */
-	function openFloor(way: Vec2): number {
+	/** How far it is to a wall that way, from a spot near the heir, up to a body's length. */
+	function openFloor(way: Vec2, from: Vec2): number {
 		const { rapier, world } = ctx.physics;
-		const ray = new rapier.Ray({ x: root.position.x, y: 0.4, z: root.position.z }, flat(way));
+		const ray = new rapier.Ray({ x: root.position.x + from.x, y: 0.4, z: root.position.z + from.z }, flat(way));
 		const hit = world.castRay(ray, FALLEN_LENGTH, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static | Layer.breakable));
 		return hit?.timeOfImpact ?? FALLEN_LENGTH;
+	}
+
+	/** How far the heir's whole body could be thrown that way before a wall, a tree or a shut door. */
+	function reach(way: Vec2): number {
+		const { rapier, world } = ctx.physics;
+		const at = { x: root.position.x, y: BODY_CENTRE + FLOAT, z: root.position.z };
+		// A little wide, so what is grazed doesn't turn them aside. One who stands against a wall can still be thrown off it.
+		const body = new rapier.Capsule(HALF_HEIGHT, RADIUS + 0.03);
+		const hit = world.castShape(at, { x: 0, y: 0, z: 0, w: 1 }, flat(way), body, 0, THROWN_MOST, false, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static));
+		return hit?.time_of_impact ?? THROWN_MOST;
 	}
 
 	function drop(): void {
 		const near = ctx.entities.damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === ctx.entities.currentRoomId);
 		const others = near.map((d) => ({ x: d.position().x - root.position.x, z: d.position().z - root.position.z, radius: d.radius }));
-		const way = fallWay(handle.facing, openFloor, others);
+		const { dry } = ctx.entities;
+		const at = { x: root.position.x, z: root.position.z };
+		const { way, thrown } = fallWay(handle.facing, openFloor, others, { dry: (x, z) => dry?.(at.x + x, at.z + z) ?? true, reach });
+		if (thrown.x !== 0 || thrown.z !== 0) {
+			// There at once, so what they carried drops where they lie; only the drawing takes the fall's time over it.
+			prev.copy(root.position);
+			curr.copy(root.position);
+			moveBy(thrown, true);
+			back.subVectors(curr, root.position);
+			thrownFor = FALLS_IN;
+		}
 		handle.facing.set(way.x, 0, way.z);
 		visual.dead = true;
 	}
@@ -216,6 +239,7 @@ export function createPlayerSystem(): GameSystem {
 				motor.reset();
 				visual.reset();
 				stride.stop();
+				thrownFor = 0;
 				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
 				const save = c.kingdom.get();
 				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'young'));
@@ -305,6 +329,13 @@ export function createPlayerSystem(): GameSystem {
 		update(dt) {
 			prev.copy(curr);
 			interactTarget = handle.controllable && !cinematic && !card ? nearestInteractable() : null;
+			if (thrownFor > 0) {
+				stride.stop();
+				handle.stride = 0;
+				thrownFor = Math.max(0, thrownFor - dt);
+				curr.copy(root.position).addScaledVector(back, thrownFor / FALLS_IN);
+				return;
+			}
 			if (!handle.controllable || cinematic || card) {
 				curr.copy(root.position);
 				stride.stop();
@@ -365,7 +396,7 @@ export function createPlayerSystem(): GameSystem {
 		},
 		frame(alpha, realDt) {
 			// Draw between the last two steps; the root stays at the simulated position for other systems.
-			offset.lerpVectors(prev, curr, alpha).sub(curr);
+			offset.lerpVectors(prev, curr, alpha).sub(root.position);
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.behindFigure = handle.behindFigure ?? false;
 			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop, stride.amount);

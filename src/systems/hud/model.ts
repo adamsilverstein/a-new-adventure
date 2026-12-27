@@ -256,6 +256,15 @@ export function clearAbove(left: number, right: number, clear: ScreenRect[], bot
 	return clear.reduce((high, r) => (r.left < right && left < r.right ? Math.min(high, r.top - gap) : high), bottom);
 }
 
+/** The span between the top corners of a screen `width` wide, `gap` px in from each. Where it is too narrow for a box, that goes under them (`clearBelow`). */
+export function headRoom(corners: ScreenRect[], width: number, gap: number): { left: number; right: number } {
+	const middle = width / 2;
+	return {
+		left: Math.max(0, ...corners.filter((c) => c.left < middle).map((c) => c.right)) + gap,
+		right: Math.min(width, ...corners.filter((c) => c.left >= middle).map((c) => c.left)) - gap,
+	};
+}
+
 /** Whether two boxes share any ground. */
 export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;

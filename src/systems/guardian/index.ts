@@ -730,7 +730,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (b) return { dx: b.x - prop.x, dz: b.z + b.d / 2 - prop.z, w: b.w, h: b.h ?? 3 };
 		const door = next?.door && RIVER_OPEN ? room.doors.find((d) => d.id === next.door) : undefined;
 		if (!door) return undefined;
-		const { width, depth } = room.size;
+		// A little into the room, or its light would cut into the door's own frame.
+		const width = room.size.width - 0.7;
+		const depth = room.size.depth - 0.7;
 		const at = { north: [door.offset, -depth / 2, 0], south: [door.offset, depth / 2, Math.PI], west: [-width / 2, door.offset, Math.PI / 2], east: [width / 2, door.offset, -Math.PI / 2] }[door.side] as [number, number, number];
 		const dx = at[0] - prop.x;
 		const dz = at[1] - prop.z;

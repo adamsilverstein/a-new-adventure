@@ -73,8 +73,11 @@ for (const room of ['village', 'old-shrine', 'ruined-bridge']) {
 test('stepping quality down and back up builds no shader, so a slow machine never stops for one mid-fight', async ({ page }) => {
 	const errors = complaints(page);
 	await bootGame(page, 'air-steps', 'air=1&quality=0&room=village');
+	const programs = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string }[] } } }).renderer.info.programs.map((p) => p.name));
+	const built = async () => (await programs()).length;
+	// The grass is first drawn a few frames into a room, whatever the step.
+	await expect.poll(programs, { timeout: 60_000 }).toContain('art:grass');
 	await frames(page, 3);
-	const built = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: unknown[] } } }).renderer.info.programs.length);
 	const before = await built();
 	for (const level of [1, 2, 3, 4, 5, 0]) {
 		await page.evaluate((l) => window.__game!.do('setQuality', l), level);
@@ -115,12 +118,14 @@ test('the last quality step draws the plain light straight to the canvas, and no
 	expect(last.scenes).toBeGreaterThan(0);
 	expect(last).toMatchObject({ passes: 0, offscreen: 0, backdrop: false });
 	const drawn = await picture(page);
-	// The same room as a machine without a GPU draws it, with no painted light at all: tone mapped and encoded once, not twice or never.
-	await bootGame(page, 'air-never', 'quality=4&room=village&air=0');
+	// The same step as a machine without a GPU draws it, as CI is, with no painted light at all: tone mapped and encoded once, not twice or never.
+	// On a GPU this is the same path again, and only the counts above say anything.
+	await bootGame(page, 'air-never', 'quality=4&room=village');
+	await page.evaluate(() => window.__game!.do('setQuality', 5));
 	await frames(page, 3);
 	const plain = await picture(page);
-	expect(Math.abs(drawn.mean - plain.mean)).toBeLessThan(12);
-	expect(Math.abs(drawn.spread - plain.spread)).toBeLessThan(40);
+	expect(Math.abs(drawn.mean - plain.mean)).toBeLessThan(5);
+	expect(Math.abs(drawn.spread - plain.spread)).toBeLessThan(15);
 	expect(errors).toEqual([]);
 });
 

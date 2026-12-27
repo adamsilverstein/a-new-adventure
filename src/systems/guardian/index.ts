@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { Mesh } from 'three';
+import { Mesh, Vector3 } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, HitInfo } from '@core/entities';
 import type { GuardianMemory } from '@core/kingdom';
@@ -575,6 +575,14 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		g.solid = null;
 	}
 
+	/** Where the rings of its next blow show, for `entities.warnings`. */
+	function warnings(): { x: number; z: number; r: number }[] {
+		return (guardian?.view.rings ?? []).filter((o) => o.visible).map((o) => {
+			const at = o.getWorldPosition(new Vector3());
+			return { x: at.x, z: at.z, r: o.getWorldScale(new Vector3()).x };
+		});
+	}
+
 	function removeGuardian(): void {
 		if (!guardian) return;
 		guardian.unregisterTalk?.();
@@ -907,6 +915,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			still?.addEventListener('change', settle);
 			offMotion = () => still?.removeEventListener('change', settle);
 			ctx = c;
+			ctx.entities.warnings = warnings;
 			rng = c.rng.fork('guardian');
 			registerStrings({
 				'prompt.break-seal': 'Break the seal',
@@ -1173,6 +1182,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		},
 		dispose() {
 			clear();
+			ctx.entities.warnings = null;
 			title?.dispose();
 			offMotion();
 		},

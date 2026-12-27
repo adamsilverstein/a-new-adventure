@@ -1,7 +1,8 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { gamePose, posePosition } from './cinematic';
-import { DUEL_FADE, DUEL_RANGE, FOE_SIZE, frameDuel, holdHeir, OPEN, WIDEST } from './duel';
+import { FOE_SIZE } from '@core/foes';
+import { DUEL_FADE, DUEL_RANGE, frameDuel, holdHeir, OPEN, WIDEST } from './duel';
 import { RIG } from './framing';
 
 const stag = { height: 3.9, half: 1.4 };

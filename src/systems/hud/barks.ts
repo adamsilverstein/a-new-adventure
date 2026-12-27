@@ -54,6 +54,7 @@ export class BarkLayer {
 	private readonly projected = new Vector3();
 	/** Place lines are out of sight (hud/ hides its toast column under a card, or them under an item's toast on a short phone): their clocks wait meanwhile (#396, #533). */
 	captionsHeld = false;
+	private fight = false;
 
 	constructor() {
 		this.root.className = 'hud-barks';
@@ -61,10 +62,34 @@ export class BarkLayer {
 		this.root.append(this.captions);
 	}
 
+	/**
+	 * While a guardian fights, a speaker's line is a caption too, in the one place hud/ keeps clear of the fight (#711):
+	 * a bubble over the guardian went where it went, over the heir and the next blow. One already up moves there.
+	 */
+	get inFight(): boolean {
+		return this.fight;
+	}
+
+	set inFight(on: boolean) {
+		if (on === this.fight) return;
+		this.fight = on;
+		if (!on) return;
+		const said = this.bubbles.filter((b) => b.position);
+		const last = said.pop();
+		if (!last) return;
+		for (let i = this.bubbles.length - 1; i >= 0; i--) if (this.bubbles[i] !== last) this.drop(i);
+		last.position = null;
+		last.el.removeAttribute('style');
+		delete last.el.dataset.side;
+		last.el.dataset.anchor = 'caption';
+		last.el.hidden = false;
+		this.captions.append(last.el);
+	}
+
 	show(text: string, speaker: string | null, at: Vec3 | null, durationMs: number, id: string | null = null, bothInSight = false): void {
 		// Only a speaker gets a bubble over them. story/'s place lines carry the room spawn as their position
 		// but no speaker, so they are captions, not a nameless bubble at the heir's feet.
-		const position = speaker !== null ? at : null;
+		const position = speaker !== null && !this.fight ? at : null;
 		// A speaker says one thing at a time; a new caption replaces the last.
 		const same = this.bubbles.findIndex((b) => (position ? b.position !== null && b.speaker === speaker : b.position === null));
 		if (same >= 0) this.drop(same);
@@ -76,6 +101,7 @@ export class BarkLayer {
 		// Out of sight until update() has put it by its speaker: until then it sits in the overlay's top left corner.
 		if (position) el.style.visibility = 'hidden';
 		if (speaker) {
+			el.dataset.said = 'true';
 			const who = document.createElement('span');
 			who.className = 'hud-bark-speaker';
 			who.textContent = speaker;

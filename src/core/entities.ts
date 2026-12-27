@@ -146,6 +146,8 @@ export class Entities {
 	hurried = false;
 	/** Whether a spot in that room has dry floor: not water, a hole or a plank that broke. Written by world/. */
 	dry: ((x: number, z: number) => boolean) | null = null;
+	/** The circles on the ground that say where a guardian's next blow lands, while they show. Written by guardian/; hud/ keeps its lines off them. */
+	warnings: (() => { x: number; z: number; r: number }[]) | null = null;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
 }

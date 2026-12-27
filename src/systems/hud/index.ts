@@ -5,6 +5,7 @@ import type { Damageable } from '@core/entities';
 import { Vector3 } from 'three';
 import { keepOnScreen } from '@core/screen';
 import { t } from '@core/strings';
+import { FOE_SIZE } from '@core/foes';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
@@ -207,6 +208,7 @@ export function createHudSystem(): GameSystem {
 	let kneeling = false;
 	let notePlace = AT_FOOT;
 	let lessonPlace = AT_FOOT;
+	let saidPlace = AT_FOOT;
 	let itemLeft = 0;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
 	let cardsShown = 0;
@@ -359,16 +361,19 @@ export function createHudSystem(): GameSystem {
 		if (at === 'foot') {
 			if (!moves) return;
 			if (el === noteEl) itemEl.after(el);
+			else if (el === barks.captions) toasts.prepend(el);
 			// Last in the column, but for a guardian's bar docked there.
 			else toasts.insertBefore(el, guardian.root.parentElement === toasts ? guardian.root : null);
 			return;
 		}
 		if (moves) root.insertBefore(el, veil);
 		const rect = ctx.overlay.getBoundingClientRect();
-		const corners = noteCorners(rect);
+		const named = guardianAtTop();
+		const corners = [...noteCorners(rect), ...(named ? cornerBoxes(rect, named) : [])];
 		const em = parseFloat(getComputedStyle(el).fontSize);
 		const { left, right } = headRoom(corners, rect.width, em);
-		if (right - left >= NOTE_MIN_EM * em) {
+		// Under a guardian's name and bar, which stand in the middle.
+		if (!named && right - left >= NOTE_MIN_EM * em) {
 			el.style.left = `${left}px`;
 			el.style.right = `${rect.width - right}px`;
 		} else {
@@ -400,17 +405,17 @@ export function createHudSystem(): GameSystem {
 	/** The heir and the room's enemies as they stand on screen, in the overlay's px. */
 	function bodyBoxes(rect: DOMRect): ScreenRect[] {
 		const { player, currentRoomId, damageables } = ctx.entities;
-		const bodies = [...(player ? [{ at: player.position, radius: 0.4 }] : []), ...damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === currentRoomId).map((d) => ({ at: d.position(), radius: d.radius }))];
-		return bodies.map(({ at, radius }) => bodyBox(at, radius, rect));
+		const bodies = [...(player ? [{ at: player.position, radius: 0.4, height: BODY_HEIGHT }] : []), ...damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === currentRoomId).map((d) => ({ at: d.position(), radius: FOE_SIZE[d.subkind ?? '']?.half ?? d.radius, height: FOE_SIZE[d.subkind ?? '']?.height ?? BODY_HEIGHT }))];
+		return bodies.map(({ at, radius, height }) => bodyBox(at, radius, rect, height));
 	}
 
 	/** Somebody standing at `at`, as they are on screen. */
-	function bodyBox(at: { x: number; z: number }, radius: number, rect: DOMRect): ScreenRect {
+	function bodyBox(at: { x: number; z: number }, radius: number, rect: DOMRect, height = BODY_HEIGHT): ScreenRect {
 		const x = (v: Vector3) => ((v.x + 1) / 2) * rect.width;
 		const y = (v: Vector3) => ((1 - v.y) / 2) * rect.height;
 		const middle = x(projected.set(at.x, 0, at.z).project(ctx.camera));
 		const bottom = y(projected);
-		const top = y(projected.set(at.x, BODY_HEIGHT, at.z).project(ctx.camera));
+		const top = y(projected.set(at.x, height, at.z).project(ctx.camera));
 		const half = Math.abs(x(projected.setFromMatrixColumn(ctx.camera.matrixWorld, 0).multiplyScalar(radius).add(bodyAt.set(at.x, 0, at.z)).project(ctx.camera)) - middle);
 		return { left: middle - half, right: middle + half, top, bottom };
 	}
@@ -419,12 +424,12 @@ export function createHudSystem(): GameSystem {
 	 * Keep `el` off the heir and the enemies: it goes to the other end of the screen when one of them is
 	 * under it, and out of sight, its time running, while both ends are taken.
 	 */
-	function placeClear(el: HTMLElement, was: LetterPlace, dt: number): LetterPlace {
-		const bodies = bodyBoxes(ctx.overlay.getBoundingClientRect());
+	function placeClear(el: HTMLElement, was: LetterPlace, dt: number, also: ScreenRect[] = []): LetterPlace {
+		const bodies = [...bodyBoxes(ctx.overlay.getBoundingClientRect()), ...also];
 		const place = placeLetter(was, dt, (at) => {
 			if ((el.dataset.at ?? 'foot') !== at || (at === 'head' && headStale.has(el))) stand(el, at);
 			const box = laidOut(el);
-			return !bodies.some((b) => crosses(box, b));
+			return box.top >= 0 && !bodies.some((b) => crosses(box, b));
 		});
 		el.style.visibility = place.shown ? '' : 'hidden';
 		return place;
@@ -433,6 +438,33 @@ export function createHudSystem(): GameSystem {
 	/** The ancestor's letter (#634). */
 	function placeNote(dt: number): void {
 		notePlace = placeClear(noteEl, notePlace, dt);
+	}
+
+	/** The circles on the ground that say where a blow lands, as they are on screen. */
+	function warningBoxes(rect: DOMRect): ScreenRect[] {
+		return (ctx.entities.warnings?.() ?? []).map(({ x, z, r }) => {
+			const at = [-r, r].flatMap((dx) => [-r, r].map((dz) => projected.set(x + dx * Math.SQRT1_2, 0, z + dz * Math.SQRT1_2).project(ctx.camera).clone()));
+			for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]] as const) at.push(projected.set(x + dx, 0, z + dz).project(ctx.camera).clone());
+			const xs = at.map((v) => ((v.x + 1) / 2) * rect.width);
+			const ys = at.map((v) => ((1 - v.y) / 2) * rect.height);
+			return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+		});
+	}
+
+	/** What is said while a guardian fights (#711): off the fight, and off a letter or a lesson at the head of the screen. Out of sight its time waits. */
+	function placeSaid(dt: number): void {
+		const on = bossFight && guardian.state !== 'yield' && guardian.state !== 'resolved';
+		barks.inFight = on;
+		const el = barks.captions;
+		el.dataset.fight = String(on);
+		if (on && barks.captioning) {
+			const others = [noteEl, teach.root].filter((e) => !e.hidden && e.dataset.at === 'head').map(laidOut);
+			saidPlace = placeClear(el, saidPlace, dt, [...warningBoxes(ctx.overlay.getBoundingClientRect()), ...others]);
+		} else if (saidPlace !== AT_FOOT && !(barks.captioning && saidPlace.shown)) {
+			saidPlace = AT_FOOT;
+			stand(el, 'foot');
+			el.style.visibility = '';
+		}
 	}
 
 	/** A fighting lesson, which is up while the fight is on (#664). The panel's other lines stay at the foot. */
@@ -807,7 +839,8 @@ export function createHudSystem(): GameSystem {
 	function holdTeach(): boolean {
 		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
 		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded || kneeling;
-		const hold = read || (barks.captioning && shorterThan(CAPTION_ALONE_BELOW_EM));
+		// A guardian's words take its place, as they would from a bubble (#711).
+		const hold = read || (barks.captioning && (barks.inFight || shorterThan(CAPTION_ALONE_BELOW_EM)));
 		teach.held = hold;
 		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
 		teach.countsWhileHeld = hold && !read;
@@ -1312,8 +1345,9 @@ export function createHudSystem(): GameSystem {
 			}
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
+			placeSaid(realDt);
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
-			barks.captionsHeld = barks.captions.hidden || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
+			barks.captionsHeld = barks.captions.hidden || !saidPlace.shown || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
 			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a
 			// speaker at the screen's side a bubble may rise past them, which a phone at 200% text needs the room for (#477).
 			const named = guardianAtTop();

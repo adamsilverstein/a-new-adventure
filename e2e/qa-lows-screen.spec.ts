@@ -97,7 +97,7 @@ for (const view of VIEWS) {
 			const withMap = minimap ? ', with the minimap always on' : '';
 			test(`L3: Old Tollan's bubble at the toll post covers neither him nor the top HUD, at ${view.width}x${view.height} and ${textScale * 100}% text${withMap}`, async ({ page }) => {
 				await page.setViewportSize(view);
-				await bootGame(page, `qa-l3-${view.width}-${textScale}-${minimap}`, 'room=ruined-bridge');
+				await bootGame(page, `qa-l3-${view.width}-${textScale}-${minimap}`, 'room=ruined-bridge&renderer=none');
 				await page.evaluate(({ s, m }) => window.__game!.do('setSettings', { textScale: s, minimap: m }), { s: textScale, m: minimap });
 				if (minimap) {
 					// The whole river known, so the always-on map is as big as it gets in the corner.

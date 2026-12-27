@@ -52,6 +52,12 @@ describe('FixedLoop', () => {
 		expect(real.steps.length).toBeGreaterThan(0);
 	});
 
+	it('does not start to linger when the clock jumps back', () => {
+		const time = new GameTime();
+		time.passLinger(-1);
+		expect(time.slow).toBe(1);
+	});
+
 	it('lingers at a third of the speed, then runs on, and a hit pause does not eat it', () => {
 		const { time, steps, loop } = makeLoop();
 		loop.advance(0);

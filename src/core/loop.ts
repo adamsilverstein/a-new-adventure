@@ -55,7 +55,8 @@ export class GameTime {
 
 	/** Count `linger` down. It holds through a hit pause, so the pause doesn't eat it. */
 	passLinger(realSeconds: number): void {
-		if (!this.inHitStop) this.lingering = Math.max(0, this.lingering - realSeconds);
+		// Never up: a clock that jumps back must not start one.
+		if (!this.inHitStop) this.lingering = Math.max(0, this.lingering - Math.max(0, realSeconds));
 	}
 
 	get inHitStop(): boolean {

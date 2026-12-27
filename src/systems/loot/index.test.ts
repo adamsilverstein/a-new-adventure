@@ -230,6 +230,37 @@ describe('loot', () => {
 		expect(state().coins).toBe(0);
 	});
 
+	it('saves a relic from a bare river bed on the bank, also when the killer has the coins', async () => {
+		const { bus, ctx, kingdom, position, enter, state } = await setup();
+		ctx.entities.washed = ({ x }) => ({ x: x - 4, z: -2 });
+		ctx.entities.ground = () => -0.7;
+		enter('willow-gate');
+		position.set(0, 0, -5);
+		ctx.run.pouch = 9;
+		bus.emit('player:died', { position: { x: 0, y: 0, z: -5 }, roomId: 'willow-gate', sourceId: 'e' });
+		const [first] = kingdom.get().relics;
+		expect(first).toMatchObject({ coins: 9, position: { x: -4, y: 0, z: -2 } });
+		// Drawn beside the body while the fall is watched.
+		expect(ctx.scene.getObjectByName(`loot:relic:${first!.id}`)!.position).toMatchObject({ x: 0, y: -0.7, z: -5 });
+
+		// The next one's killer takes the cape and the coins: no marker, until the grudge ends some other way.
+		kingdom.update((s) => {
+			s.generation = 2;
+			s.grudge = { generation: 2, relicId: null } as unknown as NonNullable<typeof s.grudge>;
+		});
+		ctx.run.pouch = 5;
+		bus.emit('player:died', { position: { x: 0, y: 0, z: -5 }, roomId: 'willow-gate', sourceId: 'e' });
+		const second = kingdom.get().relics.at(-1)!;
+		expect(second).toMatchObject({ coins: 5, position: { x: -4, y: 0, z: -2 } });
+		expect(state().relics).toEqual([first!.id]);
+		bus.emit('room:exited', { roomId: 'willow-gate' });
+		ctx.entities.washed = ctx.entities.ground = null;
+		kingdom.update((s) => void delete s.grudge);
+		enter('willow-gate');
+		expect(state().relics).toEqual([first!.id, second.id]);
+		expect(ctx.scene.getObjectByName(`loot:relic:${second.id}`)!.position).toMatchObject({ x: -4, y: 0, z: -2 });
+	});
+
 	it('leaves the pouch as a relic that only the next heir can recover', async () => {
 		const { bus, ctx, kingdom, position, step, enter, of, state } = await setup();
 		enter('pot-corridor');

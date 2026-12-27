@@ -49,16 +49,21 @@ async function setup() {
 	const key = (code: string, down: boolean) => void target.dispatchEvent(Object.assign(new Event(down ? 'keydown' : 'keyup'), { code, repeat: false }));
 	const mouse = (button: number, down: boolean) => void target.dispatchEvent(Object.assign(new Event(down ? 'mousedown' : 'mouseup'), { button }));
 	const point = (x: number, y: number) => void target.dispatchEvent(Object.assign(new Event('mousemove'), { clientX: x, clientY: y }));
-	/** The heir stands still for this long, a poll to a step. */
-	const run = (seconds: number) => {
+	const steps = (seconds: number) => {
 		for (let i = 0; i < Math.round(seconds / DT); i++) {
 			time.elapsed += DT;
-			input.poll(DT);
 			player.update!(DT);
 			input.nextStep();
 		}
 	};
-	return { bus, entities, input, swings, key, mouse, point, run, heir: entities.player! };
+	/** The heir stands still for this long, a poll to a step. */
+	const run = (seconds: number) => {
+		for (let i = 0; i < Math.round(seconds / DT); i++) {
+			input.poll(DT);
+			steps(DT);
+		}
+	};
+	return { bus, entities, input, swings, key, mouse, point, run, steps, heir: entities.player! };
 }
 type Game = Awaited<ReturnType<typeof setup>>;
 
@@ -93,6 +98,19 @@ describe('holding Attack', () => {
 		g.run(2);
 		expect(g.swings.map((s) => s.combo)).toEqual([0, 0, 2]);
 		expect(HOLD_EVERY).toBeGreaterThan(DEFAULT_TUNING.comboWindow);
+	});
+
+	it('takes a tap on a slow machine for a tap, with a quarter second of play to each frame', async () => {
+		const g = await setup();
+		const frame = () => {
+			g.input.poll(0.25);
+			g.steps(0.25);
+		};
+		g.key('KeyJ', true);
+		frame();
+		g.key('KeyJ', false);
+		for (let i = 0; i < 6; i++) frame();
+		expect(g.swings).toHaveLength(1);
 	});
 
 	it('is not mashing, even straight after two quick taps', async () => {

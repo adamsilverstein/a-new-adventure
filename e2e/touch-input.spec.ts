@@ -78,8 +78,8 @@ test('a real mouse click still swings on a touch screen, and makes the keyboard 
 	await page.touchscreen.tap(at.x, at.y);
 	await expect.poll(() => device(page)).toBe('touch');
 	await page.mouse.move(at.x - 100, at.y - 60);
-	await page.mouse.down();
-	await page.mouse.up();
+	// Sent together: waiting for each on a slow machine holds the button long enough to swing again (#676).
+	await Promise.all([page.mouse.down(), page.mouse.up()]);
 	await expect.poll(() => swings(page)).toBe(1);
 	expect(await device(page)).toBe('keyboard');
 });

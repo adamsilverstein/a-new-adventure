@@ -252,6 +252,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				return at && { ...at, r: at.r * LANDING_OPENS };
 			},
 			windingUp: () => tellProgress(g.brain) !== null,
+			// On guard at its post, or a friend, it is no fight.
+			awake: () => fighting?.guardianId === g.guardianId,
 			maxHealth: t.health,
 			health: t.health,
 			position: () => ({ x: g.brain.x, y: BODY_Y, z: g.brain.z }),

@@ -3,7 +3,7 @@ import { Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
 import { Cinematic, gamePose, posePosition } from './cinematic';
 import { Cutaway } from './cutaway';
-import { DUEL_RANGE, FOE_SIZE, type Foe, frameDuel } from './duel';
+import { FOE_SIZE, type Foe, frameDuel } from './duel';
 import { clampToRoom, groundHalfExtents, lookAhead, RIG } from './framing';
 
 /** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
@@ -45,15 +45,15 @@ export function createCameraSystem(): GameSystem {
 	/** The heir is out of sight, too close to the camera on its way past. */
 	let lensCleared = false;
 
-	/** Where the guardian here stands, while the heir is near enough for it to matter. */
-	function opponent(heir: { x: number; z: number }): Foe | null {
+	/** Where the guardian here stands. */
+	function opponent(): Foe | null {
 		if (!foeId) return null;
 		const body = ctx.entities.damageables.get(foeId);
 		if (body) {
 			const at = body.position();
 			foe = { x: at.x, z: at.z, ...(FOE_SIZE[body.subkind ?? ''] ?? FOE_SIZE['old-stag']!) };
 		}
-		return foe && Math.hypot(foe.x - heir.x, foe.z - heir.z) < DUEL_RANGE ? foe : null;
+		return foe;
 	}
 
 	/** The focus to follow to, with the distance to hold in `y`. */
@@ -64,7 +64,7 @@ export function createCameraSystem(): GameSystem {
 		let x = player.position.x + lead.x;
 		let z = player.position.z + lead.z;
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));
-		const against = opponent(player.position);
+		const against = opponent();
 		if (!against) return desired.set(x, RIG.distance, z);
 		const view = frameDuel({ x, z }, player.position, against, RIG, ctx.camera.aspect);
 		return desired.set(view.x, view.distance, view.z);

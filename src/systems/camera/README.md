@@ -28,7 +28,7 @@ Every frame, rays from the camera to the heir's waist and head find meshes in th
 
 ## The duel framing (#635, [`duel.ts`](duel.ts))
 
-From `guardian:encountered` (unless it is friendly) until `guardian:resolved` or the room is left, the follow pose holds the heir and the whole guardian: it moves off the heir, and pulls out to 1.45 times the usual distance at most, by just enough. Beyond 13 m apart it follows the heir alone. `__game.camera.distance` is the live distance.
+From `guardian:encountered` (unless it is friendly) until `guardian:resolved` or the room is left, the follow pose holds the heir and the whole guardian: it moves off the heir, and pulls out to 1.45 times the usual distance at most, by just enough. From 13 m apart that fades, and from 19 m on it follows the heir alone (`DUEL_RANGE`, `DUEL_FADE`), so no step swings the picture. `__game.camera.distance` is the live distance.
 
 ## Cinematics
 

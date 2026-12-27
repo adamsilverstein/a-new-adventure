@@ -178,6 +178,7 @@ export function createWorldSystem(): GameSystem {
 		builtWithRiverKit = def.area === 'river' && river !== null;
 		record.visited = true;
 		ctx.entities.currentRoomId = roomId;
+		ctx.entities.dry = built.dry;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
 		const door = viaDoor ? def.doors.find((d) => d.id === viaDoor) : undefined;
 		disarmedDoor = door?.id ?? null;
@@ -381,6 +382,9 @@ export function createWorldSystem(): GameSystem {
 	function drain(roomId: RoomId, drained: boolean): void {
 		if (!built || room?.id !== roomId || drained === (bedFloor !== null)) return;
 		const { rapier, world } = ctx.physics;
+		// A bare bed is as good to lie on as the bank: the river stays away until the next heir (#588).
+		const floor = { x: 0, z: 0, w: room.size.width, d: room.size.depth };
+		ctx.entities.dry = drained ? (x, z) => inRect({ x, z }, floor) : built.dry;
 		if (drained) {
 			bedFloor = built.gaps.map((g) => world.createCollider(rapier.ColliderDesc.cuboid(g.w / 2, 0.25, g.d / 2).setTranslation(g.x, -0.25, g.z).setCollisionGroups(groups(Layer.static, 0xffff))));
 			return;

@@ -9,7 +9,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -308,7 +308,8 @@ export function createHudSystem(): GameSystem {
 		return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
 	}
 
-	const noteCorners = (rect: DOMRect) => cornerBoxes(rect, '.hud-tl > *, .hud-tr, [data-keep-clear="true"]');
+	const NOTE_CORNERS = '.hud-tl > *, .hud-tr, [data-keep-clear="true"]';
+	const noteCorners = (rect: DOMRect) => cornerBoxes(rect, NOTE_CORNERS);
 
 	/** Bring the note up, or hold it back while a find has the room. Said aloud when it comes up, so once. */
 	function openNote(): void {
@@ -342,6 +343,7 @@ export function createHudSystem(): GameSystem {
 	/** At the foot, in the toast column, or at the head of the screen: between the top corners where they leave it the width, else under them. */
 	function stand(el: HTMLElement, at: LetterPlace['at']): void {
 		const moves = (el.dataset.at ?? 'foot') !== at;
+		headStale.delete(el);
 		el.dataset.at = at;
 		el.removeAttribute('style');
 		if (at === 'foot') {
@@ -355,9 +357,7 @@ export function createHudSystem(): GameSystem {
 		const rect = ctx.overlay.getBoundingClientRect();
 		const corners = noteCorners(rect);
 		const em = parseFloat(getComputedStyle(el).fontSize);
-		const middle = rect.width / 2;
-		const left = Math.max(0, ...corners.filter((c) => c.left < middle).map((c) => c.right)) + em;
-		const right = Math.min(rect.width, ...corners.filter((c) => c.left >= middle).map((c) => c.left)) - em;
+		const { left, right } = headRoom(corners, rect.width, em);
 		if (right - left >= NOTE_MIN_EM * em) {
 			el.style.left = `${left}px`;
 			el.style.right = `${rect.width - right}px`;
@@ -365,7 +365,27 @@ export function createHudSystem(): GameSystem {
 			const box = laidOut(el);
 			el.style.top = `${clearBelow(box.left, box.right, corners, 0, em / 2)}px`;
 		}
+		for (const e of [ctx.overlay, ...ctx.overlay.querySelectorAll(NOTE_CORNERS)]) cornerSizes?.observe(e);
 	}
+
+	/** At the head of the screen, but out of sight when a corner changed size: placed again as it comes back. */
+	const headStale = new Set<HTMLElement>();
+	/** A pouch that fills, or larger text, grows a corner under whatever stands between them: place that again. */
+	const cornerSizes =
+		typeof ResizeObserver === 'undefined'
+			? null
+			: new ResizeObserver(() => {
+					for (const el of [noteEl, teach.root]) {
+						if (el.dataset.at !== 'head') continue;
+						if (el.hidden) {
+							headStale.add(el);
+							continue;
+						}
+						const { visibility } = el.style;
+						stand(el, 'head');
+						el.style.visibility = visibility;
+					}
+				});
 
 	/** The heir and the room's enemies as they stand on screen, in the overlay's px. */
 	function bodyBoxes(rect: DOMRect): ScreenRect[] {
@@ -389,7 +409,7 @@ export function createHudSystem(): GameSystem {
 	function placeClear(el: HTMLElement, was: LetterPlace, dt: number): LetterPlace {
 		const bodies = bodyBoxes(ctx.overlay.getBoundingClientRect());
 		const place = placeLetter(was, dt, (at) => {
-			if ((el.dataset.at ?? 'foot') !== at) stand(el, at);
+			if ((el.dataset.at ?? 'foot') !== at || (at === 'head' && headStale.has(el))) stand(el, at);
 			const box = laidOut(el);
 			return !bodies.some((b) => crosses(box, b));
 		});
@@ -1180,6 +1200,9 @@ export function createHudSystem(): GameSystem {
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) {
 				itemEl.hidden = true;
 				if (noteWaits) openNote();
+				// A place line that waited for it takes the column now, not after a frame of the panel.
+				drawCaptions();
+				holdTeach();
 			}
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
@@ -1194,6 +1217,7 @@ export function createHudSystem(): GameSystem {
 		},
 		dispose() {
 			window.removeEventListener('resize', dockGuardian);
+			cornerSizes?.disconnect();
 			root.remove();
 		},
 	};

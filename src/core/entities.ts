@@ -138,6 +138,8 @@ export class Entities {
 	view: View | null = null;
 	/** Nothing can be used and no prompt shows: there is something more pressing to do. */
 	hurried = false;
+	/** Whether a spot in that room has dry floor: not water, a hole or a plank that broke. Written by world/. */
+	dry: ((x: number, z: number) => boolean) | null = null;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
 }

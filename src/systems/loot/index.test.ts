@@ -345,16 +345,25 @@ describe('loot', () => {
 			expect(second.ctx.run.pouch).toBe(36);
 		});
 
-		it('leaves out the coins a river has taken', async () => {
-			const { bus, kingdom, position, step, enter } = await setup();
+		it('leaves out the river\'s own coins, on its bed and once it has taken them', async () => {
+			const { bus, kingdom, position, step, enter, state } = await setup();
 			enter('willow-gate');
 			position.set(8, 0, 4);
-			bus.emit('loot:strew', { sourceId: 'test', settle: 0, piles: [{ position: { x: 0, y: 0, z: -5 }, value: 4 }] });
-			step(5);
+			const bed = { x0: -10, x1: 10, z0: -9, z1: -3 };
+			bus.emit('river:drained', { roomId: 'willow-gate', drained: true, bed, gold: ['river'] });
+			const strew = (sourceId: string, value: number, z: number) => bus.emit('loot:strew', { sourceId, settle: 0, piles: [{ position: { x: 0, y: 0, z }, value }] });
 			const carried = () => kingdom.slice<{ carried: { coins: number } | null }>('loot', () => ({ carried: null })).carried;
-			expect(carried()?.coins).toBe(4);
-			bus.emit('loot:wash', { x0: -10, x1: 10, z0: -9, z1: -3 });
+			// The river's own on its bed is nobody's yet; on the bank it is the heir's to pick up.
+			strew('river', 4, -5);
+			step(5);
 			expect(carried()).toBeNull();
+			strew('river', 2, 0);
+			strew('someone', 1, -5);
+			step(5);
+			expect(carried()?.coins).toBe(3);
+			bus.emit('loot:wash', bed);
+			expect(state().looseValue).toBe(3);
+			expect(carried()?.coins).toBe(3);
 		});
 
 		it('moves a carried pouch to the new room as soon as the heir walks in', async () => {

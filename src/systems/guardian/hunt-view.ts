@@ -6,6 +6,8 @@ const STRIP_WIDE = 3.1;
 const RED = new Color().setRGB(1, 0.22, 0.13);
 /** Under the colour-safe palette, which avoids red and green. */
 const BLUE = new Color().setRGB(0.3, 0.55, 1);
+/** Frames the marks are drawn at no size as the body first shows, so their shaders are ready before the fight needs them. */
+const WARM_FRAMES = 4;
 const strip = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
 const quad = new PlaneGeometry(1, 1);
 
@@ -94,10 +96,16 @@ void main() {
 		return eye;
 	});
 	let size = 0;
+	let warm = WARM_FRAMES;
 	return {
 		animate(dt, pose) {
 			const tell = pose?.tell ?? null;
-			lane.visible = !!pose && tell !== null;
+			const warming = !pose && warm > 0;
+			if (warming) {
+				warm--;
+				lane.scale.setScalar(1e-4);
+			}
+			lane.visible = warming || (!!pose && tell !== null);
 			if (pose && tell !== null) {
 				lane.scale.set(STRIP_WIDE, 1, pose.reach);
 				ground.uniforms.uTell!.value = tell;
@@ -108,7 +116,7 @@ void main() {
 			const want = pose?.hidden && pose.lift === 0 ? (tell === null ? 0.8 : pose.fixed > 0 ? 1.7 : 1.25) : 0;
 			size += (want - size) * (1 - Math.exp(-9 * dt));
 			glow.uniforms.uSize!.value = size * scale;
-			for (const eye of eyes) eye.visible = size > 0.02;
+			for (const eye of eyes) eye.visible = warming || size > 0.02;
 		},
 		dispose() {
 			ground.dispose();

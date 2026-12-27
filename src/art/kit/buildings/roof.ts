@@ -26,6 +26,10 @@ export interface RoofOptions {
 	tile?: [number, number];
 	/** The ridge runs along x; true turns the roof so it runs along z. */
 	turned?: boolean;
+	/** Where the front has no tiles yet: `u` along the roof from its middle, metres, `v` from the eave (0) to the ridge (1). */
+	bare?: (u: number, v: number) => boolean;
+	/** No tile is missing. */
+	whole?: boolean;
 	/** Tiles gone green, 0-1. */
 	mossy?: number;
 }
@@ -34,8 +38,11 @@ export interface RoofOptions {
  * A gabled roof with a sagging ridge and kicked-out eaves, laid course by course: clay tiles or bundles of thatch.
  * Each course covers the top of the one below; a dark deck shows wherever one has slipped. Laps are kept short and
  * tiles have no sides: when the roof fades to show the heir behind it, every layer dims them.
+ * Call what it returns once the rest of the piece is built.
  */
-export function gableRoof(p: Parts, o: RoofOptions): void {
+export function gableRoof(p: Parts, o: RoofOptions): () => void {
+	/** What only some roofs have, drawn last so the rest of the piece falls out the same with or without it. */
+	const last: (() => void)[] = [];
 	const { rng } = p;
 	const { len, span, eave, rise, sag = 0.12, style = 'tile', colours, turned = false, mossy = 0.06 } = o;
 	const thatch = style === 'thatch';
@@ -90,7 +97,10 @@ export function gableRoof(p: Parts, o: RoofOptions): void {
 				r = Math.min(r - 0.01, len / 2 - edge);
 				const slip = rng.next();
 				// One in forty is gone.
-				if (!thatch && slip > 0.975 && row > 0) continue;
+				if (!thatch && slip > 0.975 && row > 0) {
+					if (o.whole) last.push(() => add(new Soup().quad(at(s, l, row / rows - 0.03, thick), at(s, r, row / rows - 0.03, thick), at(s, r, Math.min(1, v1 + 0.02), 0.012), at(s, l, Math.min(1, v1 + 0.02), 0.012)).geometry(), colours[0]!, undefined, 0.08));
+					continue;
+				}
 				const drop = thatch ? rng.next() * 0.17 : slip < 0.07 ? 0.12 : rng.next() * 0.035;
 				const skew = jig(rng, thatch ? 0.07 : 0.018);
 				const v0 = row / rows - drop / slope - (row === 0 ? 0.01 : 0.02);
@@ -111,9 +121,19 @@ export function gableRoof(p: Parts, o: RoofOptions): void {
 				} else g.quad(A, B, C, D).quad(a, b, B, A);
 				const green = rng.next() < mossy * (row === 0 ? 2 : 1);
 				const c = green ? pick(rng, [0x7a7a3a, 0x8a7040]) : pick(rng, colours);
+				p.hush = s > 0 && !!o.bare?.((l + r) / 2, (row + 0.5) / rows);
 				add(g.geometry(), c, undefined, thatch ? 0.12 : 0.08);
+				p.hush = false;
 			}
 		}
+	}
+
+	// Rafters and laths where the tiles are still to come.
+	if (o.bare) {
+		const wood = (geo: BufferGeometry, color: number) => void last.push(() => add(geo, color, undefined, 0.1));
+		const strip = (u0: number, u1: number, v0: number, v1: number, n: number) => new Soup().quad(at(1, u0, v0, n), at(1, u1, v0, n), at(1, u1, v1, n), at(1, u0, v1, n)).quad(at(1, u0, v0, 0), at(1, u1, v0, 0), at(1, u1, v0, n), at(1, u0, v0, n)).geometry();
+		for (let u = -len / 2 + 0.3; u < len / 2; u += 0.62) for (let v = 0.04; v < 0.96; v += 0.08) if (o.bare(u, v + 0.04)) wood(strip(u, u + 0.13, v, v + 0.08, 0.03), 0x9a6a3e);
+		for (let v = 0.06; v < 0.96; v += 0.115) for (let u = -len / 2 + 0.05; u < len / 2; u += 0.3) if (o.bare(u + 0.15, v)) wood(strip(u, u + 0.3, v, v + 0.03, 0.06), 0xc79a62);
 	}
 
 	// The ridge: half-round tiles, each lapped over the next, or a bolster of straw with a scalloped skirt.
@@ -180,4 +200,5 @@ export function gableRoof(p: Parts, o: RoofOptions): void {
 		}
 		add(g.geometry(), PALETTE.timberDark, PALETTE.timber, undefined, o.tilesOnlyFaded);
 	}
+	return () => last.forEach((draw) => draw());
 }

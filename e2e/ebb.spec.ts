@@ -353,14 +353,14 @@ for (const phase of ['roar', 'wave'])
 		await page.waitForFunction(() => (window.__game as never as { camera: { position: { y: number } } }).camera.position.y < 6);
 	});
 
-test('the river keeps what lies on its bed when the heir leaves before the wave has gone by, and nothing else', async ({ page }) => {
+test('the river keeps its own gold on the bed when the heir leaves before the wave has gone by, and nothing else', async ({ page }) => {
 	test.slow();
 	await boot(page, 'ebb-gold');
-	/** Five coins on the bed and five on the bank, out of reach, then away. What that adds to the pouch. */
+	/** Five of the river's coins on the bed and five on the bank, out of reach, then away. What that adds to the pouch. */
 	const leave = () =>
 		game(page, (g) => {
 			g.ctx.entities.player.teleport({ x: 8, y: 0, z: 4 });
-			g.emit('loot:strew', { sourceId: 'test', settle: 0, piles: [-3, -2, -1, 0, 1].flatMap((x) => [{ position: { x, y: 0, z: -5.5 }, value: 1 }, { position: { x, y: 0, z: 0 }, value: 1 }]) });
+			g.emit('loot:strew', { sourceId: 'ebb:wave', settle: 0, piles: [-3, -2, -1, 0, 1].flatMap((x) => [{ position: { x, y: 0, z: -5.5 }, value: 1 }, { position: { x, y: 0, z: 0 }, value: 1 }]) });
 			g.step(30);
 			const had = g.pouch;
 			g.do('enterRoom', 'stepping-stones');

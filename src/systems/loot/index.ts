@@ -5,12 +5,14 @@ import { lyingRelics, type Relic } from '@core/kingdom';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId, Vec3 } from '@core/types';
-import { ROOMS, type PropDef } from '../world/rooms';
-import { CoinField, type SpawnOptions } from './coins';
+import { give, nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
+import { GIVE_SPOTS, PATH_POSTS, ROOMS, START_ROOM, type PropDef } from '../world/rooms';
+import { CoinField, type SpawnOptions, type Stretch } from './coins';
 import { addRelic, canSpend, clampToRoom, overThrown, relicFromCarried, relicPayout, spillAmount, splitValue, uniqueRelicId, type Carried } from './rules';
 import {
 	BANK_RADIUS,
 	BANK_STREAM_MAX,
+	GIVE_RADIUS,
 	CHEST_LOOT,
 	DEFAULT_BREAKABLE_LOOT,
 	MAGNET,
@@ -59,6 +61,7 @@ export function createLootSystem(): GameSystem {
 	let roomId: RoomId | null = null;
 	let bankSpot: Vec3 | null = null;
 	let offBank: (() => void) | null = null;
+	let offGive: (() => void) | null = null;
 	let slice: LootSlice;
 	/** `HeirMods.relicBonus` as of the last `magic:changed`. */
 	let relicBonus = 1;
@@ -67,6 +70,9 @@ export function createLootSystem(): GameSystem {
 	let debugSpends = 0;
 	const markers = new Map<string, RelicMarker>();
 	const offs: (() => void)[] = [];
+
+	/** A river bed that lies bare for now, and which coins on it are the river's own (#717). */
+	let river: { bed: Stretch; gold: readonly string[] } | null = null;
 
 	const heirCentre = (): Vec3 | null => {
 		const p = ctx.entities.player?.position;
@@ -80,7 +86,7 @@ export function createLootSystem(): GameSystem {
 		const amount = Math.floor(value);
 		if (amount <= 0) return null;
 		const dropId = `drop-${++dropSeq}`;
-		coins.spawn(dropId, position, splitValue(amount), opts);
+		coins.spawn(dropId, position, splitValue(amount), { ...opts, river: river?.gold.includes(sourceId) });
 		ctx.bus.emit('loot:dropped', { dropId, position, value: amount, sourceId });
 		return dropId;
 	}
@@ -112,6 +118,33 @@ export function createLootSystem(): GameSystem {
 		ctx.bus.emit('fx:rumble', { strong: 0.15, weak: 0.5, durationMs: 220 });
 	}
 
+	/** One press gives the family's banked coins to what stands unfinished in the village (#700). */
+	function giveToVillage(): void {
+		const project = nextProject(ctx.kingdom.get().given ?? 0)?.id;
+		if (!project || !bankSpot) return;
+		const spot = GIVE_SPOTS[project];
+		let amount = 0;
+		ctx.kingdom.update((s) => (amount = give(s)));
+		if (amount <= 0) return;
+		ctx.kingdom.save();
+		// Out of the bank, where they were kept, up to the roof or the next lamp.
+		const post = PATH_POSTS[Math.min(projectStep(ctx.kingdom.get().given ?? 0, 'lamps'), PATH_POSTS.length - 1)]!;
+		const to = project === 'house' ? { x: spot.x, y: 2.6, z: spot.z - 0.8 } : { x: post.x, y: 1.2, z: post.z };
+		const landMs = bankFx.stream({ x: bankSpot.x, y: 0.9, z: bankSpot.z }, to, Math.min(amount, BANK_STREAM_MAX));
+		ctx.bus.emit('village:given', { amount, given: ctx.kingdom.get().given ?? 0, landMs });
+		ctx.bus.emit('fx:rumble', { strong: 0.15, weak: 0.5, durationMs: 220 });
+	}
+
+	/** Whether the heir can reach something else to use. Giving waits for it: the chest every heir opens first stands beside the house's sign. */
+	function besideAnother(): boolean {
+		const heir = ctx.entities.player?.position;
+		return !!heir && ctx.entities.interactables.all().some((i) => {
+			if (i.id.includes(':give-')) return false;
+			const at = i.position();
+			return Math.hypot(at.x - heir.x, at.z - heir.z) <= i.radius && i.enabled();
+		});
+	}
+
 	/** Everything carried goes home with an heir who stays there for good (#589), loose coins too. */
 	function bankAll(): void {
 		ctx.run.pouch += coins.drain();
@@ -125,6 +158,24 @@ export function createLootSystem(): GameSystem {
 		if (!spot) return;
 		bankSpot = { x: spot.x, y: 0, z: spot.z };
 		const position = { ...bankSpot };
+		// One spot for each thing to give to.
+		const offs = id !== START_ROOM ? [] : VILLAGE_PROJECTS.map(({ id: project }) => {
+			const at = { ...GIVE_SPOTS[project], y: 0 };
+			return ctx.entities.interactables.add({
+				id: `${id}:give-${project}`,
+				roomId: id,
+				radius: GIVE_RADIUS,
+				/** With nothing banked it says what is wanted instead. */
+				get prompt() {
+					return `prompt.give.${project}${ctx.kingdom.get().bank > 0 ? '' : '.none'}`;
+				},
+				labelled: true,
+				position: () => at,
+				enabled: () => nextProject(ctx.kingdom.get().given ?? 0)?.id === project && !besideAnother(),
+				interact: giveToVillage,
+			});
+		});
+		offGive = () => offs.forEach((off) => off());
 		offBank = ctx.entities.interactables.add({
 			id: `${id}:bank`,
 			roomId: id,
@@ -156,6 +207,8 @@ export function createLootSystem(): GameSystem {
 		markers.clear();
 		offBank?.();
 		offBank = null;
+		offGive?.();
+		offGive = null;
 		bankSpot = null;
 	}
 
@@ -201,7 +254,8 @@ export function createLootSystem(): GameSystem {
 
 	/** Keep `slice.carried` current, so a reload or a crash after any save leaves the pouch behind. */
 	function trackCarried(): void {
-		const total = ctx.run.pouch + coins.value;
+		// Gold on a bare river bed is nobody's until it is picked up: a reload leaves it to the river, as walking out does.
+		const total = ctx.run.pouch + coins.value - (river ? coins.riverValue(river.bed) : 0);
 		const heir = ctx.entities.player;
 		if (total <= 0) {
 			slice.carried = null;
@@ -334,19 +388,21 @@ export function createLootSystem(): GameSystem {
 				c.bus.on('loot:strew', ({ sourceId, piles, settle }) => {
 					for (const { position, value, to } of piles) {
 						// Laid down, not dropped: nothing to see or hear.
-						if (!to) coins.spawn(`drop-${++dropSeq}`, position, splitValue(value), { speedScale: 0, settle });
+						if (!to) coins.spawn(`drop-${++dropSeq}`, position, splitValue(value), { speedScale: 0, settle, river: river?.gold.includes(sourceId) });
 						else drop(sourceId, value, position, { to, settle });
 					}
 				}),
+				c.bus.on('river:drained', ({ drained, bed, gold }) => void (river = drained && bed ? { bed, gold: gold ?? [] } : null)),
 				c.bus.on('loot:wash', (stretch) => {
-					coins.wash(stretch);
+					coins.wash(stretch, ctx.entities.washed);
 					// Before the next room's checkpoint is saved.
 					trackCarried();
 				}),
 				c.bus.on('bank:request', bankAll),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));
-					drop(id, prop?.loot ?? (kind === 'cracked-wall' ? 0 : DEFAULT_BREAKABLE_LOOT), position, { direction });
+					// surprises/ says what was in a runaway's chest, with `loot:give`.
+					drop(id, prop?.loot ?? (kind === 'cracked-wall' || kind === 'runaway' ? 0 : DEFAULT_BREAKABLE_LOOT), position, { direction });
 				}),
 				c.bus.on('chest:opened', ({ chestId, kind, roomId: room, position }) => {
 					// Inherited, shrine and stash chests hold items, not coins.
@@ -418,6 +474,7 @@ export function createLootSystem(): GameSystem {
 			);
 
 			c.debug.action('bank', bank as never);
+			c.debug.action('give', giveToVillage as never);
 			c.debug.action('dropLoot', ((value: number, x?: number, z?: number) => {
 				const p = ctx.entities.player?.position;
 				return drop('debug', value, { x: x ?? p?.x ?? 0, y: 0.8, z: z ?? p?.z ?? 0 });

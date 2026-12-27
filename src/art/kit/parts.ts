@@ -61,6 +61,8 @@ export class Parts {
 	/** Opacity per vertex, which three.js applies to see-through materials only. Null until a part needs it. */
 	private alphas: number[] | null = null;
 	private parts = 0;
+	/** Parts are drawn from the seed but left out, so a piece without them has the rest just where it was. */
+	hush = false;
 
 	constructor(seed = 1) {
 		this.rng = new Rng(seed >>> 0);
@@ -94,9 +96,14 @@ export class Parts {
 		const tint = o.tint ?? 0.06;
 		const count = index ? index.count : pos.count;
 		const out = this.positions;
-		if (o.solidOnly) this.alphas ??= new Array<number>(out.length / 3).fill(1);
-		if (this.alphas) for (let i = 0; i < count; i++) this.alphas.push(o.solidOnly ? 0 : 1);
+		if (o.solidOnly && !this.hush) this.alphas ??= new Array<number>(out.length / 3).fill(1);
+		if (this.alphas && !this.hush) for (let i = 0; i < count; i++) this.alphas.push(o.solidOnly ? 0 : 1);
 		const col = this.colours;
+		if (this.hush) {
+			for (let t = 0; t < count; t += 3) this.rng.next();
+			if (!source.userData.shared) source.dispose();
+			return this;
+		}
 		for (let t = 0; t < count; t += 3) {
 			const k = (1 + (this.rng.next() * 2 - 1) * tint) * (o.gain ?? 1);
 			for (let v = t; v < t + 3; v++) {

@@ -506,18 +506,29 @@ export function bank({ seed = 1 }: { seed?: number } = {}): Group {
 	p.add(new TorusGeometry(0.055, 0.014, 4, 8, Math.PI), { color: 0xaca69c, at: [0, top - 0.12, d / 2 + 0.085] });
 	board(p, 0.17, 0.14, 0.06, { color: BRASS, edge: 0xffe08a, worn: 0.02, vary: 0, at: [0, top - 0.19, d / 2 + 0.085] });
 	p.add(new CylinderGeometry(0.02, 0.02, 0.01, 6), { color: HOLE, at: [0, top - 0.19, d / 2 + 0.117], rot: [HALF, 0, 0] });
-	// The sign: a great coin on a post.
-	const post: [number, number] = [0.75, 0];
+	raiseCoin(p, 0.75, seed);
+	return wrap('kit:bank', p);
+}
+
+/** A great coin on a post: the family's coins go here. */
+function raiseCoin(p: Parts, x: number, seed: number): void {
+	const post: [number, number] = [x, 0];
 	p.add(turned([[0.1, 0], [0.11, 0.06], [0.07, 0.12]], 7), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [post[0], 0, 0] });
 	// A turned post, split as it dried, with an iron fork holding the coin.
 	p.add(turned([[0.066, 0.08], [0.074, 0.16], [0.056, 0.24], [0.052, 0.86], [0.068, 0.9], [0.068, 0.94], [0.052, 0.98], [0.046, 1.38], [0.06, 1.41], [0.001, 1.47]], 8, 0.03, seed), { color: PALETTE.timberDark, top: 0x9a663c, at: [post[0], 0, 0], tint: 0.1 });
 	for (const [a, y, l] of [[0.2, 0.3, 0.42], [-0.5, 1.02, 0.3], [0.9, 0.42, 0.34]] as const) p.add(tapered([[Math.sin(a) * 0.052, y, Math.cos(a) * 0.052], [Math.sin(a) * 0.051, y + l / 2, Math.cos(a) * 0.051], [Math.sin(a) * 0.047, y + l, Math.cos(a) * 0.047]], 0.006, 0.003, 2, 3), { color: 0x2a1a10, at: [post[0], 0, 0] });
 	for (const y of [0.5, 1.3]) p.add(hoop(0.05, y, 0.05, 0.012, 8), { color: IRON, at: [post[0], 0, 0] });
 	for (const s of [-1, 1]) p.add(tapered([[s * 0.04, 1.3, 0.01], [s * 0.15, 1.38, 0.01], [s * 0.27, 1.52, 0.01], [s * 0.33, 1.68, 0.01]], 0.017, 0.009, 5, 5), { color: IRON, top: 0x9a948c, at: [post[0], 0, 0] });
-	const coin: V3 = [0.75, 1.75, 0.03];
+	const coin: V3 = [x, 1.75, 0.03];
 	p.add(turned([[0.001, -0.03], [0.3, -0.03], [0.32, -0.01], [0.32, 0.02], [0.295, 0.04], [0.245, 0.04], [0.23, 0.018], [0.001, 0.018]], 18), { color: 0xc89020, top: 0xf0bc48, at: coin, rot: [HALF, 0, 0], tint: 0.04 });
 	p.add(star(0.17, 0.085, 0.035), { color: 0xffe08a, at: [coin[0], coin[1], coin[2] + 0.02], tint: 0.03 });
-	return wrap('kit:bank', p);
+}
+
+/** The bank's sign by itself, where coins mend something. */
+export function coinSign({ seed = 1 }: { seed?: number } = {}): Group {
+	const p = new Parts(seed);
+	raiseCoin(p, 0, seed);
+	return wrap('kit:coin-sign', p);
 }
 
 /** A raised five-point star facing +z: the mark on the kingdom's coins. */

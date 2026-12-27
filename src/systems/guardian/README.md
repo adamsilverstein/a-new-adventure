@@ -6,8 +6,8 @@ Each guardian is keyed by its spawn id (`old-stag`, `troll`) and takes a form pe
 
 | | |
 |---|---|
-| Emits | `guardian:encountered`, `guardian:fighting` (a fight starts or ends, for settings/'s pointer), `guardian:yielded`, `guardian:resolved` (with `seal: { id, broken }`, the seal it keeps, for hud/'s "the way is open"), `seal:broken`, `guardian:toll`, `npc:talked` (the troll), `pouch:spend` (its toll), `item:granted` (its gift, `source: 'gift'`), `cinematic:request` (the seal, the gift), `bark:show` (the caption after a seal breaks, a barred seal's answer); like enemies/: `enemy:spawned`, `enemy:telegraph`, `enemy:attack`; `block:break` (a plank under the troll's slam); feel: `fx:shake`, `fx:impact`, `fx:rumble`, `fx:sound` |
-| Consumes | `room:entered` (spawn the guardian, the seal and the toll post from room data), `pouch:spent` / `pouch:refused` (its toll request), `cinematic:ended`, `room:exited` (spare, pass), `combat:hit` (its attack landed), `block:broken` (a broken plank is a gap to the troll), `player:died`, `run:started` |
+| Emits | `guardian:encountered`, `guardian:fighting` (a fight starts or ends, for settings/'s pointer), `guardian:yielded`, `guardian:resolved` (with `seal: { id, broken }`, the seal it keeps, for hud/'s "the way is open"), `seal:broken`, `guardian:toll`, `npc:talked` (the troll), `pouch:spend` (its toll), `item:granted` (its gift, `source: 'gift'`), `cinematic:request` (its entrance, the seal, the gift), `bark:show` (the caption after a seal breaks, a barred seal's answer); like enemies/: `enemy:spawned`, `enemy:telegraph`, `enemy:attack`; `block:break` (a plank under the troll's slam); feel: `fx:shake`, `fx:impact`, `fx:rumble`, `fx:sound` |
+| Consumes | `room:entered` (spawn the guardian, the seal and the toll post from room data), `pouch:spent` / `pouch:refused` (its toll request), `cinematic:skipped`, `cinematic:ended`, `room:exited` (spare, pass), `combat:hit` (its attack landed), `block:broken` (a broken plank is a gap to the troll), `player:died`, `run:started` |
 | Writes | `kingdom.guardians`, `kingdom.seals`, private slice `systems.guardian` (this generation's outcome per guardian), the guardian's damageable, the seal's two interactables (`seal:<sealId>` to break it, `seal:<sealId>:barred` while its keeper bars it), the troll's talk (`<roomId>:npc:troll`) and toll post (`<roomId>:toll:<propId>`) interactables, scene objects |
 | Reads | `SpawnDef` with `kind: 'guardian'` (and its `arena`), `plank` blocks and the `seal-stone` and `toll-post` props from `world/rooms`, `ctx.entities.player` |
 
@@ -78,6 +78,19 @@ Old Tollan (40 hp) keeps the ruined bridge. Its spawn's `arena` is the deck, and
 The `seal-stone` prop gets an interactable (prompt "Break the seal"), enabled once this generation has resolved the seal's keeper (spared, slain, paid or passed), or once the keeper is gone for good (a troll slain by any earlier heir, so a slayer who died before the seal never shuts it for the family; the later heir's seal record says `passed`, since they never met it). A keeper still there (the stag or its fawn, a spared or paid troll) bars the seal until each heir passes, pays, spares or slays it. The stag has no such hole: once slain its fawn keeps the glade and can be resolved. Breaking it writes `kingdom.seals[sealId] = { broken, generation, heirName, outcome }`, saves, and emits `seal:broken`. world/ builds the stone; guardian/ adds a ring of light that brightens when it is ready.
 
 **A barred seal answers** (#436). While its keeper still bars it, the stone has its own prompt ("Try the seal", `seal:<sealId>:barred`). Interact shows a caption at the foot of the screen (`bark:show`, id `seal-barred`, no speaker, 4.5 s) with the barred door's knock (`fx:sound` `blocked`), at most once every 4.5 s of game time ([`SEAL_ANSWER`](tuning.ts)), so a mashed key says it once. The line is picked by keeper from [`SEAL_BARRED`](tuning.ts): `wary` for one the heir must face or pay (the troll: "Pay it, spare it or fell it"; the stag or its fawn: "Spare it or fell it"), `friendly` for one whose last ending was a spare or a heir let past, which only needs walking past (the troll, when the heir reached the seal by the ford). The stag's friendly line can't be seen today: the glade is the only way to its seal, and walking past a friendly keeper resolves it. A keeper with no entry gets the plain `seal.barred`.
+
+## Its entrance (#635, [`entrance.ts`](entrance.ts), [`scenery.ts`](scenery.ts), [`title.ts`](title.ts))
+
+A guardian that will fight comes on in one shot before it does. The Old Stag rises out of the mist, antlers first; its fawn stands with the shade of the slain stag behind it; Old Tollan leaps out of the river and over the rail. The name comes up near the end, and the hud, with the health bar, only after the shot.
+
+| Who walks in | What plays |
+| --- | --- |
+| An heir of a family that has never met it | the full shot, about 2.7 s and 0.75 s back |
+| A later heir | the end of it, from `short` |
+| An heir who has met it, a reload into the room, a friendly guardian, `?skipIntro=1` | nothing |
+| Any first meeting under reduced motion | one still picture, 1.9 s |
+
+`entranceAt(form, ms)` is the whole shot as pure timing: the body's pose (worn through `GuardianView.enter`) and the set (mist, light, water, name). guardian/ asks for it with one `cinematic:request` (`guardian-entrance`, skippable after 0.35 s) and counts `ms` in game time, so a pause holds it. The fight waits until `cinematic:ended`; without a camera it starts 2 s after the shot is due to end. Everything on stage is drawn from the first frame, so no shader is built during the shot. `__game.guardian.entrance` is `{ kind, ms }` or null.
 
 ## The seal-break cinematic (#71, [`cinematic.ts`](cinematic.ts), [`montage.ts`](montage.ts))
 

@@ -23,7 +23,6 @@ const VIEWS = [
 ];
 const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 const onScreen = (r: Box, view: { width: number; height: number }) => r.left >= 0 && r.top >= 0 && r.right <= view.width && r.bottom <= view.height;
-const rectOf = (b: { x: number; y: number; width: number; height: number }): Box => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height });
 
 /** The screen box round world points `points`, through the live camera. */
 async function screenBox(page: Page, points: Vec[]): Promise<Box> {
@@ -137,23 +136,22 @@ for (const view of VIEWS) {
 				});
 				const bubble = page.locator('.hud-bark[data-anchor="world"]');
 				await expect(bubble).toContainText('Come back heavier');
-				// Past its rise-in animation, and with the camera at rest: until then the bubble may have to give way (#690).
-				await page.waitForTimeout(600);
-				await expect
-					.poll(() =>
-						page.evaluate(async () => {
-							const at = () => ({ ...(window.__game as Hook).ctx.camera.position }) as unknown as Vec;
-							const was = at();
-							await new Promise((r) => setTimeout(r, 100));
-							const now = at();
-							return Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z);
-						}),
-					)
-					.toBeLessThan(0.02);
+				// Past its rise-in, and with the camera at rest: until then the bubble may have to give way (#690).
+				// Read in that same frame, or a slow machine finds the line over.
+				const rect = await bubble.evaluate(async (el) => {
+					const { position } = (window.__game as Hook).ctx.camera as unknown as { position: Vec };
+					for (;;) {
+						const { x, y, z } = position;
+						await new Promise((r) => setTimeout(r, 100));
+						if (Math.hypot(position.x - x, position.y - y, position.z - z) < 0.02 && !el.getAnimations().length) break;
+					}
+					const { left, top, right, bottom } = el.getBoundingClientRect();
+					return { left, top, right, bottom };
+				});
 				await shot(page, view, `l3-toll-post-${textScale * 100}${minimap ? '-minimap' : ''}`);
 				const troll = await objectScreenBox(page, ['guardian:troll:kit', 'guardian:troll:stand-in']);
-				const rect = rectOf((await bubble.boundingBox())!);
 				expect(overlaps(rect, troll), `bubble ${JSON.stringify(rect)} over the troll ${JSON.stringify(troll)}`).toBe(false);
+				expect(rect.right - rect.left, 'the bubble was still up').toBeGreaterThan(0);
 				expect(onScreen(rect, view), `bubble ${JSON.stringify(rect)}`).toBe(true);
 				expect(await page.evaluate(() => (window as unknown as { lowest: number }).lowest), 'the lowest the bubble got').toBeLessThanOrEqual(view.height);
 				for (const [name, box] of Object.entries(await hudBoxes(page))) {

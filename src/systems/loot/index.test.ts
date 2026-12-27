@@ -194,6 +194,30 @@ describe('loot', () => {
 		expect(JSON.parse(storage.getItem('ana:kingdom:loot-test')!).bank).toBe(17);
 	});
 
+	it('never offers to take coins where anything else is in reach, the chest above all (#700)', async () => {
+		const { ctx, position, enter, kingdom } = await setup();
+		enter('village');
+		const own = new Set(['village:give-house', 'village:give-lamps', 'village:bank']);
+		// The rest of the village's things to use, each in reach from as far as any here is.
+		const REACH = 1.8;
+		const WAYSTONE = { x: -3.3, z: -2.3 };
+		const others = [...village.props.filter((p) => p.kind === 'inherited-chest' || p.kind === 'house'), WAYSTONE, ...(village.npcs ?? [])];
+		others.forEach((at, i) => ctx.entities.interactables.add({ id: `village:other-${i}`, roomId: 'village', radius: REACH, prompt: '', position: () => ({ x: at.x, y: 0, z: at.z }), enabled: () => true, interact: () => {} }));
+		for (const given of [0, 150]) {
+			kingdom.update((s) => (s.given = given));
+			let offered = 0;
+			for (let x = -14; x <= 14; x += 0.2) for (let z = -9; z <= 9; z += 0.2) {
+				position.set(x, 0, z);
+				const near = ctx.entities.interactables.all().filter((i) => i.enabled() && Math.hypot(i.position().x - x, i.position().z - z) <= i.radius);
+				if (!near.some((i) => i.id.includes(':give-'))) continue;
+				offered++;
+				expect(near.filter((i) => !own.has(i.id) || i.id === 'village:bank'), `${x}, ${z}`).toEqual([]);
+			}
+			// There is still plenty of room left to give from.
+			expect(offered).toBeGreaterThan(20);
+		}
+	});
+
 	it('gives banked coins to the village in one press, saved at once (#700)', async () => {
 		const { ctx, kingdom, storage, enter, of } = await setup();
 		enter('village');

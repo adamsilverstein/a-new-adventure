@@ -1,6 +1,7 @@
 import { atAge, lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { isAdded } from '@core/danger';
+import { FALL_SECONDS, FALL_SLOW } from '@core/fall';
 import { registerStrings, t } from '@core/strings';
 import type { HeirGift, RegionEvent } from '@core/kingdom';
 import type { HeirLook, RoomId } from '@core/types';
@@ -13,8 +14,8 @@ import { planHandoff } from './region';
 import { GUARDIAN_ROOMS, ageFor, emptyDeeds, guardianDeed, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
 import { STASH_STRINGS, createStashes } from './stashes';
 
-/** Seconds from death to the next heir's run. The 3 s generation card follows, well under the 10 s budget. */
-export const HANDOFF_DELAY_S = 2;
+/** Game seconds from death to the handoff: 1.85 on the clock, as the fall plays in slow motion. The 3 s generation card follows, well under the 10 s budget. */
+export const HANDOFF_DELAY_S = FALL_SECONDS * FALL_SLOW;
 
 /** The next heir, decided the moment the last one dies so a reload can't reroll it. */
 interface Handoff {
@@ -431,6 +432,9 @@ export function createGenerationSystem(): GameSystem {
 				if (kind === 'inherited') openInheritedChest();
 			});
 
+			c.bus.on('heir:hurried', () => {
+				if (handoffAt !== null) handoffAt = c.time.elapsed;
+			});
 			c.bus.on('run:continue', ({ generation }) => continueRun(generation));
 			c.debug.action('continueRun', (() => c.bus.emit('run:continue', { generation: c.kingdom.get().generation })) as never);
 			c.debug.expose('awaitingContinue', () => awaitingContinue);

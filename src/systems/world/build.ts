@@ -40,10 +40,11 @@ import { framesDoor, namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
-import { floorPlan, groundInput, INDOOR_ROOMS, seedFor } from './floor-plan';
+import { floorPlan, groundInput, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
 import { buildGoalPin, clearSpot, covers, type GoalPin } from './goal-pin';
+import { INDOOR_ROOMS } from './indoors';
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
@@ -91,7 +92,7 @@ export interface BuildEnv {
 	attackOrigin(): { x: number; z: number } | null;
 	/** Door the heir walked in through, if any. Its tell gets no screen-edge pin, and no label until they walk away from it: they've just been there. */
 	viaDoor?: string | null;
-	/** True while a cinematic runs: exit markers, edge pins and door labels hide. */
+	/** True while a cinematic runs or an heir lies fallen: exit markers, edge pins and door labels hide. */
 	inCinematic?(): boolean;
 	/** True while a guardian kneels and the heir has yet to spare or slay it: the goal star goes, and any door's arrow that would sit on the choice. */
 	choosing?(): boolean;

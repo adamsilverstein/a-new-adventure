@@ -87,6 +87,22 @@ describe('generation lifecycle', () => {
 		expect(new Set(history.map((h) => JSON.stringify(h.look!.params))).size).toBe(2);
 	});
 
+	it('hands over at once when the player presses through the fall, and only then (#637)', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		s.bus.emit('heir:hurried', {});
+		s.step(0.1);
+		expect(s.kingdom.get().generation).toBe(1);
+		s.bus.emit('player:died', died());
+		s.step(HANDOFF_DELAY_S / 2);
+		expect(s.kingdom.get().generation).toBe(1);
+		s.bus.emit('heir:hurried', {});
+		s.step(0.1);
+		expect(s.kingdom.get().generation).toBe(2);
+		s.step(HANDOFF_DELAY_S);
+		expect(s.kingdom.get().generation).toBe(2);
+	});
+
 	it('records the relic coins as lost, loose ones too, and who picked them up later (#212)', () => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });
@@ -508,7 +524,7 @@ describe('the run across a reload (#392)', () => {
 		first.bus.emit('game:ready', { seed: 5 });
 		first.step(3);
 		first.bus.emit('player:died', died());
-		first.step(1);
+		first.step(HANDOFF_DELAY_S / 2);
 		first.kingdom.save();
 		const s = setup(first.storage);
 		s.bus.emit('game:ready', { seed: 5 });

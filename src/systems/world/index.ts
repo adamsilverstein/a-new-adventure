@@ -15,6 +15,7 @@ import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
 import { atCastleGate, barredLine } from './barred-lines';
 import { clearFade } from './fade';
+import { Footfalls } from './footfalls';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
@@ -22,6 +23,8 @@ import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './way
 const BARRED_REPEAT = 2.5;
 /** Seconds between the rings a wader leaves on the water. */
 const WADE_EVERY = 0.4;
+/** How strong the rings are where a foot comes down at full stride. */
+const KICK_RINGS = 1.1;
 /** Milliseconds a frame spends on the ground of the rooms next door, once this one is settled. */
 const AHEAD_MS = 1;
 /** How long the castle gate's line stays, ms: two sentences. */
@@ -78,6 +81,7 @@ export function createWorldSystem(): GameSystem {
 	/** The quality step last heard (#460): grass thins with it. */
 	let quality = 0;
 	/** Where the heir was last frame, for the way it leans the grass. */
+	const footfalls = new Footfalls();
 	let heirWas: { x: number; z: number } | null = null;
 	/** Seconds until waders leave their next rings. */
 	let wading = 0;
@@ -250,6 +254,16 @@ export function createWorldSystem(): GameSystem {
 			wading = WADE_EVERY;
 			for (const b of bodies) stream.touch(b.x, b.z, b.r);
 		}
+	}
+
+	/** At full stride the heir's feet raise a little dust, or rings where they wade. juice/ draws the dust. */
+	function kickUp(): void {
+		const heir = ctx.entities.player;
+		if (!heir) return;
+		footfalls.step(heir.position, reducedMotion ? 0 : (heir.stride ?? 0), (x, z) => {
+			if (built?.stream?.wet(x, z)) built.stream.touch(x, z, KICK_RINGS);
+			else ctx.bus.emit('fx:puff', { position: { x, y: 0.12, z }, strength: 1, kick: true });
+		});
 	}
 
 	/** What the game's own events do to the grass. Nothing here changes combat or movement. */
@@ -522,6 +536,7 @@ export function createWorldSystem(): GameSystem {
 		frame(_alpha, realDt) {
 			clock += realDt;
 			stirGrass(realDt);
+			kickUp();
 			lookAhead();
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);

@@ -201,7 +201,7 @@ export function createJuiceSystem(): GameSystem {
 				bus.on('fx:hitstop', ({ frames }) => hitStop(frames)),
 				bus.on('fx:shake', ({ strength, durationMs }) => shake.add(strength, durationMs / 1000)),
 				bus.on('fx:rumble', ({ strong, weak, durationMs }) => rumble(strong, weak, durationMs)),
-				bus.on('fx:puff', ({ position, strength }) => play('puff', position, UP, strength)),
+				bus.on('fx:puff', ({ position, strength, kick }) => play(kick ? 'kick' : 'puff', position, UP, strength)),
 				bus.on('fx:impact', ({ position, strength, kind }) => play(IMPACT_RECIPE[kind], position, UP, strength)),
 
 				// Gameplay outcomes.

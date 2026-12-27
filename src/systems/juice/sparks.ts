@@ -33,6 +33,7 @@ const colours = (...hex: number[]) => hex.map((h) => new Color(h));
 
 const STYLES: Record<SparkKind, Style> = {
 	dust: { shape: 'puff', colours: colours(0xe6dac0, 0xd2c3a4, 0xbfae90), speed: [2.2, 5], up: [0.3, 1.4], size: [0.16, 0.3], life: [0.28, 0.46], gravity: 1, drag: 9 },
+	earth: { shape: 'puff', colours: colours(0xc9ab7a, 0xae8f60, 0x927650), speed: [0.6, 1.8], up: [0.5, 1.3], size: [0.08, 0.17], life: [0.22, 0.4], gravity: -1, drag: 5 },
 	hit: { shape: 'streak', colours: colours(0xffffff, 0xfff1c4, 0xffc24a), speed: [6, 13], up: [1, 5], size: [0.05, 0.08], life: [0.14, 0.28], gravity: -16, drag: 5 },
 	gold: { shape: 'chip', colours: colours(0xffd54a, 0xffe98a, 0xfff6c8), speed: [1.5, 4], up: [3, 6], size: [0.05, 0.1], life: [0.4, 0.8], gravity: -12, drag: 1.5 },
 	pickup: { shape: 'chip', colours: colours(0xffe36a, 0xffffff), speed: [1, 2.5], up: [1.5, 3], size: [0.05, 0.09], life: [0.25, 0.4], gravity: 0, drag: 5 },

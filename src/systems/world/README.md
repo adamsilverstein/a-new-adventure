@@ -38,6 +38,7 @@ The onboarding chain runs east from the family house; back-alley loops it home t
 | `build.ts` | Builds one state into meshes, colliders, damageables and interactables |
 | `river.ts` | Pure layout for river rooms: joined water and its banks, the troll bridge's deck, the mill's turn |
 | `living.ts` | The living floor (#578): a room's data as a layout for the ground kit, and what the game does to its grass |
+| `footfalls.ts` | Pure: where the heir's feet kick up dust, or rings in the shallows, at full stride (#640) |
 | `tells.ts` | Door tell visuals |
 | `barred-lines.ts` | Pure: which line a barred door answers with (`barredLine()`, `BARRED_LINES`), and when the castle gate does (`atCastleGate()`) |
 | `goal-pin.ts` | The goal's star and its arrow, and `clearSpot()`, which keeps it off the HUD |

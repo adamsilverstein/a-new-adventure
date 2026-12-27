@@ -283,28 +283,31 @@ test.describe('the inherited chest (#580)', () => {
 					w.__watch.observe(live, { childList: true });
 				});
 				await page.evaluate(() => (window.__game as unknown as Hook).emit('chest:opened', { chestId: 'x', kind: 'inherited', roomId: window.__game!.currentRoom, position: { x: 0, y: 0, z: 0 }, contents: [] }));
-				await expect(page.locator('.hud-item')).toBeVisible();
+				// The gauntlets are news to the first heir only (#634).
+				await expect(page.locator('.hud-item')).toBeVisible({ visible: heir === 'first' });
 				const check = async (when: string) => {
 					await settled(page);
 					const shown = await boxes(page, { find: '.hud-item', note: '.hud-note', hearts: '.hud-hearts', coins: '.hud-coins', generation: '.hud-tr' });
+					// One that has gone stands over nothing.
+					expect(shown.map((b) => b.name), `what is up ${when}`).toContain(when === 'with the find up' ? 'find' : 'note');
 					for (const b of shown.filter((b) => b.name === 'find' || b.name === 'note')) {
 						expect.soft(b.top, `the ${heir} heir's ${b.name} under the top ${when}`).toBeGreaterThanOrEqual(0);
 						expect.soft(b.bottom, `the ${heir} heir's ${b.name} over the foot ${when}`).toBeLessThanOrEqual(view.height);
 						for (const corner of shown) if (corner !== b) expect.soft(overlaps(b, corner), `the ${heir} heir's ${b.name} over the ${corner.name} ${when}`).toBe(false);
 					}
 				};
-				await check('with the find up');
+				if (heir === 'first') await check('with the find up');
 				const note = page.locator('.hud-note');
 				await expect(note).toBeVisible({ timeout: 15_000 });
 				await check('with the note up');
-				// Said whole and once, whether it came up with the find or after it.
-				await expect(page.locator('.hud-item')).toBeHidden({ timeout: 15_000 });
-				await settled(page);
-				await expect(note).toBeVisible();
-				const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+				// Said whole and once, whether it came up with the find or after it. Lines take turns, so it may be said a little later.
 				const text = await page.evaluate(() => document.querySelector('.hud-note-author')!.textContent!.replace(/^\W+/, ''));
 				// The queue also says older lines that name the same heir, so count the note's own line only.
-				expect(said.filter((line) => line.startsWith(`A note from ${text}: `)), `the ${heir} heir's note, said aloud`).toHaveLength(1);
+				const said = () => page.evaluate((from) => (window as unknown as { __said: string[] }).__said.filter((line) => line.startsWith(from)).length, `A note from ${text}: `);
+				await expect.poll(said, { message: `the ${heir} heir's note, said aloud`, timeout: 30_000 }).toBe(1);
+				await expect(note).toBeHidden({ timeout: 15_000 });
+				await expect(page.locator('.hud-item')).toBeHidden({ timeout: 15_000 });
+				expect(await said(), `the ${heir} heir's note, said once`).toBe(1);
 			}
 		});
 	}

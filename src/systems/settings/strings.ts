@@ -111,6 +111,7 @@ export function registerSettingsStrings(): void {
 		'family.turn.flood.unseen': 'After their time, the river rose',
 		'family.turn.silt.unseen': 'After their time, the river sank and left silt behind',
 		'family.turn.room': 'the {room}',
+		'family.letter': 'The letter they left',
 		'family.none': 'Nothing changed yet',
 		'map.hint': 'Rooms the family has seen. Changed rooms show their tell. A star marks the goal. A ring marks a way not yet taken.',
 		'map.changed': 'Changed in generation {generation}: {state}',

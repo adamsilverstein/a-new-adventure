@@ -221,11 +221,14 @@ export class TeachPanel {
 		else this.castRow.replaceChildren(...parts.map((part) => (typeof part === 'string' ? part : capElement(part, name))));
 	}
 
-	/** One line on `lesson`, behind the caps that do it (each with its name, for where it is a glyph). Replaces whatever is up. */
+	/**
+	 * One line on `lesson`, behind the caps that do it (each with its name, for where it is a glyph). Replaces whatever is up.
+	 * The tank's has no time limit: nothing else in the game says how to beat one, so it goes when the heir does it or leaves (#611).
+	 */
 	showLesson(lesson: Lesson, keys: Cap[], device: TeachDevice, text: string, names: string[]): void {
 		this.lendDash();
 		this.mode = lesson;
-		this.left = DEFLECT_SECONDS;
+		this.left = lesson === 'armour' ? Infinity : DEFLECT_SECONDS;
 		// Drawn alike, so hud.css has one look for both.
 		this.root.dataset.mode = 'deflect';
 		delete this.castRow.dataset.done;
@@ -254,6 +257,11 @@ export class TeachPanel {
 		if (this.yielding) return this.lineOver();
 		this.castRow.dataset.done = 'true';
 		this.left = Math.min(this.left, TEACH_DONE_SECONDS);
+	}
+
+	/** What `lesson` is about is gone: so is its line. */
+	dropLesson(lesson: Lesson): void {
+		if (this.mode === lesson) this.lineOver();
 	}
 
 	/** The Dash line's place is wanted: it waits, unless it is already struck through. */

@@ -54,7 +54,7 @@ const PROMPT_HEIGHT = 1.4;
 /** Pixels the prompt keeps under the guardian's name and bar. */
 const PROMPT_CLEAR = 4;
 /** How fast the key cap slides back over its target once the heir is out of the way, in px a second (#741). */
-const PROMPT_SLIDE = 300;
+const PROMPT_SLIDE = 240;
 /** Card length when it carries a chronicle line, so the line can be read before it goes. */
 const CHRONICLE_CARD_SECONDS = 3.5;
 /** Guardian health share where it yields (guardian/ #65); the bar marks it with a notch. */
@@ -652,9 +652,9 @@ export function createHudSystem(): GameSystem {
 		const short = cost !== null && ctx.run.pouch < cost;
 		const key = `${target.id}|${target.prompt}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
 		if (key !== lastInteract) {
+			if (!lastInteract.startsWith(`${target.id}|`)) promptOff = null;
 			lastInteract = key;
 			promptSize = null;
-			promptOff = null;
 			// On touch the cap is the Use button's hand, with no key to name (#426).
 			fillCap(interactKey, cap);
 			interactKey.dataset.device = device;

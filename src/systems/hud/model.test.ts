@@ -89,6 +89,29 @@ describe('steadyCap (#741)', () => {
 		expect(steadyCap(first, cap, heir, [], screen, 4, 8, STEP)).toEqual(first);
 	});
 
+	it('makes way over an heir who would pin it to the edge of the screen', () => {
+		const narrow = { width: 660, height: 720 };
+		for (const y of [350, 365, 380]) {
+			let at = steadyCap(null, cap, heirAt(400, y), [], narrow, 4, 8, STEP);
+			for (let x = 400; x < 640; x += 6) {
+				const next = steadyCap(at, cap, heirAt(x, y), [], narrow, 4, 8, STEP);
+				expect(Math.hypot(next.x - at.x, next.y - at.y), `${x},${y}`).toBeLessThanOrEqual(10);
+				at = next;
+			}
+		}
+	});
+
+	it('slides past the corner of a name it was beside', () => {
+		const name = { left: 560, right: 670, top: 268, bottom: 296 };
+		let at = { x: 700, y: 305 };
+		for (let i = 0; i < 40; i++) {
+			const next = steadyCap(at, cap, heirAt(300, 350), [name], screen, 4, 8, STEP);
+			expect(Math.hypot(next.x - at.x, next.y - at.y)).toBeLessThanOrEqual(STEP + 0.01);
+			at = next;
+		}
+		expect(at).toEqual({ x: 615, y: 330 });
+	});
+
 	it('goes round the side the minimap leaves free, and never over it', () => {
 		const map = { left: 560, right: 720, top: 200, bottom: 262 };
 		for (const way of [[[450, 350], [800, 350]], [[800, 350], [450, 350]]] as Way[]) {

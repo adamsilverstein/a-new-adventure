@@ -391,7 +391,7 @@ export function capBeside(cap: ScreenRect, by: ScreenRect[], avoid: ScreenRect[]
 	const bottom = Math.max(...hit.map((r) => r.bottom));
 	const w = cap.right - cap.left;
 	const h = cap.bottom - cap.top;
-	const y = Math.max(h, (top + bottom + h) / 2);
+	const y = Math.max(edge + h, (top + bottom + h) / 2);
 	for (const x of [Math.max(...hit.map((r) => r.right)) + gap + w / 2, Math.min(...hit.map((r) => r.left)) - gap - w / 2]) {
 		const box = { left: x - w / 2, right: x + w / 2, top: y - h, bottom: y };
 		if (box.left >= edge && box.right <= width - edge && ![...by, ...avoid].some((r) => crosses(box, r))) return { x, y };
@@ -451,6 +451,9 @@ function wayRound(a: Point, b: Point, m: ScreenRect, free: (p: Point) => boolean
 	return ways(a, corners).sort((p, q) => long(p) - long(q))[0] ?? null;
 }
 
+/** How far off, in px, an heir coming at the key cap makes it move when it has no room beside it. */
+const CAP_NOTICE = 100;
+
 /**
  * Where the key cap goes this frame (#741): its foot centre was at `was`, and it would hang at `cap`. While the heir is
  * there it stays put, pushed along if they walk into it, and it slides back round them, `step` px at most, once they
@@ -472,10 +475,17 @@ export function steadyCap(was: Point | null, cap: ScreenRect, heir: ScreenRect, 
 	const far = (p: Point) => Math.hypot(p.x - was.x, p.y - was.y);
 	const pushed = on(was) ? [{ ...was, x: m.left }, { ...was, x: m.right }, { ...was, y: m.top }, { ...was, y: m.bottom }].filter(free).sort((a, b) => far(a) - far(b))[0] : was;
 	if (!pushed || !free(pushed)) return start;
-	if (on(place)) return pushed;
+	// By a wall or the HUD there is no room to be pushed aside, so it makes way over or under them while they come.
+	const aside = place.x + Math.sign(place.x - (m.left + m.right) / 2) * (m.right - m.left);
+	const near = place.x > m.left - CAP_NOTICE && place.x < m.right + CAP_NOTICE && place.y > m.top && place.y < m.bottom;
+	const over = near && !free({ x: aside, y: place.y }) ? [m.top, m.bottom].map((y) => ({ x: place.x, y })).filter(free).sort((a, b) => far(a) - far(b))[0] : null;
+	if (!over && on(place)) return pushed;
+	const goal = over ?? place;
 	let at = pushed;
-	let left = step;
-	for (const next of wayRound(at, place, m, free) ?? [place]) {
+	const room = Math.max(step * 0.6, step - far(pushed));
+	let left = room;
+	const way = wayRound(at, goal, m, free) ?? [goal];
+	for (const next of way) {
 		const length = Math.hypot(next.x - at.x, next.y - at.y);
 		if (length > left) {
 			at = { x: at.x + ((next.x - at.x) * left) / length, y: at.y + ((next.y - at.y) * left) / length };
@@ -484,7 +494,11 @@ export function steadyCap(was: Point | null, cap: ScreenRect, heir: ScreenRect, 
 		at = next;
 		left -= length;
 	}
-	return !on(at) && free(at) ? at : start;
+	// Past a corner of the HUD one way at a time.
+	const along = (from: number, to: number) => from + Math.max(-room, Math.min(room, to - from));
+	const { x, y } = pushed;
+	const steps = [at, { x, y: along(y, way[0]!.y) }, { x: along(x, way[0]!.x), y }].filter((p, i) => i === 0 || p.x !== x || p.y !== y);
+	return steps.find((p) => !on(p) && free(p)) ?? start;
 }
 
 /** How much of the river's turn the card has room for: the mark with its name, the name alone, or neither on screen. */

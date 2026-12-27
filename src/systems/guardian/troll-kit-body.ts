@@ -2,6 +2,7 @@ import { Group, Mesh, type MeshStandardMaterial } from 'three';
 import type * as RiverKit from '@art/kit/river/index';
 import { trollFallAt } from './fall';
 import type { TrollState } from './troll';
+import { createLids, lidGeometry, type LidShape } from './lids';
 import { OUTLINE, ease, type TrollBody } from './troll-body';
 
 // The river kit's troll as guardian/ wears it. Loaded with the kit's chunk (troll-body.ts
@@ -44,6 +45,9 @@ export function kitPose(state: TrollState, tell: number | null): { name: RiverKi
 /** Its head once it lies: rolled to one side, and sunk back between the shoulders it stooped out of. */
 const HEAD_LIES = { turn: [-0.2, 1.05, 0.1], at: [0.12, 1.62, 0.02] } as const;
 
+/** Over the whole socket. */
+const LIDS: LidShape = { at: [0.189, 0.328, 0.362], size: [0.112, 0.095, 0.092], color: 0x3e4a34, top: 0x6e7e5c };
+
 export function kitBody(module: Module): TrollBody {
 	const piece = module.riverKit.troll();
 	const root = new Group();
@@ -72,6 +76,9 @@ export function kitBody(module: Module): TrollBody {
 	stone.visible = false;
 	piece.rig.armL.add(stone);
 
+	const lidGeo = lidGeometry(LIDS);
+	const lids = createLids(piece.rig.head, lidGeo, LIDS, skin);
+
 	type Joint = keyof typeof piece.rig;
 	const joints = Object.keys(piece.rig) as Joint[];
 	const now = new Map<Joint, [number, number, number]>(joints.map((j) => [j, [piece.rig[j].rotation.x, piece.rig[j].rotation.y, piece.rig[j].rotation.z]]));
@@ -82,7 +89,8 @@ export function kitBody(module: Module): TrollBody {
 
 	/** Over from sitting: timed to the fall, and not eased. */
 	function goDown(t: number): void {
-		const { slump, over, arms, head } = trollFallAt(t);
+		const { slump, over, arms, head, lids: shut } = trollFallAt(t);
+		lids.shut(shut);
 		piece.pose('sit');
 		const sat = new Map(joints.map((j) => [j, piece.rig[j].rotation.toArray().slice(0, 3) as number[]]));
 		const low = piece.rig.body.position.y;
@@ -160,6 +168,7 @@ export function kitBody(module: Module): TrollBody {
 		boulder: () => module.riverKit.boulder(),
 		dispose() {
 			skin.dispose();
+			lidGeo.dispose();
 			for (const o of hulls) o.geometry.dispose();
 			// The troll is built fresh each call (not cached), so its geometry is ours; the boulder's is the cache's.
 			for (const m of meshes) m.geometry.dispose();

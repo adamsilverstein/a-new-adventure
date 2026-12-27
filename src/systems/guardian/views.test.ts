@@ -161,6 +161,29 @@ describe('a guardian brought low', () => {
 	});
 });
 
+describe('a deer as it falls (#637)', () => {
+	it.each(['old-stag', 'fawn'] as const)('goes over to either side, the %s\'s head the same but mirrored, with its eyes shut at the end', (form) => {
+		const [right, left] = ([1, -1] as const).map((side) => {
+			const view = createGuardianView(form);
+			const lids = view.group.getObjectByName('guardian:lids')!;
+			view.leanTo!(side);
+			for (let i = 0; i < 60; i++) view.animate(1 / 60, 'kneel', null, 0);
+			expect(lids.visible).toBe(false);
+			for (let i = 0; i < 180; i++) view.animate(1 / 60, 'fallen', null, 0);
+			view.group.updateMatrixWorld(true);
+			expect(lids.visible).toBe(true);
+			expect(lids.scale.y).toBe(1);
+			const at = lids.getWorldPosition(new Vector3());
+			view.dispose();
+			return at;
+		});
+		expect(right!.x).toBeLessThan(-0.5);
+		expect(left!.x).toBeCloseTo(-right!.x, 2);
+		expect(left!.y).toBeCloseTo(right!.y, 2);
+		expect(left!.z).toBeCloseTo(right!.z, 2);
+	});
+});
+
 describe('the stars over a dazed head', () => {
 	it('stay broad to the camera above, all the way round', () => {
 		const view = createGuardianView('old-stag');

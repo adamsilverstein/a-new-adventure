@@ -22,8 +22,11 @@ const SKIP_AFTER_MS = 350;
 const unit = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (v: number) => unit(v) ** 2 * (3 - 2 * unit(v));
 
+/** Its eyes fall shut as its head comes to rest. */
+const lidsAt = (t: number, down: number): number => smooth((t - down + 0.5) / 0.6);
+
 /** A deer: its forelegs give, it goes over with its head still up, and the head follows last. `t` in seconds, the rest 0..1. */
-export function fallAt(t: number): { kneel: number; raise: number; roll: number; down: number; breath: number; light: number } {
+export function fallAt(t: number): { kneel: number; raise: number; roll: number; down: number; breath: number; light: number; lids: number } {
 	const { land, down } = FALL_BEATS.deer;
 	return {
 		// Down on its knees, then the legs come loose as it lies.
@@ -34,11 +37,12 @@ export function fallAt(t: number): { kneel: number; raise: number; roll: number;
 		down: unit((t - land - 0.15) / (down - land - 0.15)) ** 2.2,
 		breath: smooth((t - land) / 0.4) * 0.5 + smooth((t - down - 0.2) / 1.2) * 0.5,
 		light: 1 - smooth((t - 1.5) / 1.5),
+		lids: lidsAt(t, down),
 	};
 }
 
 /** The troll: it slumps where it sits, tips slowly over on to its back, its arms come down after it, and its head rolls to one side. */
-export function trollFallAt(t: number): { slump: number; over: number; arms: number; head: number } {
+export function trollFallAt(t: number): { slump: number; over: number; arms: number; head: number; lids: number } {
 	const { land, down } = FALL_BEATS.troll;
 	const over = unit((t - 0.5) / (land - 0.5)) ** 2.4;
 	return {
@@ -46,6 +50,7 @@ export function trollFallAt(t: number): { slump: number; over: number; arms: num
 		over: over - Math.sin(unit((t - land) / 0.3) * Math.PI) * 0.05,
 		arms: unit((t - land + 0.15) / 0.45) ** 2,
 		head: smooth((t - land - 0.3) / (down - land - 0.3)),
+		lids: lidsAt(t, down),
 	};
 }
 
@@ -59,6 +64,13 @@ export function fallKind(form: GuardianForm, memory: GuardianMemory, still: bool
 
 type At = { x: number; z: number };
 
+/** Which way a deer goes over: 1 to its right, as `LIES` has it, or -1 to its left. */
+export type Side = 1 | -1;
+
+/** Away from the heir, so they stand before its face and not in among its antlers. The troll goes straight back. */
+export const fallSide = (form: GuardianForm, at: At, f: At, heir: At | null): Side =>
+	form !== 'troll' && heir && (heir.x - at.x) * f.z - (heir.z - at.z) * f.x < 0 ? -1 : 1;
+
 /** Where its body ends up round the spot it fell from, in its own frame: the middle, and half its width and length. */
 export const LIES: Record<GuardianForm, { x: number; z: number; w: number; l: number }> = {
 	'old-stag': { x: -1.15, z: 0.45, w: 0.95, l: 1.85 },
@@ -69,7 +81,7 @@ export const LIES: Record<GuardianForm, { x: number; z: number; w: number; l: nu
 /** A point of its own frame in the room. `f` is the way it faced. */
 const inRoom = (at: At, f: At, x: number, z: number): At => ({ x: at.x + f.z * x + f.x * z, z: at.z - f.x * x + f.z * z });
 
-export const lyingAt = (form: GuardianForm, at: At, f: At): At => inRoom(at, f, LIES[form].x, LIES[form].z);
+export const lyingAt = (form: GuardianForm, at: At, f: At, side: Side = 1): At => inRoom(at, f, LIES[form].x * side, LIES[form].z);
 
 /** Whether a spot, in metres from its middle, is under the body. */
 export function underBody(form: GuardianForm, f: At, dx: number, dz: number): boolean {
@@ -85,14 +97,14 @@ const BEST: Record<GuardianForm, readonly At[]> = {
 };
 
 /** Degrees round from due south to look from: a good side of it, with no tree, and not the heir's back, in the way. */
-export function fallYaw(form: GuardianForm, at: At, f: At, heir: At | null, arena: Arena, distance: number): number {
-	const mid = lyingAt(form, at, f);
+export function fallYaw(form: GuardianForm, at: At, f: At, heir: At | null, arena: Arena, distance: number, side: Side = 1): number {
+	const mid = lyingAt(form, at, f, side);
 	let best = 0;
 	let most = -Infinity;
 	for (let yaw = -70; yaw <= 70; yaw += 10) {
 		const a = (yaw * Math.PI) / 180;
 		const [dx, dz] = [Math.sin(a), Math.cos(a)];
-		let score = Math.max(...BEST[form].map((b) => (f.z * b.x + f.x * b.z) * dx + (f.z * b.z - f.x * b.x) * dz)) - Math.abs(yaw) / 400;
+		let score = Math.max(...BEST[form].map((b) => (f.z * b.x * side + f.x * b.z) * dx + (f.z * b.z - f.x * b.x * side) * dz)) - Math.abs(yaw) / 400;
 		for (const b of arena.boxes) {
 			// The nearest the line of sight comes to the middle of it.
 			const [bx, bz] = [(b.minX + b.maxX) / 2 - mid.x, (b.minZ + b.maxZ) / 2 - mid.z];
@@ -112,10 +124,10 @@ export function fallYaw(form: GuardianForm, at: At, f: At, heir: At | null, aren
 const CLOSE: Record<GuardianForm, number> = { 'old-stag': 7, fawn: 5, troll: 8.2 };
 
 /** What to ask of camera/ for it, and how long until the camera leaves. */
-export function fallShot(form: GuardianForm, kind: EntranceKind, at: At, f: At, heir: At | null, arena: Arena): GameEvents['cinematic:request'] {
-	const mid = lyingAt(form, at, f);
+export function fallShot(form: GuardianForm, kind: EntranceKind, at: At, f: At, heir: At | null, arena: Arena, side: Side = 1): GameEvents['cinematic:request'] {
+	const mid = lyingAt(form, at, f, side);
 	const near = CLOSE[form];
-	const yawDeg = fallYaw(form, at, f, heir, arena, near);
+	const yawDeg = fallYaw(form, at, f, heir, arena, near, side);
 	// Straight in, never round: a turn would bring trees into the way that were not.
 	const key = (atMs: number, y: number, distance: number, pitchDeg: number) => ({ atMs, focus: { x: mid.x, y, z: mid.z }, distance, pitchDeg, yawDeg });
 	const last = key(LASTS.full, 0.75, near * 0.9, 12);

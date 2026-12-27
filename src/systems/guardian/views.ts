@@ -1,6 +1,7 @@
 import {
 	AdditiveBlending,
 	BackSide,
+	type BufferGeometry,
 	CircleGeometry,
 	Color,
 	DoubleSide,
@@ -20,7 +21,8 @@ import { materials } from '@art/materials';
 import { WARNING_ORDER } from '@art/strokes';
 import type { BrainState } from './brain';
 import type { EntrancePose } from './entrance';
-import { fallAt } from './fall';
+import { fallAt, type Side } from './fall';
+import { createLids, lidGeometry, type LidShape } from './lids';
 import { createMercy, MERCY_MOTION } from './mercy';
 import type { TrollState } from './troll';
 import { placeSweepRing } from './sweep-ring';
@@ -57,12 +59,22 @@ const aimed = (up: Vector3, ahead: Vector3): Quaternion => {
 	const z = ahead.addScaledVector(y, -ahead.dot(y)).normalize();
 	return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3().crossVectors(y, z), y, z));
 };
-const HELD = {
+type Held = Record<'neckUp' | 'headUp' | 'neckDown' | 'headDown', Quaternion>;
+const RIGHT: Held = {
 	neckUp: aimed(new Vector3(-0.35, 1, 0.25), new Vector3(0, 0, 1)),
 	headUp: aimed(new Vector3(-0.2, 1, 0), new Vector3(0.25, -0.1, 1)),
 	neckDown: aimed(new Vector3(0.22, -0.2, 1), new Vector3(1, 0, 0)),
 	headDown: aimed(new Vector3(-0.55, 0.85, 0), new Vector3(0.6, 0, 0.8)),
-} as const;
+};
+/** The same, seen in a mirror. */
+const LEFT = Object.fromEntries(Object.entries(RIGHT).map(([k, { x, y, z, w }]) => [k, new Quaternion(x, -y, -z, w)])) as Held;
+
+/** Over the whole socket, so nothing pale is left at the rim. */
+const LIDS: Record<StagForm, LidShape> = {
+	'old-stag': { at: [0.124, 0.073, 0.154], size: [0.041, 0.05, 0.064], color: 0x4a2f1c, top: 0x6b4426 },
+	fawn: { at: [0.122, 0.073, 0.154], size: [0.049, 0.063, 0.082], color: 0x7c4c28, top: 0xa0683a },
+};
+const lidsOf: Partial<Record<StagForm, BufferGeometry>> = {};
 
 export interface GuardianView {
 	group: Group;
@@ -71,6 +83,8 @@ export interface GuardianView {
 	flash(): void;
 	/** The pose of its entrance (entrance.ts), over whatever its state would hold, or null once it is over. */
 	enter(pose: EntrancePose | null): void;
+	/** Which way it will go over when it falls. */
+	leanTo?(side: Side): void;
 	dispose(): void;
 }
 
@@ -132,6 +146,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 	const neck = joint(torso, DEER.neck, model.neck);
 	const head = joint(neck, DEER.head, model.head);
 	joint(head, [0, 0, 0], model.glow, antlerMat);
+	const lids = createLids(head, (lidsOf[form] ??= lidGeometry(LIDS[form])), LIDS[form], hide);
 
 	const shadow = new Mesh(shadowGeometry, SHADOW);
 	shadow.rotation.x = -Math.PI / 2;
@@ -215,6 +230,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 	let roll = 0;
 	let breath = 0;
 	let light = 1;
+	let side: Side = 1;
 	const from = { neck: new Quaternion(), head: new Quaternion() };
 	const frame = new Quaternion();
 	const held = new Quaternion();
@@ -303,7 +319,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 				const bend = fore ? (pawing ? -a * 1.2 : lift * 1.3) : -lift * 0.8;
 				knees[i]!.rotation.x = bend * (1 - kneel) + (fore ? 2.55 : -0.5) * kneel;
 				// The legs on top hang down over the others.
-				hip.rotation.z = DEER.hips[i]![0] > 0 ? -0.42 * Math.max(0, roll) : 0;
+				hip.rotation.z = DEER.hips[i]![0] * side > 0 ? -0.42 * side * Math.max(0, roll) : 0;
 			});
 
 			mercy.animate(realDt, state === 'kneel', 2.5 * s);
@@ -348,20 +364,22 @@ export function createGuardianView(form: StagForm): GuardianView {
 			stars.rotation.y = clock * 5;
 
 			// Over on its side, its flank on the grass and not its middle in it.
-			pose.rotation.z = roll * (Math.PI / 2) * 0.94;
+			pose.rotation.z = side * roll * (Math.PI / 2) * 0.94;
 			pose.position.y = roll * 0.3 * s;
 			// Under where it lies.
 			shadow.scale.x = 0.8 * s;
-			shadow.position.x = -0.92 * roll * s;
+			shadow.position.x = -0.92 * side * roll * s;
 			if (fallen >= 0) {
-				const { raise, down } = fallAt(fallen);
+				const { raise, down, lids: shut } = fallAt(fallen);
+				const to = side > 0 ? RIGHT : LEFT;
+				lids.shut(shut);
 				torso.scale.x = 1 - 0.09 * breath;
 				// Held against the roll of the body, so its head is still up as it lands.
 				frame.copy(pose.quaternion).multiply(torso.quaternion).invert();
-				held.slerpQuaternions(from.neck, HELD.neckUp, raise).slerp(HELD.neckDown, down);
+				held.slerpQuaternions(from.neck, to.neckUp, raise).slerp(to.neckDown, down);
 				neck.quaternion.multiplyQuaternions(frame, held);
 				frame.copy(held).invert();
-				held.slerpQuaternions(from.head, HELD.headUp, raise).slerp(HELD.headDown, down);
+				held.slerpQuaternions(from.head, to.headUp, raise).slerp(to.headDown, down);
 				head.quaternion.multiplyQuaternions(frame, held);
 			}
 		},
@@ -370,6 +388,9 @@ export function createGuardianView(form: StagForm): GuardianView {
 		},
 		enter(pose) {
 			entering = pose;
+		},
+		leanTo(to) {
+			side = to;
 		},
 		dispose() {
 			hide.dispose();

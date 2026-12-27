@@ -28,7 +28,7 @@ import {
 import { dispositionFor, formFor, giftFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome, tollFor } from './memory';
 import { barredSealLine, DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_ANSWER, SEAL_KEEPERS, SEAL_NEXT, sealCaption, TALK, TOLLS } from './tuning';
 import { ENTRANCE_BEATS, ENTRANCE_ID, entranceAt, entranceFor, entranceShot, type Entrance } from './entrance';
-import { FALL_ID, fallBeats, fallKind, fallLasts, fallShot, lyingAt, underBody } from './fall';
+import { FALL_ID, fallBeats, fallKind, fallLasts, fallShot, fallSide, lyingAt, type Side, underBody } from './fall';
 import { GIFT_BEATS, giftAt } from './gift';
 import { createScenery, type Scenery } from './scenery';
 import { createTitle, type Title } from './title';
@@ -77,6 +77,8 @@ interface Guardian {
 	/** Flowers for where it lies if it is slain, and seconds since it fell. None for the troll, on its boards. */
 	bed: Bloom | null;
 	fallenFor: number;
+	/** Which way it goes over. */
+	side: Side;
 	/** Its body has hit the ground. */
 	landed: boolean;
 }
@@ -328,7 +330,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		const view = isTroll(brain) ? createTrollView(brain) : createGuardianView(brain.form);
 		view.group.position.set(brain.x, 0, brain.z);
 		ctx.scene.add(view.group);
-		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain), entrance: disposition === 'friendly' ? null : entranceFor(form, m, generation(), prefersReducedMotion()), bed: null, fallenFor: -1, landed: false };
+		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain), entrance: disposition === 'friendly' ? null : entranceFor(form, m, generation(), prefersReducedMotion()), bed: null, fallenFor: -1, side: 1, landed: false };
 		if (!isTroll(brain)) {
 			// Here from the start, so its shader is built with the room. Where they may stand is settled as it falls.
 			g.bed = createBloom({ ...BED, allows: () => true });
@@ -511,18 +513,22 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	/** One low shot of it going down (#637), with nothing on the screen but the fall. `memory` is from before it. */
 	function startFall(g: Guardian, before: GuardianMemory): void {
-		if (!arena || heirDown || ctx.options.skipIntro) return;
 		const b = g.brain;
+		const f = { x: b.fx, z: b.fz };
+		const heir = ctx.entities.player?.position ?? null;
+		g.side = fallSide(b.form, b, f, heir);
+		g.view.leanTo?.(g.side);
+		if (!arena || heirDown || ctx.options.skipIntro) return;
 		const kind = fallKind(b.form, before, prefersReducedMotion());
 		bands = { id: FALL_ID, ms: 0, end: fallLasts(kind) };
-		ctx.bus.emit('cinematic:request', fallShot(b.form, kind, b, { x: b.fx, z: b.fz }, ctx.entities.player?.position ?? null, arena));
+		ctx.bus.emit('cinematic:request', fallShot(b.form, kind, b, f, heir, arena, g.side));
 	}
 
 	/** The blow of it hitting the ground. */
 	function landFall(g: Guardian): void {
 		g.landed = true;
 		const troll = isTroll(g.brain);
-		const { x, z } = lyingAt(g.brain.form, g.brain, { x: g.brain.fx, z: g.brain.fz });
+		const { x, z } = lyingAt(g.brain.form, g.brain, { x: g.brain.fx, z: g.brain.fz }, g.side);
 		ctx.bus.emit('fx:shake', { strength: troll ? 0.7 : 0.35, durationMs: troll ? 420 : 280 });
 		ctx.bus.emit('fx:puff', { position: { x, y: 0, z }, strength: troll ? 1 : 0.7 });
 	}
@@ -539,7 +545,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			if (g.fallenFor < 0 && g.bed) {
 				const { form } = g.brain;
 				const f = { x: g.brain.fx, z: g.brain.fz };
-				const { x, z } = lyingAt(form, g.brain, f);
+				const { x, z } = lyingAt(form, g.brain, f, g.side);
 				g.bed.plant((dx, dz) => !!arena && !underBody(form, f, dx, dz) && !collide(arena, x + dx, z + dz, 0.2).blocked);
 				g.bed.group.position.set(x, 0, z);
 			}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuardianMemory } from '@core/kingdom';
 import type { Arena } from './arena';
-import { FALL_BEATS, fallAt, fallKind, fallLasts, fallShot, fallYaw, lyingAt, trollFallAt, underBody } from './fall';
+import { FALL_BEATS, fallAt, fallKind, fallLasts, fallShot, fallSide, fallYaw, lyingAt, trollFallAt, underBody } from './fall';
 
 const memory = (slain: number): GuardianMemory => ({
 	met: [1], fought: 1, spared: 0, slain, paid: 0, gifted: false, lastOutcome: null, disposition: 'hostile',
@@ -52,6 +52,29 @@ describe('how a guardian goes down (#637)', () => {
 		const tree = { minX: inTheWay.x - 0.5, maxX: inTheWay.x + 0.5, minZ: inTheWay.z - 0.5, maxZ: inTheWay.z + 0.5 };
 		expect(fallYaw('old-stag', at, south, null, { ...open, boxes: [tree] }, 7)).not.toBe(clear);
 		expect(fallYaw('old-stag', at, south, inTheWay, open, 7)).not.toBe(clear);
+	});
+
+	it('goes over away from the heir, whichever way it faced, and is looked at from the heir\'s side', () => {
+		const at = { x: 2, z: 3 };
+		for (const f of [south, { x: 1, z: 0 }, { x: 0, z: -1 }]) {
+			for (const s of [-1, 1]) {
+				// Before it, and to one side.
+				const heir = { x: at.x + f.x * 2 + f.z * s, z: at.z + f.z * 2 - f.x * s };
+				const side = fallSide('old-stag', at, f, heir);
+				const mid = lyingAt('old-stag', at, f, side);
+				expect(Math.hypot(mid.x - heir.x, mid.z - heir.z)).toBeGreaterThan(2.4);
+				expect(fallSide('troll', at, f, heir)).toBe(1);
+			}
+		}
+		expect(fallYaw('old-stag', at, south, null, open, 7, -1)).toBe(-fallYaw('old-stag', at, south, null, open, 7, 1));
+	});
+
+	it('shuts its eyes as its head comes to rest', () => {
+		for (const [fall, { land, down }] of [[fallAt, FALL_BEATS.deer], [trollFallAt, FALL_BEATS.troll]] as const) {
+			expect(fall(land).lids).toBe(0);
+			expect(fall(down).lids).toBeGreaterThan(0.8);
+			expect(fall(down + 0.2).lids).toBe(1);
+		}
 	});
 
 	it('knows the ground under the body, whichever way it faced', () => {

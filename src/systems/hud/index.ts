@@ -1142,9 +1142,11 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
 				if (sourceId !== 'pouch' || !(bossFight || ctx.entities.foeUp())) return;
 				spilledEl.textContent = t('hud.spilled', { coins: value });
-				// A number alone doesn't tell a stranger that the coins on the ground are theirs to take back.
+				// A number alone doesn't tell a stranger that the coins on the ground are theirs to take back. One lesson at a
+				// time: with a fighting lesson up, it waits for another hit.
 				const told = slice().toldToGrab ?? 0;
-				if (told < GRAB_TOLD || shortGrab) {
+				const lesson = teach.mode === 'deflect' || teach.mode === 'armour';
+				if ((told < GRAB_TOLD && !lesson) || shortGrab) {
 					if (!shortGrab) slice().toldToGrab = told + 1;
 					shortGrab = true;
 					pouchShort.textContent = t('hud.spilled.grab');

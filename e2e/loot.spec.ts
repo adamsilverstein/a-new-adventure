@@ -80,16 +80,17 @@ test('two hits leave one line over the heir, about the second (#709)', async ({ 
 	await bootGame(page, 'loot-spill-twice', 'renderer=none');
 	await fillPouch(page, 40);
 	const lines = await page.evaluate(async () => {
-		const g = window.__game!;
+		const g = window.__game as unknown as Hook & { ctx: { run: { pouch: number } } };
 		const texts = () => [...document.querySelectorAll('.loot-float > div')].map((e) => e.textContent);
 		g.do('damagePlayer', 0.5);
 		const first = texts();
 		g.step(90);
+		g.ctx.run.pouch = 20;
 		g.do('damagePlayer', 0.5);
 		return { first, second: texts() };
 	});
 	expect(lines.first).toEqual(['Dropped 6 coins - grab them!']);
-	expect(lines.second).toEqual(['Dropped 5 coins - grab them!']);
+	expect(lines.second).toEqual(['Dropped 3 coins - grab them!']);
 });
 
 for (const [width, height, scale] of [
@@ -103,12 +104,12 @@ for (const [width, height, scale] of [
 		await bootGame(page, `loot-spill-foe-${width}-${scale}`, 'renderer=none');
 		const hits = await page.evaluate(async () => {
 			const g = window.__game as unknown as Hook & { ctx: { run: { pouch: number }; entities: { foeUp(): boolean; player: { position: { x: number; z: number } } } } };
-			g.do('clearEnemies');
-			const { x, z } = g.ctx.entities.player.position;
-			g.do('spawnEnemy', 'rusher', x + 3, z);
-			for (let i = 0; i < 300 && !g.ctx.entities.foeUp(); i++) g.step(1);
 			const seen = [];
 			for (let i = 0; i < 3; i++) {
+				g.do('clearEnemies');
+				const { x, z } = g.ctx.entities.player.position;
+				g.do('spawnEnemy', 'rusher', x + 3, z);
+				for (let n = 0; n < 300 && !g.ctx.entities.foeUp(); n++) g.step(1);
 				g.ctx.run.pouch = 40;
 				g.do('healPlayer', 9);
 				g.do('damagePlayer', 0.5);
@@ -118,8 +119,9 @@ for (const [width, height, scale] of [
 				const box = grab.getBoundingClientRect();
 				const heir = document.querySelector('.hud-tr')!.getBoundingClientRect();
 				seen.push({ pouch: document.querySelector<HTMLElement>('.hud-spilled')!.innerText, grab: grab.hidden ? null : grab.innerText, clear: grab.hidden || (box.left >= 0 && box.right < heir.left), over: document.querySelector('.loot-float')!.textContent });
-				// Past the line's time, for the next to be a new one.
-				await new Promise((done) => setTimeout(done, 3000));
+				// The next is a new line, not more of this one.
+				g.do('clearEnemies');
+				while (!grab.hidden) await new Promise((done) => requestAnimationFrame(done));
 			}
 			return seen;
 		});

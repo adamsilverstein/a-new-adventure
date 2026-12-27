@@ -308,7 +308,7 @@ test.describe('hud M3a', () => {
 		await bootGame(page, 'hud-deflect-leave', 'renderer=none');
 		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
 		await expect.poll(async () => (await hud(page)).teach.mode).toBe('deflect');
-		await page.evaluate(() => window.__game!.do('enterRoom', 'village-square'));
+		await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
 		await expect.poll(async () => (await hud(page)).teach.mode).not.toBe('deflect');
 	});
 

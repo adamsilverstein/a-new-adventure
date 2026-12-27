@@ -1,4 +1,5 @@
 import { collide, type Arena } from './arena';
+import { hidden, type Hunt, type HuntState, stepHunt } from './hunt';
 import { FORMS, type FormTuning, type StagForm } from './tuning';
 
 /**
@@ -19,6 +20,7 @@ export type BrainState =
 	| 'recover'
 	| 'stagger'
 	| 'retreat'
+	| HuntState
 	| 'kneel'
 	| 'fallen'
 	| 'friendly';
@@ -50,6 +52,9 @@ export interface Brain {
 	armour: boolean;
 	/** Its first attack, which is always a charge (the fawn's a chain of two), whatever the heir does. */
 	opened: boolean;
+	/** Its charges out of the trees, while they last, and whether they have begun this fight (hunt.ts). */
+	hunt: Hunt | null;
+	hunted: boolean;
 	/** Seconds spent kneeling. */
 	kneelTime: number;
 	circleDir: 1 | -1;
@@ -63,6 +68,7 @@ export interface Brain {
 export type BrainAction =
 	| { type: 'telegraph'; attack: 'charge' | 'sweep'; durationMs: number }
 	| { type: 'attack'; attack: 'charge' | 'sweep'; origin: { x: number; z: number }; direction: { x: number; z: number }; radius: number }
+	| { type: 'attack'; attack: 'rush'; origin: { x: number; z: number }; direction: { x: number; z: number }; radius: number; damage: number; knockback: number }
 	/** A charge ended against a tree or the glade's edge. */
 	| { type: 'crash'; x: number; z: number };
 
@@ -93,6 +99,8 @@ export function createBrain(form: StagForm, x: number, z: number, circleDir: 1 |
 		poise: tuning.poise,
 		armour: false,
 		opened: false,
+		hunt: null,
+		hunted: false,
 		kneelTime: 0,
 		circleDir,
 		kx: 0,
@@ -138,8 +146,8 @@ function backToCircle(b: Brain): void {
 	b.armour = false;
 }
 
-/** Advance one fixed step. `heir` is null when the heir can't be targeted (dead, in a cutscene). */
-export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Arena): BrainAction[] {
+/** Advance one fixed step. `heir` is null when the heir can't be targeted (dead, in a cutscene), `seen` whether it can be made out (hunt.ts). */
+export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Arena, seen: () => boolean = () => true): BrainAction[] {
 	const t = b.tuning;
 	const out: BrainAction[] = [];
 
@@ -303,6 +311,17 @@ export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Aren
 			}
 			break;
 		}
+		case 'bound':
+		case 'lurk':
+		case 'lurk-tell':
+		case 'rush':
+		case 'skid':
+			if (stepHunt(b, dt, heir, arena, seen, out)) {
+				backToCircle(b);
+				b.cooldown = t.hunt!.rest;
+				b.poise = t.poise;
+			}
+			break;
 		case 'kneel':
 			b.kneelTime += dt;
 			break;
@@ -325,7 +344,7 @@ export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Aren
 			break;
 	}
 
-	if (b.state !== 'charge' && b.state !== 'friendly') {
+	if (b.state !== 'charge' && b.state !== 'friendly' && b.state !== 'rush' && !hidden(b)) {
 		const p = collide(arena, b.x, b.z, t.radius);
 		b.x = p.x;
 		b.z = p.z;
@@ -340,12 +359,12 @@ export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Aren
  * staggers. Returns whether it staggered.
  */
 export function hitBrain(b: Brain, hit: { direction: { x: number; z: number }; knockback: number; amount: number; heavy: boolean }): boolean {
-	if (b.state === 'kneel' || b.state === 'fallen' || b.state === 'friendly') return false;
+	if (b.state === 'kneel' || b.state === 'fallen' || b.state === 'friendly' || b.state === 'rush' || hidden(b)) return false;
 	if (b.state === 'waiting') backToCircle(b);
 	b.kx += hit.direction.x * hit.knockback * b.tuning.knockScale;
 	b.kz += hit.direction.z * hit.knockback * b.tuning.knockScale;
 	b.poise -= hit.amount * (hit.heavy ? 2 : 1);
-	if (b.poise > 0 || b.armour || b.state === 'charge' || b.state === 'dazed') return false;
+	if (b.poise > 0 || b.armour || b.state === 'charge' || b.state === 'dazed' || b.state === 'skid') return false;
 	b.poise = b.tuning.poise;
 	b.state = 'stagger';
 	b.timer = b.tuning.stagger;
@@ -356,6 +375,7 @@ export function hitBrain(b: Brain, hit: { direction: { x: number; z: number }; k
 /** Brought low: it kneels and stops fighting. */
 export function kneelBrain(b: Brain): void {
 	b.state = 'kneel';
+	b.hunt = null;
 	b.kneelTime = 0;
 	b.kx = b.kz = 0;
 }
@@ -376,9 +396,9 @@ export function fighting(b: Brain): boolean {
 	return b.state !== 'kneel' && b.state !== 'fallen' && b.state !== 'friendly';
 }
 
-/** Whether it is open to a full hit: dazed by a crash, or recovering from an attack. */
+/** Whether it is open to a full hit: dazed by a crash, or getting its feet back after an attack. */
 export function opened(b: Brain): boolean {
-	return b.state === 'dazed' || b.state === 'recover';
+	return b.state === 'dazed' || b.state === 'recover' || b.state === 'skid';
 }
 
 /**
@@ -387,5 +407,6 @@ export function opened(b: Brain): boolean {
  * better blade shortens the fight only by punishing its openings well.
  */
 export function damageTaken(b: Brain, amount: number): number {
+	if (hidden(b)) return 0;
 	return opened(b) ? amount : Math.min(amount, b.tuning.guard);
 }

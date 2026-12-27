@@ -132,6 +132,8 @@ export interface GameEvents {
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
 	'loot:picked': { dropId: string; value: number; pouch: number; position: Vec3 };
 	'loot:banked': { amount: number; bankTotal: number };
+	/** The family gave coins from its bank to the village (#700). `given` is all it has given, `landMs` when the coins get there. */
+	'village:given': { amount: number; given: number; landMs: number };
 	/** Request: put the pouch and any loose coins in the bank, wherever the heir stands. loot/ answers with loot:banked if there were any. */
 	'bank:request': Record<string, never>;
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };
@@ -165,6 +167,10 @@ export interface GameEvents {
 	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };
 	/** A fight with a guardian starts or ends: from its first move against the heir until it is settled or the heir leaves. A troll on guard, or a friend, is no fight. */
 	'guardian:fighting': { guardianId: string; roomId: RoomId; on: boolean };
+	/** The Old Stag has gone into the trees to charge out of the dark, or its light is back: world/ puts the arrows to the doors away meanwhile. */
+	'guardian:hunting': { guardianId: string; roomId: RoomId; on: boolean };
+	/** Something is in the trees here. A request: world/ shakes those round the point. */
+	'trees:shake': { roomId: RoomId; x: number; z: number; durationMs: number };
 	/** Low on health, the guardian stops fighting. The heir may walk away (spare) or strike (slay). `facing`: the way its head lies, a unit vector. */
 	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3; facing?: Vec3 };
 	/** `seal`: the seal this guardian keeps, and whether it was already broken when the encounter ended (hud/'s "the way is open"). */

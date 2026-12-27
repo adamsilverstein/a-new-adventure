@@ -5,12 +5,14 @@ import { lyingRelics, type Relic } from '@core/kingdom';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId, Vec3 } from '@core/types';
-import { ROOMS, type PropDef } from '../world/rooms';
+import { give, nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
+import { GIVE_SPOTS, PATH_POSTS, ROOMS, START_ROOM, type PropDef } from '../world/rooms';
 import { CoinField, type SpawnOptions } from './coins';
 import { addRelic, canSpend, clampToRoom, overThrown, relicFromCarried, relicPayout, spillAmount, splitValue, uniqueRelicId, type Carried } from './rules';
 import {
 	BANK_RADIUS,
 	BANK_STREAM_MAX,
+	GIVE_RADIUS,
 	CHEST_LOOT,
 	DEFAULT_BREAKABLE_LOOT,
 	MAGNET,
@@ -59,6 +61,7 @@ export function createLootSystem(): GameSystem {
 	let roomId: RoomId | null = null;
 	let bankSpot: Vec3 | null = null;
 	let offBank: (() => void) | null = null;
+	let offGive: (() => void) | null = null;
 	let slice: LootSlice;
 	/** `HeirMods.relicBonus` as of the last `magic:changed`. */
 	let relicBonus = 1;
@@ -112,6 +115,33 @@ export function createLootSystem(): GameSystem {
 		ctx.bus.emit('fx:rumble', { strong: 0.15, weak: 0.5, durationMs: 220 });
 	}
 
+	/** One press gives the family's banked coins to what stands unfinished in the village (#700). */
+	function giveToVillage(): void {
+		const project = nextProject(ctx.kingdom.get().given ?? 0)?.id;
+		if (!project || !bankSpot) return;
+		const spot = GIVE_SPOTS[project];
+		let amount = 0;
+		ctx.kingdom.update((s) => (amount = give(s)));
+		if (amount <= 0) return;
+		ctx.kingdom.save();
+		// Out of the bank, where they were kept, up to the roof or the next lamp.
+		const post = PATH_POSTS[Math.min(projectStep(ctx.kingdom.get().given ?? 0, 'lamps'), PATH_POSTS.length - 1)]!;
+		const to = project === 'house' ? { x: spot.x, y: 2.6, z: spot.z - 0.8 } : { x: post.x, y: 1.2, z: post.z };
+		const landMs = bankFx.stream({ x: bankSpot.x, y: 0.9, z: bankSpot.z }, to, Math.min(amount, BANK_STREAM_MAX));
+		ctx.bus.emit('village:given', { amount, given: ctx.kingdom.get().given ?? 0, landMs });
+		ctx.bus.emit('fx:rumble', { strong: 0.15, weak: 0.5, durationMs: 220 });
+	}
+
+	/** Whether the heir can reach something else to use. Giving waits for it: the chest every heir opens first stands beside the house's sign. */
+	function besideAnother(): boolean {
+		const heir = ctx.entities.player?.position;
+		return !!heir && ctx.entities.interactables.all().some((i) => {
+			if (i.id.includes(':give-')) return false;
+			const at = i.position();
+			return Math.hypot(at.x - heir.x, at.z - heir.z) <= i.radius && i.enabled();
+		});
+	}
+
 	/** Everything carried goes home with an heir who stays there for good (#589), loose coins too. */
 	function bankAll(): void {
 		ctx.run.pouch += coins.drain();
@@ -125,6 +155,24 @@ export function createLootSystem(): GameSystem {
 		if (!spot) return;
 		bankSpot = { x: spot.x, y: 0, z: spot.z };
 		const position = { ...bankSpot };
+		// One spot for each thing to give to.
+		const offs = id !== START_ROOM ? [] : VILLAGE_PROJECTS.map(({ id: project }) => {
+			const at = { ...GIVE_SPOTS[project], y: 0 };
+			return ctx.entities.interactables.add({
+				id: `${id}:give-${project}`,
+				roomId: id,
+				radius: GIVE_RADIUS,
+				/** With nothing banked it says what is wanted instead. */
+				get prompt() {
+					return `prompt.give.${project}${ctx.kingdom.get().bank > 0 ? '' : '.none'}`;
+				},
+				labelled: true,
+				position: () => at,
+				enabled: () => nextProject(ctx.kingdom.get().given ?? 0)?.id === project && !besideAnother(),
+				interact: giveToVillage,
+			});
+		});
+		offGive = () => offs.forEach((off) => off());
 		offBank = ctx.entities.interactables.add({
 			id: `${id}:bank`,
 			roomId: id,
@@ -156,6 +204,8 @@ export function createLootSystem(): GameSystem {
 		markers.clear();
 		offBank?.();
 		offBank = null;
+		offGive?.();
+		offGive = null;
 		bankSpot = null;
 	}
 
@@ -418,6 +468,7 @@ export function createLootSystem(): GameSystem {
 			);
 
 			c.debug.action('bank', bank as never);
+			c.debug.action('give', giveToVillage as never);
 			c.debug.action('dropLoot', ((value: number, x?: number, z?: number) => {
 				const p = ctx.entities.player?.position;
 				return drop('debug', value, { x: x ?? p?.x ?? 0, y: 0.8, z: z ?? p?.z ?? 0 });

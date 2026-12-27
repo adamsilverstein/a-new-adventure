@@ -8,7 +8,7 @@ const states = Object.values(ROOMS).flatMap((def) => Object.entries(def.states).
 
 describe('room lights (#573)', () => {
 	it('never asks for more lights than the shader has', () => {
-		for (const { def, id, state } of states) expect(lightRoom(def, state).glows.length, `${def.id} ${id}`).toBeLessThanOrEqual(MAX_GLOWS);
+		for (const { def, id, state } of states) for (const given of [0, 750]) expect(lightRoom(def, state, undefined, given).glows.length, `${def.id} ${id} ${given}`).toBeLessThanOrEqual(MAX_GLOWS);
 	});
 
 	it('stands every lantern on something solid of its own height', () => {
@@ -18,6 +18,16 @@ describe('room lights (#573)', () => {
 				expect(under, `${def.id} ${id} at ${lamp.x}, ${lamp.z}`).toBeDefined();
 			}
 		}
+	});
+
+	it('lights the posts by the village path one after another, once the house is done (#700)', () => {
+		const village = ROOMS.village!;
+		const count = (given: number) => {
+			const names: string[] = [];
+			lightRoom(village, village.states.base, undefined, given).group.traverse((o) => names.push(o.name));
+			return [names.filter((n) => n === 'kit:lantern-post').length, names.filter((n) => n === 'lantern-glass').length];
+		};
+		expect([0, 149, 150, 350, 550, 750].map(count)).toEqual([[0, 0], [0, 0], [3, 0], [3, 1], [3, 2], [3, 3]]);
 	});
 
 	it('puts the camp fire out once the camp has burnt down', () => {

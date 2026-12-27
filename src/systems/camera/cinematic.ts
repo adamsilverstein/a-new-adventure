@@ -84,7 +84,8 @@ export class Cinematic {
 	) {
 		this.start = from;
 		this.close = { focus: { ...request.focus }, pitchDeg: CINEMATIC_PITCH_DEG, distance: request.distance };
-		this.leaves = request.path?.at(-1) ?? this.close;
+		// A short shot is over before its path is.
+		this.leaves = request.path ? pathPose(request.path, request.pushMs + request.holdMs) : this.close;
 	}
 
 	get totalMs(): number {

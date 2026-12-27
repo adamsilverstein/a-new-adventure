@@ -13,7 +13,7 @@ import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createLootSystem } from '.';
 import { ROOMS } from '../world/rooms';
-import { MAGNET } from './tuning';
+import { enemyLoot, MAGNET } from './tuning';
 
 const DT = 1 / 60;
 
@@ -303,6 +303,25 @@ describe('loot', () => {
 		expect(ctx.scene.getObjectByName(`loot:relic:${second.id}`)!.position).toMatchObject({ x: -4, y: 0, z: -2 });
 	});
 
+	it.each([23, 0])("adds the coins of a troll slain after the fall to the heir's pile (%i carried)", async (pouch) => {
+		const { bus, ctx, kingdom, position, enter, of, state } = await setup();
+		enter('ruined-bridge');
+		position.set(1, 0, 2);
+		ctx.run.pouch = pouch;
+		bus.emit('player:died', { position: { x: 1, y: 0.85, z: 2 }, roomId: 'ruined-bridge', sourceId: 'ruined-bridge:troll' });
+		const slay = () => bus.emit('enemy:died', { id: 'ruined-bridge:troll', kind: 'troll', roomId: 'ruined-bridge', position: { x: 0, y: 1, z: 0 } });
+		slay();
+		const own = enemyLoot('troll', false);
+		expect(own).toBeGreaterThan(0);
+		expect(kingdom.get().relics).toMatchObject([{ coins: pouch + own, position: { x: 1, y: 0, z: 2 }, generation: 1 }]);
+		expect(state()).toMatchObject({ coins: 0, relics: ['relic-1'] });
+		expect(of('relic:dropped').at(-1)).toMatchObject({ relicId: 'relic-1', coins: pouch + own });
+		// With the next heir on the card it is nobody's any more.
+		kingdom.update((s) => void (s.generation = 2));
+		slay();
+		expect(kingdom.get().relics).toMatchObject([{ coins: pouch + own }]);
+	});
+
 	it('leaves the pouch as a relic that only the next heir can recover', async () => {
 		const { bus, ctx, kingdom, position, step, enter, of, state } = await setup();
 		enter('pot-corridor');
@@ -387,16 +406,25 @@ describe('loot', () => {
 			expect(second.ctx.run.pouch).toBe(36);
 		});
 
-		it('leaves out the coins a river has taken', async () => {
-			const { bus, kingdom, position, step, enter } = await setup();
+		it('leaves out the river\'s own coins, on its bed and once it has taken them', async () => {
+			const { bus, kingdom, position, step, enter, state } = await setup();
 			enter('willow-gate');
 			position.set(8, 0, 4);
-			bus.emit('loot:strew', { sourceId: 'test', settle: 0, piles: [{ position: { x: 0, y: 0, z: -5 }, value: 4 }] });
-			step(5);
+			const bed = { x0: -10, x1: 10, z0: -9, z1: -3 };
+			bus.emit('river:drained', { roomId: 'willow-gate', drained: true, bed, gold: ['river'] });
+			const strew = (sourceId: string, value: number, z: number) => bus.emit('loot:strew', { sourceId, settle: 0, piles: [{ position: { x: 0, y: 0, z }, value }] });
 			const carried = () => kingdom.slice<{ carried: { coins: number } | null }>('loot', () => ({ carried: null })).carried;
-			expect(carried()?.coins).toBe(4);
-			bus.emit('loot:wash', { x0: -10, x1: 10, z0: -9, z1: -3 });
+			// The river's own on its bed is nobody's yet; on the bank it is the heir's to pick up.
+			strew('river', 4, -5);
+			step(5);
 			expect(carried()).toBeNull();
+			strew('river', 2, 0);
+			strew('someone', 1, -5);
+			step(5);
+			expect(carried()?.coins).toBe(3);
+			bus.emit('loot:wash', bed);
+			expect(state().looseValue).toBe(3);
+			expect(carried()?.coins).toBe(3);
 		});
 
 		it('moves a carried pouch to the new room as soon as the heir walks in', async () => {

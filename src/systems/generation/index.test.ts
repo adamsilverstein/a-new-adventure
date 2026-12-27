@@ -463,6 +463,51 @@ describe('a guardian that falls after the heir (#659)', () => {
 		expect(after.of('run:ended')).toEqual(before.of('run:ended'));
 	});
 
+	const slayStag = (s: ReturnType<typeof setup>) => {
+		s.kingdom.update((k) => void (k.guardians['old-stag'] = { met: [1], fought: 1, spared: 0, slain: 1, disposition: 'hostile', lastOutcome: 'slain' } as never));
+		s.bus.emit('guardian:resolved', { guardianId: 'old-stag', roomId: 'guardian-glade', outcome: 'slain', generation: 1 });
+	};
+
+	it('leaves an older heir\'s cape with the ambusher that stayed (#715)', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		const grudge = { name: 'Bramblejaw', kind: 'rusher', roomId: 'sunken-path', spawnId: 'danger-stayed', heirName: 'Osric', generation: 0, relicId: 'relic-0' } as const;
+		s.kingdom.update((k) => void (k.grudge = { ...grudge }));
+		s.bus.emit('player:died', { ...died('guardian-glade'), sourceId: 'guardian-glade:old-stag' });
+		s.step(HANDOFF_DELAY_S / 2);
+		slayStag(s);
+		s.step(HANDOFF_DELAY_S);
+		expect(s.kingdom.get().generation).toBe(2);
+		expect(s.kingdom.get().grudge).toEqual(grudge);
+		expect(s.kingdom.get().inheritedChest.note!.short).not.toContain('Bramblejaw');
+	});
+
+	it.each([
+		['who stays with the cape and coins (#715)', 'sunken-path', 'danger-stayed'],
+		['and leaves both with the rusher that lives there (#725)', 'mushroom-ring', 'ring-rusher-1'],
+	])('still names the ambusher that felled this heir, %s', (_, roomId, spawnId) => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		s.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		const id = `${roomId}:danger-wave-1-1`;
+		s.entities.damageables.add({ id, kind: 'enemy', subkind: 'weak-rusher' } as never);
+		s.run.pouch = 7;
+		s.bus.emit('player:died', { ...died(roomId), sourceId: id });
+		// As loot/ does on the same event.
+		s.kingdom.update((k) => void (k.grudge!.relicId = 'relic-1'));
+		s.run.pouch = 0;
+		const { name } = s.kingdom.get().grudge!;
+		const first = s.kingdom.get().history[0]!.letter;
+		s.step(HANDOFF_DELAY_S / 2);
+		slayStag(s);
+		s.step(HANDOFF_DELAY_S);
+		const { grudge, inheritedChest, history } = s.kingdom.get();
+		expect(grudge).toMatchObject({ name, kind: 'rusher', roomId, spawnId, generation: 1, relicId: 'relic-1' });
+		expect(inheritedChest.note!.short).toContain(name);
+		expect(first).toContain(name);
+		expect(history[0]!.letter).toContain(name);
+	});
+
 	it('is kept by a reload before the handoff', () => {
 		const s = life(true);
 		const next = setup(s.storage);

@@ -155,6 +155,16 @@ export function applyFlash(body: MeshStandardMaterial, flashing: boolean, telegr
 	body.emissiveIntensity = flashing || telegraph === null ? 1 : 0.5 + 0.5 * Math.abs(Math.sin(telegraph * telegraph * 18));
 }
 
+/** The stolen cape's own light at rest, so it is red in the dark of the river too (#725): steady, and far under a wind-up's. */
+const CAPE_GLOW = { color: 0xb82010, strength: 0.15 } as const;
+
+function lightCape(cloth: MeshStandardMaterial, telegraph: number | null): void {
+	applyFlash(cloth, false, telegraph);
+	if (telegraph !== null) return;
+	cloth.emissive.setHex(CAPE_GLOW.color);
+	cloth.emissiveIntensity = CAPE_GLOW.strength;
+}
+
 /** The kinds drawn here. The tank has a view of its own (tank-view.ts). */
 export type PlainKind = Exclude<EnemyKind, 'tank'>;
 
@@ -192,8 +202,8 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		pose.add(figure);
 	}
 	let cape: Mesh | null = null;
-	/** Its own material: cloth shows both sides. It brightens in a wind-up and at no other time, not even when hit: here red says a blow is coming. */
-	const cloth = thief ? materials.vertex.clone() : null;
+	/** Its own material: cloth shows both sides. Lit as the heir is, since an enemy's pale edge washes the red out. It brightens in a wind-up and at no other time, not even when hit: here red says a blow is coming. */
+	const cloth = thief ? withAir(materials.vertex.clone(), 'heir') : null;
 	if (cloth) {
 		cloth.side = DoubleSide;
 		const wearer = kind === 'caster' ? 'caster' : 'rusher';
@@ -308,7 +318,7 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		animate(realDt, spawnProgress, frozen = false) {
 			if (flashLeft > 0) flashLeft -= realDt;
 			applyFlash(body, flashLeft > 0, telegraph);
-			if (cloth) applyFlash(cloth, false, telegraph);
+			if (cloth) lightCape(cloth, telegraph);
 			shrugLeft = Math.max(0, shrugLeft - realDt);
 			pose.rotation.z = shrugLean(shrugLeft);
 			if (legs.length) walk(realDt);

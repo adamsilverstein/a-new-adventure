@@ -44,6 +44,10 @@ export interface FightPlan {
 	room: string;
 	foes: { kind: 'rusher' | 'weak-rusher' | 'caster' | 'swarm' | 'tank'; x: number; z: number; count?: number; perch?: boolean }[];
 	seed: number;
+	/** Hold everything still for 5 steps on each blow that lands, as juice/ does. Presses keep their own time through it. */
+	pauses?: boolean;
+	/** The family has broken a seal, so rushers answer mashing (#645). */
+	sealBroken?: boolean;
 }
 
 export interface FightResult {
@@ -56,6 +60,8 @@ export interface FightResult {
 	attacks: number;
 	tells: number;
 	kills: number;
+	/** Most rushers springing back from a masher at once (#645). */
+	springing: number;
 	seconds: number;
 }
 
@@ -76,8 +82,10 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 	};
 	entities.damageables.add(heir);
 	const debug = new Debug();
+	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'k', 1);
+	if (plan.sealBroken) kingdom.update((s) => void (s.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'A', outcome: 'spared' }));
 	const ctx = {
-		bus, entities, debug, kingdom: new KingdomStore(new MemoryStorage(), bus, 'k', 1), scene: new Scene(), run: newRunState(), rng: new Rng(plan.seed),
+		bus, entities, debug, kingdom, scene: new Scene(), run: newRunState(), rng: new Rng(plan.seed),
 		settings: { get: () => ({ damageTaken: 1 }) },
 	} as unknown as GameContext;
 	const enemies = createEnemiesSystem();
@@ -88,7 +96,7 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 	debug.install(hook, {});
 	const game = hook.__game as { do(name: string, ...args: unknown[]): unknown; enemies: { id: string; kind: string; state: string; x: number; z: number; braced?: boolean }[] };
 
-	const out: FightResult = { hits: 0, hearts: 0, breaks: 0, attacks: 0, tells: 0, kills: 0, seconds: limit };
+	const out: FightResult = { hits: 0, hearts: 0, breaks: 0, attacks: 0, tells: 0, kills: 0, springing: 0, seconds: limit };
 	const nerves = new Rng(plan.seed + 1000);
 	const late = () => (plan.wobble ? (nerves.next() * 2 - 1) * plan.wobble : 0);
 	let time = 0;
@@ -116,6 +124,10 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 	}
 
 	let nextPress = plan.firstPress;
+	let lastPress = -Infinity;
+	let pressGap = Infinity;
+	let held = 0;
+	if (plan.pauses) bus.on('combat:hit', () => (held = 5));
 	/** When the attack that turns a dash into a strike is pressed, a human moment after it. */
 	let strikeAt = Infinity;
 	let lastStrike = -Infinity;
@@ -125,6 +137,11 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 		if (!alive.length) {
 			out.seconds = time;
 			break;
+		}
+		out.springing = Math.max(out.springing, alive.filter((e) => e.state === 'spring').length);
+		if (held > 0) {
+			held--;
+			continue;
 		}
 		let near = alive[0]!;
 		const away = (e: { x: number; z: number }) => Math.hypot(e.x - position.x, e.z - position.z);
@@ -161,12 +178,16 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 		// An heir who times their strikes doesn't waste swings on the boat.
 		const swings = !(plan.strike === 'timed' && boatOn);
 		const attack = strike || (swings && !dash && !motor.dashing && d < 6 && time >= nextPress);
-		if (attack) nextPress = time + plan.swingEvery;
+		if (attack) {
+			pressGap = time - lastPress;
+			lastPress = time;
+			nextPress = time + plan.swingEvery;
+		}
 		const step = motor.step(DT, { move, dash, attack, aim: dash ? null : to });
 		if (step.dashStarted) bus.emit('player:dash', { from: heir.position(), direction: { x: step.dashStarted.x, y: 0, z: step.dashStarted.z } });
 		if (step.swing) {
 			const s = step.swing;
-			bus.emit('player:attack', { origin: { x: position.x + s.direction.x * s.reach, y: 0.5, z: position.z + s.direction.z * s.reach }, direction: { x: s.direction.x, y: 0, z: s.direction.z }, radius: s.radius, damage: s.damage, knockback: s.knockback, ...(s.combo === -1 && { dashStrike: true as const }) });
+			bus.emit('player:attack', { origin: { x: position.x + s.direction.x * s.reach, y: 0.5, z: position.z + s.direction.z * s.reach }, direction: { x: s.direction.x, y: 0, z: s.direction.z }, radius: s.radius, damage: s.damage, knockback: s.knockback, pressGap, ...(s.combo === -1 && { dashStrike: true as const }) });
 		}
 		position.x += step.delta.x;
 		position.z += step.delta.z;

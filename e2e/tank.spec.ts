@@ -178,3 +178,75 @@ test('a tank can be beaten with the dash and the sword, takes more than one open
 	expect(out.events).toContain('enemy:died');
 	expect(out.events).toContain('loot:dropped');
 });
+
+test.describe('on the smallest phone', () => {
+	test.use({ hasTouch: true, viewport: { width: 568, height: 320 } });
+
+	for (const scale of [1, 2]) {
+		test(`at ${scale * 100}% text what breaks a tank is never written over the heir, however far south they stand (#664)`, async ({ page }) => {
+			await page.addInitScript((s) => localStorage.setItem('ana:settings', JSON.stringify({ textScale: s })), scale);
+			await bootGame(page, `tank-hint-clear-${scale}`, 'renderer=none&room=otter-holt');
+			await page.touchscreen.tap(310, 100);
+			await page.evaluate(() => {
+				const g = window.__game as Hook;
+				g.ctx.time.speed = 0;
+				g.do('setSettings', { damageTaken: 0 });
+				g.do('clearEnemies');
+				g.ctx.entities.player.teleport({ x: 0, y: 0, z: 1 });
+				g.do('spawnEnemy', 'tank', 0, -2);
+				g.step(60);
+			});
+			// The room's own line has the column to itself first.
+			await expect(page.locator('#hud-teach')).toBeVisible({ timeout: 20_000 });
+			const seen = await page.evaluate(async () => {
+				const g = window.__game as Hook & { hud: { bodies: { left: number; right: number; top: number; bottom: number }[]; teach: { at: string; shown: boolean } } };
+				const el = document.querySelector<HTMLElement>('#hud-teach')!;
+				const spots: { z: number; mode: string; at: string; shown: boolean; over: boolean }[] = [];
+				for (const z of [1, 3, 5, 6, 7, 7.6]) {
+					g.ctx.entities.player.teleport({ x: 0, y: 0, z });
+					// The camera comes to rest, and then the hint: its time is the screen's, not the game's.
+					g.step(120);
+					const from = performance.now();
+					for (let i = 0; i < 60 || performance.now() - from < 1000; i++) await new Promise((done) => requestAnimationFrame(done));
+					for (const a of el.getAnimations()) a.finish();
+					const r = el.getBoundingClientRect();
+					const heir = g.hud.bodies[0]!;
+					const shown = r.width > 0 && getComputedStyle(el).visibility === 'visible';
+					spots.push({ z, mode: g.hud.teach.mode, at: g.hud.teach.at, shown, over: shown && r.left < heir.right && heir.left < r.right && r.top < heir.bottom && heir.top < r.bottom });
+				}
+				return spots;
+			});
+			expect(seen.map((s) => s.mode)).toEqual(seen.map(() => 'armour'));
+			expect(seen.filter((s) => s.over)).toEqual([]);
+			// Still there to be read, at the head of the screen by the south edge.
+			expect(seen.at(-1)).toMatchObject({ at: 'head', shown: true });
+			expect(seen[0]).toMatchObject({ at: 'foot', shown: true });
+
+			// At the head it stands between the coins and the name, and gives way as the coins' row grows under it.
+			const covered = await page.evaluate(async () => {
+				const g = window.__game as Hook & { ctx: { run: { pouch: number } }; hud: { teach: { at: string } }; emit(type: string, payload: object): void };
+				const el = document.querySelector<HTMLElement>('#hud-teach')!;
+				const spots: { coins: string; at: string; shown: boolean; over: string[] }[] = [];
+				const look = async (coins: string) => {
+					for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
+					for (const a of document.getAnimations()) if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
+					const r = el.getBoundingClientRect();
+					const over = ['.hud-hearts', '.hud-pouch', '.hud-spilled', '.hud-bank', '.hud-tr'].filter((sel) => {
+						const c = document.querySelector(sel)!.getBoundingClientRect();
+						return c.width > 0 && r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom;
+					});
+					spots.push({ coins, at: g.hud.teach.at, shown: r.width > 0 && getComputedStyle(el).visibility === 'visible', over });
+				};
+				for (const n of [0, 38, 140]) {
+					g.ctx.run.pouch = n;
+					await look(String(n));
+				}
+				g.emit('guardian:fighting', { guardianId: 'old-stag', roomId: g.currentRoom, on: true });
+				g.emit('loot:dropped', { kind: 'coin', value: 11, position: { x: 0, y: 0, z: 7 }, sourceId: 'pouch' });
+				await look('-11');
+				return spots;
+			});
+			expect(covered).toEqual(['0', '38', '140', '-11'].map((coins) => ({ coins, at: 'head', shown: true, over: [] })));
+		});
+	}
+});

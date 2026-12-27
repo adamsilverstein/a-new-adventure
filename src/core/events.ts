@@ -42,7 +42,8 @@ export interface GameEvents {
 	// Player (owner: player/; damage events owner: combat/)
 	'player:spawned': { position: Vec3; roomId: RoomId };
 	/** `dashStrike`: an attack out of a dash, which breaks armour. */
-	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; dashStrike?: true };
+	/** `pressGap`: real seconds between the last two presses of attack, whatever the game's speed or pauses. */
+	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; pressGap?: number; dashStrike?: true };
 	'player:dash': { from: Vec3; direction: Vec3 };
 	'player:dash-ended': { position: Vec3 };
 	/** The heir walked into a gap and is back on its edge at `position` (owner: world/). */
@@ -109,6 +110,8 @@ export interface GameEvents {
 	// Surprises (owner: surprises/, ebb/)
 	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
 	'surprise:warned': { event: SurpriseKind; roomId: RoomId; seconds: number };
+	/** What was warned of comes to nothing: the heir left, fell or was too hurt for it before it began. */
+	'surprise:called-off': { event: SurpriseKind; roomId: RoomId };
 	/** The one event a life holds that isn't on the map (#588) has begun. */
 	'surprise:started': { event: SurpriseKind; roomId: RoomId; generation: number };
 	/** `won`: the heir saw it through, rather than leaving, dying or outlasting it. */

@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace } from './model';
+import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, headRoom, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -467,9 +467,33 @@ describe('placeLetter', () => {
 		expect(play(4, (_, i) => i % 12 > 5).blinks).toBe(1);
 	});
 
+	it('leaves an end that keeps being taken again for one that stays free', () => {
+		for (const end of ['foot', 'head']) {
+			const other = end === 'foot' ? 'head' : 'foot';
+			const hidden: LetterPlace = { at: end as LetterPlace['at'], shown: false, free: 0, waited: 0 };
+			// Its own end is free for 0.1 s and taken for 0.1 s, over and over, whichever comes first.
+			for (const first of [0, 6]) expect(play(0.55, (at, i) => at === other || (i + first) % 12 < 6, hidden).last).toMatchObject({ at: other, shown: true });
+		}
+	});
+
+	it('does not swap ends every frame with both of them free only for moments', () => {
+		expect(play(3, (_, i) => i % 2 === 0).moves).toBeLessThanOrEqual(31);
+	});
+
 	it('returns once an end has stayed free, whichever end that is', () => {
 		const hidden = placeLetter(start, FRAME, () => false);
 		expect(play(LETTER_RETURN_SECONDS - 0.05, () => true, hidden).last.shown).toBe(false);
 		for (const end of ['foot', 'head']) expect(play(LETTER_RETURN_SECONDS * 2 + 0.1, (at) => at === end, hidden).last).toMatchObject({ at: end, shown: true });
+	});
+});
+
+describe('headRoom', () => {
+	it('is what the top corners leave between them, and less as one grows', () => {
+		const name = { left: 750, top: 0, right: 844, bottom: 55 };
+		const hearts = { left: 10, top: 10, right: 100, bottom: 30 };
+		const coins = (right: number) => ({ left: 10, top: 40, right, bottom: 60 });
+		expect(headRoom([hearts, coins(120), name], 844, 10)).toEqual({ left: 130, right: 740 });
+		expect(headRoom([hearts, coins(141), name], 844, 10)).toEqual({ left: 151, right: 740 });
+		expect(headRoom([], 844, 10)).toEqual({ left: 10, right: 834 });
 	});
 });

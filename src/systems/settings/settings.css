@@ -381,6 +381,21 @@
 	border-block-end: 0.2em solid transparent;
 }
 
+/* The open tab is bold: every tab is as wide as its bold name, or the ones after it would move. */
+.ana-menu .ana-tab {
+	display: inline-grid;
+	place-content: center;
+	justify-items: center;
+}
+
+.ana-menu .ana-tab::after {
+	content: attr(data-label);
+	block-size: 0;
+	overflow: hidden;
+	visibility: hidden;
+	font-weight: 700;
+}
+
 .ana-menu .ana-tab[aria-selected='true'] {
 	border-block-end-color: var(--menu-accent);
 	color: var(--menu-accent);

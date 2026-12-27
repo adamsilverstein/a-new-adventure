@@ -128,9 +128,8 @@ test.describe('with a mouse', () => {
 				const tab = page.getByRole('tab', { name });
 				await tab.click();
 				await expect(tab).toHaveAttribute('aria-selected', 'true');
-				// The open tab is bold, which moves the ones after it a pixel or two, more in larger text.
 				for (const [i, now] of (await places()).entries()) {
-					expect(Math.abs(now.left - settings[i]!.left), `${now.what} sideways on ${name}`).toBeLessThan(2 * view.textScale);
+					expect(Math.abs(now.left - settings[i]!.left), `${now.what} sideways on ${name}`).toBeLessThan(0.5);
 					expect(Math.abs(now.top - settings[i]!.top), `${now.what} down on ${name}`).toBeLessThan(0.5);
 				}
 				// All of the panel is still on the screen.

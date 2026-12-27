@@ -18,6 +18,8 @@ export interface PlayerHandle {
 	lift?: number;
 	/** Written by camera/: it has faded a guardian that stands in front of the heir, so player/ draws them over it. */
 	behindFigure?: boolean;
+	/** Choose again how a fallen heir lies, for whoever has moved them. */
+	lieDown?(): void;
 	/** Teleport, e.g. on room entry or new heir. Resets velocity and physics body. */
 	teleport(to: Vec3): void;
 	/** Shove, e.g. knockback from combat/. */
@@ -128,6 +130,8 @@ export class Entities {
 	currentRoomId: RoomId | null = null;
 	/** How high the ground is drawn at a spot where it isn't level, below 0: the bed of a river that has run out. Everything still stands on y 0. */
 	ground: ((x: number, z: number) => number) | null = null;
+	/** Where something left at a spot will lie once that river is back: on the bank, if it was on the bed. */
+	washed: ((at: { x: number; z: number }) => { x: number; z: number }) | null = null;
 	/** What the follow camera frames beside the heir, and how, while something bigger than a fight goes on. camera/ eases to it, and back once it is null. */
 	view: View | null = null;
 	/** Nothing can be used and no prompt shows: there is something more pressing to do. */

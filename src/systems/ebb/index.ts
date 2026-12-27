@@ -25,6 +25,8 @@ interface Ebb {
 	hurt: boolean;
 	/** The heir is in the water, on the way to the bank. */
 	carry: { from: { x: number; z: number }; to: { x: number; z: number }; t: number; hurts: boolean } | null;
+	/** The heir has fallen: it all stands still while that is watched, and the river is back in the next life. */
+	fallen: boolean;
 	/** On the way over something that stands between them and the bank. */
 	climb: Climb | null;
 	/** Steps the heir has pushed at it. */
@@ -100,7 +102,7 @@ export function createEbbSystem(): GameSystem {
 	function begin({ roomId, stateId }: NonNullable<typeof armed>): void {
 		armed = null;
 		const { generation } = ctx.kingdom.get();
-		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, climb: null, pushed: 0, tremor: 0, flung: 0, fling: 0, out: Infinity, slow: null };
+		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, fallen: false, climb: null, pushed: 0, tremor: 0, flung: 0, fling: 0, out: Infinity, slow: null };
 		slice().last = generation;
 		// Saved now, so a reload in the middle of it isn't a second one.
 		ctx.kingdom.save();
@@ -124,6 +126,7 @@ export function createEbbSystem(): GameSystem {
 			bodies.push(solid(0.25, half, { x, z: z0 - 1 + half }, 0, 0xffff & ~Layer.pickup));
 		}
 		ctx.entities.ground = stage!.ground;
+		ctx.entities.washed = (at) => (onBed(at, e.clock.reach) ? washedTo(at, e.roomId, e.stateId) : { x: at.x, z: at.z });
 		ctx.bus.emit('river:drained', { roomId: e.roomId, drained: true });
 		const at = { x: chest.x, y: 0, z: chest.z };
 		offChest = ctx.entities.interactables.add({
@@ -208,6 +211,7 @@ export function createEbbSystem(): GameSystem {
 		if (ebb) ctx.bus.emit('doors:shut', { roomId: ebb.roomId, shut: false });
 		if (ctx.entities.ground) {
 			ctx.entities.ground = null;
+			ctx.entities.washed = null;
 			if (ebb) ctx.bus.emit('river:drained', { roomId: ebb.roomId, drained: false });
 		}
 		const p = heir();
@@ -219,14 +223,38 @@ export function createEbbSystem(): GameSystem {
 
 	function end(won: boolean): void {
 		if (!ebb) return;
-		const { roomId, carry, clock } = ebb;
-		// loot/ gathers up what lies about as the heir leaves or dies. What lies on the bed is the river's until it has come and gone.
-		if (ctx.entities.ground) ctx.bus.emit('loot:wash', clock.reach);
+		const { carry, fallen } = ebb;
+		if (!fallen) finish(ebb, won);
 		cover();
 		ebb = null;
 		const p = heir();
 		if (carry && p && health() > 0) p.controllable = true;
+	}
+
+	function finish({ roomId, clock }: Ebb, won: boolean): void {
+		// loot/ gathers up what lies about as the heir leaves or dies. What lies on the bed is the river's until it has come and gone.
+		if (ctx.entities.ground) ctx.bus.emit('loot:wash', clock.reach);
 		ctx.bus.emit('surprise:ended', { event: 'ebb', roomId, generation: ctx.kingdom.get().generation, won });
+	}
+
+	/** The heir has died: the bed stays bare under them until the next one sets out. The wave never comes down on a body. */
+	function fall(e: Ebb): void {
+		finish(e, false);
+		e.fallen = true;
+		ctx.entities.view = null;
+		ctx.entities.hurried = false;
+		ctx.bus.emit('doors:shut', { roomId: e.roomId, shut: false });
+		const p = heir();
+		if (!p || !ctx.entities.ground) return;
+		// Caught already, or on the way over something: they come down where that was taking them.
+		const to = e.carry?.to ?? e.climb?.to;
+		e.carry = e.climb = null;
+		if (to) {
+			p.teleport({ x: to.x, y: 0, z: to.z });
+			p.object.rotation.z = 0;
+			p.lieDown?.();
+		}
+		p.lift = stage?.ground(p.position.x, p.position.z) ?? 0;
 	}
 
 	function enter(e: Ebb, phase: Phase): void {
@@ -324,7 +352,7 @@ export function createEbbSystem(): GameSystem {
 	}
 
 	function run(e: Ebb, dt: number): void {
-		if (held()) return;
+		if (e.fallen || held()) return;
 		const entered = e.clock.step(dt);
 		if (!entered) return end(!e.hurt);
 		for (const phase of entered) enter(e, phase);
@@ -468,7 +496,7 @@ export function createEbbSystem(): GameSystem {
 				slice().other = generation;
 				c.kingdom.save();
 			});
-			c.bus.on('player:died', () => end(false));
+			c.bus.on('player:died', () => ebb && fall(ebb));
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			// One cut short by a death never sends its end.
@@ -512,7 +540,7 @@ export function createEbbSystem(): GameSystem {
 			light(realDt);
 			if (stage) {
 				// Drawn between steps, so the wave runs smoothly on a fast screen.
-				const on = ebb && !held() ? alpha * step : 0;
+				const on = ebb && !ebb.fallen && !held() ? alpha * step : 0;
 				const p = heir()?.position ?? null;
 				stage.frame(passed, ebb && { phase: ebb.clock.phase, t: ebb.clock.t + on, k: ebb.clock.k, head: ebb.clock.head(on), opened: ebb.opened, heir: p, still: prefersReducedMotion() });
 			}

@@ -343,7 +343,7 @@ for (const phase of ['roar', 'wave'])
 			g.do('damagePlayer', 99);
 			g.step(2);
 		});
-		expect(await game(page, (g) => [g.ebb.phase, g.ctx.entities.ground, (g as never as { ctx: { entities: { hurried: boolean } } }).ctx.entities.hurried])).toEqual([null, null, false]);
+		expect(await game(page, (g) => [g.ebb.phase, g.ctx.entities.ground && 'bare', (g as never as { ctx: { entities: { hurried: boolean } } }).ctx.entities.hurried])).toEqual([phase, 'bare', false]);
 		expect((await doors(page)).shut).toEqual(before);
 		// The death scene has the picture to itself: close over them, not the wave's view.
 		await page.waitForFunction(() => (window.__game as never as { camera: { position: { y: number } } }).camera.position.y < 6);
@@ -426,12 +426,105 @@ test('leaving, dying and pausing in the middle of it all leave a river that runs
 	await game(page, (g) => g.do('armEbb'));
 	await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
 	await playTo(page, 'open');
+	// The bed stays bare under whoever falls in it; the river runs again in the next life.
 	const died = await game(page, (g) => {
 		g.do('damagePlayer', 99);
 		g.step(2);
-		return { phase: g.ebb.phase, ground: g.ctx.entities.ground };
+		return { phase: g.ebb.phase, bare: g.ctx.entities.ground !== null };
 	});
-	expect(died).toEqual({ phase: null, ground: null });
+	expect(died).toEqual({ phase: 'open', bare: true });
+	await nextHeir(page);
+	expect(await game(page, (g) => ({ phase: g.ebb.phase, ground: g.ctx.entities.ground }))).toEqual({ phase: null, ground: null });
+});
+
+/** Watch the fall through, and set out as whoever is next. */
+async function nextHeir(page: Page): Promise<void> {
+	await game(page, (g) => {
+		const { generation } = g;
+		for (let i = 0; i < 1200 && g.generation === generation; i++) g.step(1);
+		g.step(2);
+		g.do('continueRun');
+		g.step(2);
+	});
+	await page.waitForFunction(() => (window.__game as Hook).ctx.entities.player.controllable);
+}
+
+test('an heir who falls on the bed lies on it dry, and the next one can reach what they carried', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-fall');
+	type Fallen = { player: { lift?: number }; };
+	const fall = () =>
+		game(page, (g) => {
+			let lies: { x: number; z: number } | null = null;
+			g.ctx.bus.on('relic:dropped', ((e: { position: { x: number; z: number } }) => (lies = e.position)) as never);
+			(g as never as { ctx: { run: { pouch: number } } }).ctx.run.pouch = 7;
+			g.do('damagePlayer', 99);
+			g.step(1);
+			const at = g.ebb.t;
+			// Longer than the fall is watched for.
+			g.step(20);
+			const p = g.ctx.entities.player;
+			const e = g.ctx.entities as never as Fallen;
+			return { phase: g.ebb.phase, stood: g.ebb.t === at, bare: g.ctx.entities.ground !== null, lift: e.player.lift ?? 0, x: p.position.x, z: p.position.z, able: p.controllable, lies: lies as { x: number; z: number } | null };
+		});
+
+	// Ahead of the wave: the event stands still, and they lie down on the mud.
+	await playTo(page, 'open');
+	await put(page, -1, -5.3);
+	await playTo(page, 'wave');
+	const ahead = await fall();
+	expect(ahead).toMatchObject({ phase: 'wave', stood: true, bare: true, able: false });
+	expect(ahead.z).toBeCloseTo(-5.3, 1);
+	expect(ahead.lift).toBeLessThan(-0.2);
+	// The bed is the river's again by then, so what they carried waits on the bank.
+	expect(ahead.lies!.z).toBeGreaterThan(-3);
+	await nextHeir(page);
+	const got = await game(page, (g) => {
+		g.do('enterRoom', 'willow-gate', 'east');
+		g.do('clearEnemies');
+		const relic = (g as never as { ctx: { kingdom: { get(): { relics: { coins: number; position: { x: number; z: number } }[] } } } }).ctx.kingdom.get().relics[0]!;
+		const had = g.pouch;
+		g.ctx.entities.player.teleport({ x: relic.position.x, y: 0, z: relic.position.z + 1 });
+		// The pouch bursts open, and the coins come to them.
+		g.step(240);
+		return { falls: g.world.falls, more: g.pouch - had, coins: relic.coins };
+	});
+	expect(got.falls).toBe(0);
+	expect(got.coins).toBeGreaterThanOrEqual(7);
+	expect(got.more).toBeGreaterThanOrEqual(got.coins);
+});
+
+test('a pouch left on the bed by a reload waits on the bank', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-reload-pouch');
+	await playTo(page, 'open');
+	await put(page, -1, -5.3);
+	await game(page, (g) => {
+		(g as never as { ctx: { run: { pouch: number } } }).ctx.run.pouch = 7;
+		g.step(2);
+	});
+	await page.goto('/?seed=1&skipIntro=1&kingdom=ebb-reload-pouch&room=willow-gate');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	const [relic] = await game(page, (g) => (g as never as { ctx: { kingdom: { get(): { relics: { roomId: string; position: { z: number } }[] } } } }).ctx.kingdom.get().relics);
+	expect(relic!.roomId).toBe('willow-gate');
+	expect(relic!.position.z).toBeGreaterThan(-3);
+});
+
+test('an heir who falls in the wave is laid on the bank', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-fall-carried');
+	await playTo(page, 'open');
+	await put(page, 0, -5.3);
+	const laid = await game(page, (g) => {
+		for (let i = 0; i < 60 * 30 && !g.ebb.carried; i++) g.step(1);
+		g.step(4);
+		g.do('damagePlayer', 99);
+		g.step(20);
+		const p = g.ctx.entities.player as never as { position: { x: number; z: number }; lift: number; controllable: boolean; object: { rotation: { z: number } } };
+		return { carried: g.ebb.carried, z: p.position.z, lift: p.lift, roll: p.object.rotation.z, able: p.controllable };
+	});
+	expect(laid).toMatchObject({ carried: false, lift: 0, roll: 0, able: false });
+	expect(laid.z).toBeGreaterThan(-3);
 });
 
 test('nothing in it is the first to need a shader, and it asks for no shaking under reduced motion', async ({ page }) => {

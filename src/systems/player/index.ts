@@ -69,6 +69,7 @@ export function createPlayerSystem(): GameSystem {
 			handle.velocity.set(0, 0, 0);
 			handle.dashing = false;
 		},
+		lieDown: () => drop(),
 		applyImpulse(impulse: Vec3) {
 			motor.push({ x: impulse.x, z: impulse.z });
 		},

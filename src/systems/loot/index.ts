@@ -159,14 +159,19 @@ export function createLootSystem(): GameSystem {
 		// The death relic replaces the reload one: the checkpoint save below must not hold both.
 		slice.carried = null;
 		const room = ROOMS[deathRoom];
-		const at = room ? clampToRoom(position, room.size) : { x: position.x, y: 0, z: position.z };
+		const fell = room ? clampToRoom(position, room.size) : { x: position.x, y: 0, z: position.z };
+		// On a river bed that's bare for now, the marker stands by them, and the river leaves it where the next heir can reach it.
+		const { ground, washed } = ctx.entities;
+		const at = washed ? { ...washed(fell), y: 0 } : fell;
 		const save = ctx.kingdom.get();
 		const relicId = uniqueRelicId(save.relics, `relic-${save.generation}`);
 		const relic: Relic = { id: relicId, roomId: deathRoom, position: at, coins: coinsCarried, generation: save.generation, heirName: save.heir.name };
 		storeRelic(relic);
 		ctx.kingdom.save();
 		ctx.bus.emit('relic:dropped', { relicId, roomId: deathRoom, position: at, coins: coinsCarried });
-		if (deathRoom === roomId) showRelic(relic);
+		if (deathRoom !== roomId) return;
+		showRelic(relic);
+		if (washed) markers.get(relicId)!.object.position.set(fell.x, ground?.(fell.x, fell.z) ?? 0, fell.z);
 	}
 
 	function storeRelic(relic: Relic): void {
@@ -192,8 +197,9 @@ export function createLootSystem(): GameSystem {
 		const c = (slice.carried ??= { coins: 0, roomId, position: { x: 0, y: 0, z: 0 }, generation: 0, heirName: '' });
 		c.coins = total;
 		c.roomId = roomId;
-		c.position.x = heir.position.x;
-		c.position.z = heir.position.z;
+		const at = ctx.entities.washed?.(heir.position) ?? heir.position;
+		c.position.x = at.x;
+		c.position.z = at.z;
 		c.generation = save.generation;
 		c.heirName = save.heir.name;
 	}

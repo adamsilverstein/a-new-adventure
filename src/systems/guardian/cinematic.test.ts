@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GenerationRecord } from '@core/kingdom';
 import { ROOMS } from '../world/rooms';
-import { BEATS, FLICKER_SWAPS_MS, SEAL_SHOT, SEAL_STAND, WAY, beatAt, flickerState, montageRooms, wayAt } from './cinematic';
+import { BEATS, SEAL_SHOT, SEAL_STAND, WAY, beatAt, changedRooms, lineAt, wayAt } from './cinematic';
 
 const record = (generation: number, heirName: string, changes: GenerationRecord['changes']): GenerationRecord =>
 	({ generation, heirName, cause: 'died', roomId: 'forest-edge', coinsBanked: 0, coinsLost: 0, changes }) as GenerationRecord;
@@ -23,7 +23,7 @@ describe('where the heir backs off to (#560)', () => {
 });
 
 describe('the way on after the break (#215)', () => {
-	it('sets off after the burst and reaches the gate before the dioramas fade', () => {
+	it('sets off after the burst and reaches the gate before the pieces drop', () => {
 		expect(WAY.startMs).toBeGreaterThan(BEATS.light);
 		expect(WAY.startMs + WAY.runMs).toBeLessThan(BEATS.fade);
 		expect(wayAt(BEATS.light, null)).toEqual({ run: 0, glow: 0 });
@@ -48,14 +48,14 @@ describe('seal-break cinematic', () => {
 		expect(beatAt(0)).toBe('push');
 		expect(beatAt(BEATS.crack)).toBe('crack');
 		expect(beatAt(BEATS.light)).toBe('light');
-		expect(beatAt(BEATS.montage)).toBe('montage');
+		expect(beatAt(BEATS.lines)).toBe('lines');
 		expect(beatAt(BEATS.fade)).toBe('fade');
 		expect(beatAt(SEAL_SHOT.pushMs + SEAL_SHOT.holdMs)).toBe('return');
 		expect(beatAt(BEATS.end)).toBe('done');
 	});
 
-	it('montages each changed room once, from its first state to its latest, latest last', () => {
-		const rooms = montageRooms([
+	it('names each changed room once, from its first state to its latest, latest last', () => {
+		const rooms = changedRooms([
 			record(1, 'Aldric', [
 				{ roomId: 'forest-edge', from: 'base', to: 'scorched', reason: 'fought' },
 				{ roomId: 'bramble-path', from: 'base', to: 'overgrown', reason: 'visited' },
@@ -69,21 +69,25 @@ describe('seal-break cinematic', () => {
 		]);
 	});
 
-	it('keeps only the latest few, and skips a room changed back to where it began', () => {
-		const changes = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((roomId) => ({ roomId, from: 'base', to: 'x', reason: 'died' as const }));
-		expect(montageRooms([record(1, 'A', changes)], 5).map((r) => r.roomId)).toEqual(['c', 'd', 'e', 'f', 'g']);
-		const back = montageRooms([record(1, 'A', [{ roomId: 'a', from: 'base', to: 'x', reason: 'died' }]), record(2, 'B', [{ roomId: 'a', from: 'x', to: 'base', reason: 'time' }])]);
-		expect(back).toEqual([]);
+	it('names the latest room of each of the last heirs, or the latest few of one, and skips a room changed back', () => {
+		const changes = (...ids: string[]) => ids.map((roomId) => ({ roomId, from: 'base', to: 'x', reason: 'died' as const }));
+		const ids = (h: GenerationRecord[], max?: number) => changedRooms(h, max).map((r) => r.roomId);
+		expect(ids([record(1, 'A', changes('a', 'b', 'c'))])).toEqual(['b', 'c']);
+		expect(ids([record(1, 'A', changes('a', 'b')), record(2, 'B', changes('c', 'd', 'e'))])).toEqual(['b', 'e']);
+		expect(ids([record(1, 'A', changes('a')), record(2, 'B', changes('b')), record(3, 'C', changes('c'))])).toEqual(['b', 'c']);
+		expect(ids([record(1, 'A', changes('a', 'b')), record(2, 'B', changes('c'))], 3)).toEqual(['a', 'b', 'c']);
+		expect(ids([record(1, 'A', changes('a')), record(2, 'B', [{ roomId: 'a', from: 'x', to: 'base', reason: 'time' }])])).toEqual([]);
 	});
 
-	it('swaps under 3 times a second, settles on the new state, and holds still when calm', () => {
-		for (let i = 1; i < FLICKER_SWAPS_MS.length; i++) expect(FLICKER_SWAPS_MS[i]! - FLICKER_SWAPS_MS[i - 1]!).toBeGreaterThanOrEqual(334);
-		expect(FLICKER_SWAPS_MS.length % 2).toBe(1);
-		expect(flickerState(-1)).toBe('from');
-		expect(flickerState(0)).toBe('from');
-		expect([300, 640, 980].map((ms) => flickerState(ms))).toEqual(['to', 'from', 'to']);
-		expect(flickerState(5000)).toBe('to');
-		// Calm: one change and no flicker.
-		expect([0, 300, 640, 980, 5000].map((ms) => flickerState(ms, true))).toEqual(['from', 'to', 'to', 'to', 'to']);
+	it('has one line up at a time, after the stone has opened, each for over 2 s, and none on the way back', () => {
+		expect(BEATS.lines).toBeGreaterThan(BEATS.light + 1000);
+		const up = [0, 0];
+		for (let ms = 0; ms < BEATS.end; ms += 10) {
+			const now = lineAt(ms, 2);
+			if (now) up[now.index]! += 10;
+			if (ms < BEATS.lines || beatAt(ms) === 'return') expect(now).toBeNull();
+			expect(lineAt(ms, 0)).toBeNull();
+		}
+		for (const ms of up) expect(ms).toBeGreaterThan(2000);
 	});
 });

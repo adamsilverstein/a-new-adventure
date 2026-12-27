@@ -70,7 +70,7 @@ describe('a rusher answers mashing once a seal is broken (#645)', () => {
 
 	it.each(RUSHERS)('changes nothing for one who paces their blows: %s', (_name, room, items) => {
 		// With the pause on each hit, a blow every 0.25 s leaves the sword as soon as a masher's does: only the presses differ.
-		for (const [swingEvery, pauses] of [[0.25, false], [0.25, true], [0.4, true], [0.8, true]] as const) {
+		for (const [swingEvery, pauses] of [[0.25, false], [0.25, true], [0.4, true], [0.6, true], [0.8, true]] as const) {
 			const style = { feet: 'chase', swingEvery, dodgeAfter: null, room, items, pauses } as const;
 			expect(hitsTaken({ ...style, sealBroken: true }), `a swing every ${swingEvery} s`).toEqual(hitsTaken(style));
 		}

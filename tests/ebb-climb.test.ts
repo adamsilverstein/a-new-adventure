@@ -32,7 +32,7 @@ async function setup(roomId: string, stateId: string) {
 		time: { inHitStop: false, elapsed: 0 }, options: {}, run: newRunState(), entities: new Entities(), rng: new Rng(1), debug: new Debug(),
 		settings: { get: () => ({ damageTaken: 1 }) },
 		overlay: { querySelector: () => null, querySelectorAll: () => [] },
-		input: { move: () => ({ ...move }), pressed: () => false, pressedByMouse: () => false, pointer: { x: 0, y: 0 }, device: 'keyboard' },
+		input: { move: () => ({ ...move }), pressed: () => false, held: () => false, heldSeconds: () => 0, pressedByMouse: () => false, pointer: { x: 0, y: 0 }, device: 'keyboard' },
 	} as unknown as GameContext;
 	const def = ROOMS[roomId]!;
 	kingdom.room(roomId).stateId = stateId;

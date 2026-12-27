@@ -467,6 +467,27 @@
 	flex: none;
 }
 
+/* The whole letter an heir left (#634): play shows only its short form. */
+.family-letter {
+	grid-column: 1 / -1;
+	margin: 0;
+	padding: 0.5em 0.8em;
+	border-inline-start: 0.25em solid var(--ui-family);
+	background: #f6e2cc;
+	color: var(--ui-ink);
+	line-height: 1.4;
+}
+
+.family-letter figcaption {
+	color: var(--ui-family);
+	font-weight: 700;
+	font-size: 0.9em;
+}
+
+.family-letter blockquote {
+	margin: 0;
+}
+
 /*
  * The map wants the room more than any other tab: a wider panel, and the footer's down to its menu keys. The play
  * controls are on the Settings tab, and nothing here writes the status line. A short screen has its own way, below.

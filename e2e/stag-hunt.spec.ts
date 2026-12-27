@@ -8,6 +8,7 @@ type Vec = { x: number; y: number; z: number };
 type Hook = GameHook & {
 	guardian: { state: string; x: number; z: number; health: number; hunt: { charge: number; fixed: number } | null } | null;
 	air: { dim: number };
+	kingdom: { guardians: Record<string, { spared: number }> };
 	ctx: {
 		camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: object): Vec } } } };
 		scene: { getObjectByName(name: string): { visible: boolean } | undefined };
@@ -84,5 +85,5 @@ test('a pause holds the warning; both charges done, the light is back and it can
 	});
 	expect(await now()).toMatchObject({ g: { state: 'kneel', hunt: null }, dim: 0 });
 	await page.evaluate(() => window.__game!.do('enterRoom', 'stag-approach'));
-	expect(await page.evaluate(() => (window.__game!.kingdom as unknown as { guardians: Record<string, { spared: number }> }).guardians['old-stag']!.spared)).toBe(1);
+	expect(await page.evaluate(() => (window.__game as Hook).kingdom.guardians['old-stag']!.spared)).toBe(1);
 });

@@ -31,6 +31,8 @@ const SWARM_COUNT = 4;
 /** Metres from the heir: past every lunge, so nobody arrives already in reach, and near enough to be on screen. Then from each other. */
 const FROM_HEIR = 4.5;
 const IN_SIGHT = 7;
+/** The second wave may land this far off, to come from the heir's other side out of a hedge they can see. */
+const BEHIND = 10;
 const APART = 2;
 /** An enemy further than this from ground the heir can walk to can't be got at, metres. */
 const ACROSS = 1.5;
@@ -94,7 +96,7 @@ export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, w
 		const nearest = () => free.reduce((a, b) => (Math.hypot(a.x - heir.x, a.z - heir.z) <= Math.hypot(b.x - heir.x, b.z - heir.z) ? a : b));
 		const clear = seen.filter((p) => !byDoor(room, hedges.get(p)!.from));
 		const watched = clear.filter((p) => sees(hedges.get(p)!.from));
-		const behind = away ? watched.filter((p) => { const { from } = hedges.get(p)!; return (from.x - heir.x) * (away.x - heir.x) + (from.z - heir.z) * (away.z - heir.z) < 0; }) : [];
+		const behind = away ? free.filter((p) => { const { from } = hedges.get(p)!; return !far(p, heir, BEHIND) && !byDoor(room, from) && sees(from) && (from.x - heir.x) * (away.x - heir.x) + (from.z - heir.z) * (away.z - heir.z) < 0; }) : [];
 		const choice = [behind, watched, clear, seen].find((l) => l.length) ?? [];
 		const closest = Math.min(...choice.map((p) => hedges.get(p)!.gap));
 		const spot = choice.length ? rng.pick(choice.filter((p) => hedges.get(p)!.gap <= closest + 0.6)) : nearest();

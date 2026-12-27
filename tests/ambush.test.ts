@@ -72,7 +72,9 @@ describe('an ambush wave', () => {
 		const room = ROOMS['mushroom-ring']!;
 		const heir = { x: -2.5, z: -1.5 };
 		for (let seed = 1; seed <= 20; seed++)
-			for (const s of ambushWave(room, 'base', 1, 1, heir, seed, () => true, { x: -9.4, z: -1.5 })) expect(s.from.x).toBeGreaterThan(heir.x);
+			// As the camera has it: the far hedge is on screen for a stretch of a few metres only.
+			for (const sees of [() => true, (p: { x: number; z: number }) => p.z > -3 && p.z < -0.5])
+				for (const s of ambushWave(room, 'base', 1, 1, heir, seed, sees, { x: -9.4, z: -1.5 })) expect(s.from.x).toBeGreaterThan(heir.x);
 	});
 
 	it('leaves the heir alone with it: whoever was here before stops attacking until it is over', () => {

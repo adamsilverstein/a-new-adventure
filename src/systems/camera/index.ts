@@ -262,7 +262,8 @@ export function createCameraSystem(): GameSystem {
 				warmUp.removeFromParent();
 				warmUp = null;
 			}
-			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt, beheld, inFall);
+			const sight = cinematic?.request.sight?.map((s) => new Vector3(s.x, s.y, s.z)) ?? [];
+			cutaway.update(ctx.scene, ctx.camera, sight.length ? [...targets, ...sight] : targets, player.object, realDt, beheld, inFall);
 			player.behindFigure = cutaway.figureCut;
 
 			// juice/ writes a shake offset here each frame, before this runs.

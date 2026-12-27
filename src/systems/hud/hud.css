@@ -761,6 +761,15 @@
 	transform: translate(-100%, -50%);
 }
 
+/* At the head of the screen, off the speaker and the heir: nobody for a tail to point at. */
+.hud-barks .hud-bark[data-anchor='world'][data-side='head'] {
+	transform: translate(-50%, 0);
+}
+
+.hud-bark[data-anchor='world'][data-side='head']::after {
+	content: none;
+}
+
 .hud-bark[data-anchor='world'][data-side='right']::after,
 .hud-bark[data-anchor='world'][data-side='left']::after {
 	inset-block-start: 50%;

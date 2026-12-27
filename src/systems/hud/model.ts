@@ -295,6 +295,27 @@ export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
+/** The middle, top and most width of a box at the head of the screen: between the top corners where they leave it `least`, else under them, and there beside the `bodies` it would cover. */
+export function headSpot(size: { width: number; height: number }, corners: ScreenRect[], width: number, edge: number, em: number, least: number, bodies: ScreenRect[] = []): { x: number; y: number; width: number } {
+	const { left, right } = headRoom(corners, width, em);
+	if (right - left >= Math.min(size.width, least)) {
+		const w = Math.min(size.width, right - left);
+		return { x: Math.min(right - w / 2, Math.max(left + w / 2, width / 2)), y: edge, width: w };
+	}
+	const under = (from: number, to: number) => {
+		const w = Math.min(size.width, to - from);
+		const x = Math.min(to - w / 2, Math.max(from + w / 2, width / 2));
+		return { x, y: clearBelow(x - w / 2, x + w / 2, corners, edge, em / 2), width: w };
+	};
+	const middle = under(edge, width - edge);
+	const box = { left: middle.x - middle.width / 2, right: middle.x + middle.width / 2, top: middle.y, bottom: middle.y + size.height };
+	if (!bodies.some((b) => crosses(box, b))) return middle;
+	const before = Math.min(...bodies.map((b) => b.left)) - em / 2;
+	const after = Math.max(...bodies.map((b) => b.right)) + em / 2;
+	const [from, to] = before - edge > width - edge - after ? [edge, before] : [after, width - edge];
+	return to - from >= Math.min(size.width, least) ? under(from, to) : middle;
+}
+
 /** Where the ancestor's letter stands (#634), or a fighting lesson's line (#664). */
 export interface LetterPlace {
 	at: 'foot' | 'head';
@@ -428,10 +449,10 @@ export function bubbleOverCap(anchorY: number, left: number, right: number, heig
  * has the height, between `top` and `foot`. `y` is where it would sit
  * (bubbleSideY) and `left` to `right` its span. `off` is how many px that
  * leaves past `foot`: with no room either way it goes under the cap. `onCap`
- * is where it sits if it has to be on screen whatever it covers.
+ * is the lowest it can sit and still be whole on screen, across the cap.
  */
 export function bubbleSideClearOfCap(y: number, left: number, right: number, height: number, cap: ScreenRect | null, top: number, foot: number, gap: number): { y: number; off: number; onCap: number } {
-	const onCap = Math.max(top + height / 2, Math.min(y, foot - height / 2));
+	const onCap = Math.max(top, foot - height) + height / 2;
 	const off = (low: number) => Math.max(0, low + height - foot);
 	if (!cap || !crosses(cap, { left, right, top: y - height / 2, bottom: y + height / 2 })) return { y, off: off(top), onCap };
 	const below = Math.max(top, cap.bottom + gap);

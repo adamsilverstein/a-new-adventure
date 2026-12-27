@@ -122,7 +122,9 @@ for (const view of VIEWS) {
 					const w = window as unknown as { lowest: number };
 					w.lowest = 0;
 					const watch = () => {
-						w.lowest = Math.max(w.lowest, document.querySelector('.hud-bark[data-anchor="world"]')?.getBoundingClientRect().bottom ?? 0);
+						const el = document.querySelector('.hud-bark[data-anchor="world"]');
+						// Its rise-in starts it lower.
+						if (el && !el.getAnimations().length) w.lowest = Math.max(w.lowest, el.getBoundingClientRect().bottom);
 						requestAnimationFrame(watch);
 					};
 					requestAnimationFrame(watch);

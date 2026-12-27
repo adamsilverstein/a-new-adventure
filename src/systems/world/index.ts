@@ -57,6 +57,8 @@ export function createWorldSystem(): GameSystem {
 	let inheritedOpenedThisRun = false;
 	/** This life has been shown the chest it left shut. */
 	let chestPassed = false;
+	/** The ancestor's letter is up. */
+	let reading = false;
 	let room: RoomDef | null = null;
 	let built: BuiltRoom | null = null;
 	let lights: RoomLights | null = null;
@@ -192,6 +194,7 @@ export function createWorldSystem(): GameSystem {
 				viaDoor,
 				river,
 				clippings,
+				reading: () => reading,
 				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on || !!ctx.camera.userData.viewing,
 				choosing: () => choosing,
 				hunted: () => hunted,
@@ -560,6 +563,7 @@ export function createWorldSystem(): GameSystem {
 			// Door-tell edge pins are play UI: they hide while any cinematic runs.
 			// The village changes while the coins land.
 			c.bus.on('village:given', mend);
+			c.bus.on('doorstep:stage', ({ stage }) => void (reading = stage === 'letter'));
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			c.bus.on('seal:broken', ({ sealId, generation }) => {

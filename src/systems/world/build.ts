@@ -52,7 +52,7 @@ import { INDOOR_ROOMS } from './indoors';
 import { homeLights } from './lamps';
 import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
-import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
+import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, wholeInView, type Animator } from './tells';
 import { showsSeal } from './seals';
 import { LANDMARKS, wildness } from './wildness';
 import { waystonesIn, type WaystoneDef } from './waystones';
@@ -103,6 +103,8 @@ export interface BuildEnv {
 	viaDoor?: string | null;
 	/** True while a cinematic runs, an heir lies fallen, or the camera is off on a view of its own (`entities.view`): exit markers, edge pins and door labels hide. */
 	inCinematic?(): boolean;
+	/** True while the ancestor's letter is up: a door's words wait, its picture stays (#726). */
+	reading?(): boolean;
 	/** True while a guardian kneels and the heir has yet to spare or slay it: the goal star goes, and any door's arrow that would sit on the choice. */
 	choosing?(): boolean;
 	/** True while a guardian hunts from the trees: no arrow to a door lies over its warning or the heir. */
@@ -735,8 +737,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					// The icon steps off the heir too: at an east or west door it sat on an arriving heir's head (#241 review).
 					if (icon && iconHome) placeClearOfHeir(icon, iconHome, heirAt, ctx.camera, dt, TELL_ICON_SIZE);
 					if (!caption || !captionHome) return;
-					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE;
-					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
+					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE && !env.reading?.();
+					if (!caption.visible) return;
+					placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
+					caption.visible = wholeInView(caption as Sprite, ctx.camera);
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
 				const anchor = shown.group.getObjectByName('tell-icon-anchor');

@@ -101,6 +101,8 @@ export interface BuildEnv {
 	inCinematic?(): boolean;
 	/** True while a guardian kneels and the heir has yet to spare or slay it: the goal star goes, and any door's arrow that would sit on the choice. */
 	choosing?(): boolean;
+	/** True while a guardian hunts from the trees: no arrow to a door lies over its warning or the heir. */
+	hunted?(): boolean;
 	/** The heir pressed E at a barred door: world/ answers with a line and a knock (#209). */
 	onBarred?(doorId: string): void;
 	/** Whether a waystone is lit (KingdomSave.waystones). Without it the room builds no waystones. */
@@ -123,6 +125,8 @@ export interface DoorVisual {
 	sealed: boolean;
 }
 
+/** How near a tree stands to what shakes it, metres. */
+const SHAKE_REACH = 3.6;
 /** Seconds an ambush's planks take to fall across a door, and how far, metres. */
 const SLAM_SECONDS = 0.16;
 const SLAM_DROP = 2.6;
@@ -177,6 +181,8 @@ export interface BuiltRoom {
 	mendHouse(step: number, lit: number, next: VillageProjectId | null): void;
 	/** Mark the guardian the heir fights while it is out of the picture (#651), or stop. */
 	oppose(foe: (() => Opponent | null) | null): void;
+	/** Shake the trees round a point for a while. */
+	shakeTrees(x: number, z: number, seconds: number): void;
 	/** The star as drawn: where on screen, and whether it is pinned to the edge. Null while it is away. */
 	pointer(): { x: number; y: number; edge: boolean } | null;
 	animate(t: number, player: { x: number; z: number } | null): void;
@@ -274,6 +280,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const ownedMaterials: Material[] = [];
 	const unregister: (() => void)[] = [];
 	const animators: Animator[] = [];
+	/** Trees and thickets that something in them can shake, and the clock time each shakes from and until. */
+	const trees: { piece: Group; x: number; z: number; from: number; until: number }[] = [];
+	animators.push((t) => {
+		for (const { piece, x, from, until } of trees) piece.rotation.z = t < until ? 0.06 * Math.min(1, (t - from) * 8, (until - t) * 4) * Math.sin(t * 24 + x) : 0;
+	});
 	/** Every stretch of water drawn, and what stands in it: for the stream's map. */
 	const currents: StreamLayout['water'][number][] = [];
 	const inWater: { posts: Rect[]; stones: StreamLayout['stones'][number][] } = { posts: [], stones: [] };
@@ -460,9 +471,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				break;
 			case 'platform':
 			case 'rubble':
-			case 'tree':
-				solidPiece(block, block.h ?? (block.kind === 'tree' ? 3 : 0.6), blockPiece(block), 'interior', `block:${block.id ?? block.kind}`);
+			case 'tree': {
+				const piece = solidPiece(block, block.h ?? (block.kind === 'tree' ? 3 : 0.6), blockPiece(block), 'interior', `block:${block.id ?? block.kind}`);
+				if (block.kind === 'tree') trees.push({ piece, x: block.x, z: block.z, from: 0, until: 0 });
 				break;
+			}
 		}
 	}
 
@@ -1652,6 +1665,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			group.add(foe.pin.group);
 			goalBoxesAt = -Infinity;
 		},
+		shakeTrees(x, z, seconds) {
+			for (const tree of trees) if (Math.hypot(tree.x - x, tree.z - z) < SHAKE_REACH) Object.assign(tree, { from: now, until: now + seconds });
+		},
 		pointer: () => goalAt,
 		animate(t, player) {
 			now = t;
@@ -1671,7 +1687,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				for (let i = 0; i < pins.length; i++) {
 					// The star stands in for the plain arrow to the same door, while there is a star.
 					const starred = !choosing && goal?.doorId && pins[i]!.group.name === `exit-pin:${goal.doorId}`;
-					aims[i] = hide || starred ? null : pins[i]!.aim(ctx.camera, isExitPin(pins[i]!) ? exitBottom : bottom);
+					aims[i] = hide || starred || env.hunted?.() ? null : pins[i]!.aim(ctx.camera, isExitPin(pins[i]!) ? exitBottom : bottom);
 				}
 				keepClear(spreadPins(aims, bottom, true), pinAvoid, true);
 				if (choosing) {

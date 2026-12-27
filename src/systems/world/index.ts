@@ -1,5 +1,6 @@
 import { applyLighting } from '@art/lighting';
-import { airMood, airStill, airTime, enterAir, relight } from '@art/look/air';
+import { airDim, airMood, airStill, airTime, dimAir, enterAir, relight, stepDim } from '@art/look/air';
+import { waveGrass } from '@art/kit/living/wave';
 import { Clippings } from '@art/kit/living/clippings';
 import { floorPlan, groundInput } from './floor-plan';
 import { type Body, prepareGround } from './living';
@@ -95,6 +96,7 @@ export function createWorldSystem(): GameSystem {
 	let reducedMotion = false;
 	/** A guardian kneels here, neither spared nor slain yet. */
 	let choosing = false;
+	let hunted = false;
 	/** Game time at the last frame. */
 	let gameWas = 0;
 	/** Whoever is in the grass this frame, kept so a frame makes no garbage. */
@@ -174,7 +176,7 @@ export function createWorldSystem(): GameSystem {
 		const state = stateOf(def, record.stateId);
 		room = def;
 		held = false;
-		choosing = false;
+		choosing = hunted = false;
 		const buildStart = performance.now();
 		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
 		built = buildRoom(
@@ -190,6 +192,7 @@ export function createWorldSystem(): GameSystem {
 				clippings,
 				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on || !!ctx.camera.userData.viewing,
 				choosing: () => choosing,
+				hunted: () => hunted,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
 				onWaystone: (stone) => ctx.bus.emit('waystone:travel', { from: stone.id, to: stone.to }),
@@ -200,6 +203,7 @@ export function createWorldSystem(): GameSystem {
 		// Its own group in the room's, so the lights go when the room does.
 		lights = lightRoom(def, state, ctx.kingdom.get().given);
 		built.group.add(lights.group);
+		waveGrass(def.spawn, 0, 0);
 		enterAir(
 			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, doors: def.doors.map((d) => doorPosition(def, d)) },
 			newRun,
@@ -263,6 +267,7 @@ export function createWorldSystem(): GameSystem {
 	function stirGrass(dt: number): void {
 		const gameDt = Math.max(0, ctx.time.elapsed - gameWas);
 		gameWas = ctx.time.elapsed;
+		stepDim(gameDt);
 		advanceWind(dt);
 		clippings?.update(dt);
 		if (!built || !room || dt <= 0) return;
@@ -585,6 +590,10 @@ export function createWorldSystem(): GameSystem {
 					return { x, z, windingUp: body.windingUp?.() ?? false };
 				});
 			});
+			c.bus.on('guardian:hunting', ({ on }) => (hunted = on));
+			c.bus.on('trees:shake', ({ roomId, x, z, durationMs }) => {
+				if (roomId === room?.id && !reducedMotion) built?.shakeTrees(x, z, durationMs / 1000);
+			});
 			c.bus.on('guardian:yielded', () => (choosing = true));
 			c.bus.on('guardian:resolved', () => {
 				choosing = false;
@@ -613,7 +622,9 @@ export function createWorldSystem(): GameSystem {
 			}
 
 			// Synchronous, so a spec can read the new room straight after: a river room entered before the kit lands builds without it.
-			c.debug.expose('air', () => ({ mood: airMood(), time: airTime(), still: airStill() }));
+			c.debug.expose('air', () => ({ mood: airMood(), time: airTime(), still: airStill(), dim: airDim() }));
+			c.debug.action('dimAir', dimAir as never);
+			c.debug.action('waveGrass', waveGrass as never);
 			c.debug.action('enterRoom', ((id: string, door?: string) => enterRoom(id, door ?? null)) as never);
 			c.debug.action('reloadRoom', (() => room && enterRoom(room.id, null)) as never);
 			// Lay a weak plank in this room and rebuild it, like guardian/'s placeSeal, for specs that need one before room data has any.

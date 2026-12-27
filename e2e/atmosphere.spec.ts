@@ -150,6 +150,28 @@ test('stepping quality down and back up builds no shader, so a slow machine neve
 	expect(errors).toEqual([]);
 });
 
+test('darkening a room and a wave through its grass build no shader, and both end at the door', async ({ page }) => {
+	const errors = complaints(page);
+	await bootGame(page, 'air-dim', 'air=1&quality=0&room=guardian-glade');
+	const programs = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string }[] } } }).renderer.info.programs.map((p) => p.name));
+	await expect.poll(programs, { timeout: 60_000 }).toContain('art:grass');
+	await frames(page, 3);
+	const before = (await programs()).length;
+	const own = await picture(page);
+	const dim = () => page.evaluate(() => (window.__game as unknown as { air: { dim: number } }).air.dim);
+	await page.evaluate(() => {
+		window.__game!.do('dimAir', 1, 0.1);
+		window.__game!.do('waveGrass', { x: 0, z: 0 }, 4, 1);
+	});
+	await expect.poll(dim).toBe(1);
+	await frames(page);
+	expect((await picture(page)).mean).toBeLessThan(own.mean * 0.95);
+	expect((await programs()).length).toBe(before);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+	expect(await dim()).toBe(0);
+	expect(errors).toEqual([]);
+});
+
 test('the last quality step draws the plain light straight to the canvas, and nothing else', async ({ page }) => {
 	const errors = complaints(page);
 	await bootGame(page, 'air-last', 'air=1&quality=4&room=village');

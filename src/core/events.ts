@@ -167,6 +167,10 @@ export interface GameEvents {
 	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };
 	/** A fight with a guardian starts or ends: from its first move against the heir until it is settled or the heir leaves. A troll on guard, or a friend, is no fight. */
 	'guardian:fighting': { guardianId: string; roomId: RoomId; on: boolean };
+	/** The Old Stag has gone into the trees to charge out of the dark, or its light is back: world/ puts the arrows to the doors away meanwhile. */
+	'guardian:hunting': { guardianId: string; roomId: RoomId; on: boolean };
+	/** Something is in the trees here. A request: world/ shakes those round the point. */
+	'trees:shake': { roomId: RoomId; x: number; z: number; durationMs: number };
 	/** Low on health, the guardian stops fighting. The heir may walk away (spare) or strike (slay). `facing`: the way its head lies, a unit vector. */
 	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3; facing?: Vec3 };
 	/** `seal`: the seal this guardian keeps, and whether it was already broken when the encounter ended (hud/'s "the way is open"). */

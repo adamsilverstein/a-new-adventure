@@ -124,7 +124,7 @@ export function stepAir(scene: Scene, dt: number): boolean {
 	u.atmFooting.value = m.footing;
 	u.atmInk.value = 1 + (1 - m.saturation) * 1.4;
 	// The duller the place, the brighter and wider the heir's own edge.
-	RIM.rimStrength.value = 1.5 + (1 - m.saturation) * 4;
+	RIM.rimStrength.value = 1.2 + (1 - m.saturation) * 3.2;
 	RIM.rimPower.value = 2.1;
 	if (state.room) u.atmRoom.value.set(state.room.halfWidth, state.room.halfDepth);
 	return true;

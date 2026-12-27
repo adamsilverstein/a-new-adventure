@@ -4,6 +4,7 @@ import { bootGame, expect, test } from './game';
 /** The runaway (#588) in the real game: a chest crosses the room on something's back, and one blow gets it. */
 interface Hook {
 	enemies: unknown[];
+	loot: { looseValue: number };
 	surprise: { runaway: { run: { x: number; z: number; facing: number; loaded: boolean } | null; hoard: { x: number; z: number } | null }; done: boolean; hoards?: { coins: number }[] };
 	ctx: {
 		time: { speed: number };
@@ -18,8 +19,8 @@ interface Hook {
 
 const look = (page: Page) =>
 	page.evaluate(() => {
-		const { surprise, ctx, enemies } = window.__game as unknown as Hook;
-		return { run: surprise.runaway.run, glint: surprise.runaway.hoard, left: surprise.hoards?.[0]?.coins ?? null, hearts: ctx.run.hearts, pouch: ctx.run.pouch, foes: enemies.length };
+		const { surprise, ctx, enemies, loot } = window.__game as unknown as Hook;
+		return { run: surprise.runaway.run, glint: surprise.runaway.hoard, left: surprise.hoards?.[0]?.coins ?? null, hearts: ctx.run.hearts, pouch: ctx.run.pouch, coins: ctx.run.pouch + loot.looseValue, foes: enemies.length };
 	});
 
 /** A cleared room with one about to break out, and time at a stand once it has. */
@@ -47,9 +48,9 @@ async function breakOut(page: Page): Promise<void> {
 
 test('one swing at a runaway wins its chest, and the room is never a fight', async ({ page }) => {
 	await bootGame(page, 'runaway', 'renderer=none');
-	const before = await look(page);
 	await breakOut(page);
-	expect((await look(page)).foes).toBe(0);
+	const before = await look(page);
+	expect(before.foes).toBe(0);
 	await expect(page.getByText('running off with a chest').first()).toBeAttached();
 	await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;
@@ -65,7 +66,8 @@ test('one swing at a runaway wins its chest, and the room is never a fight', asy
 	});
 	const after = await look(page);
 	expect(after).toMatchObject({ run: null, left: null, hearts: before.hearts });
-	expect(after.pouch).toBeGreaterThan(before.pouch);
+	// What the chest held, and nothing on top for a thing smashed.
+	expect(after.coins).toBe(before.coins + 24);
 });
 
 test('an heir at full stride drops back to the ordinary run as it breaks out', async ({ page }) => {

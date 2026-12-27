@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, headSpot, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace } from './model';
+import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, headRoom, headSpot, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -511,5 +511,16 @@ describe('headSpot', () => {
 		expect(headSpot({ width: 316, height: 75 }, small, 568, 6, 16, 224, pair)).toEqual({ x: 346, y: 108, width: 316 });
 		// No side has room for it: it stays in the middle.
 		expect(headSpot({ width: 316, height: 75 }, small, 568, 6, 16, 224, [{ left: 200, top: 60, right: 400, bottom: 160 }])).toEqual({ x: 284, y: 58, width: 316 });
+	});
+});
+
+describe('headRoom', () => {
+	it('is what the top corners leave between them, and less as one grows', () => {
+		const name = { left: 750, top: 0, right: 844, bottom: 55 };
+		const hearts = { left: 10, top: 10, right: 100, bottom: 30 };
+		const coins = (right: number) => ({ left: 10, top: 40, right, bottom: 60 });
+		expect(headRoom([hearts, coins(120), name], 844, 10)).toEqual({ left: 130, right: 740 });
+		expect(headRoom([hearts, coins(141), name], 844, 10)).toEqual({ left: 151, right: 740 });
+		expect(headRoom([], 844, 10)).toEqual({ left: 10, right: 834 });
 	});
 });

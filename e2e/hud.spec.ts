@@ -89,7 +89,7 @@ test.describe('hud', () => {
 
 	test('at 200% text the ancestor note stays clear of the spell glyph (#127)', async ({ page }) => {
 		await bootGame(page, 'hud-note-200', 'renderer=none');
-		const { note, spell } = await page.evaluate(async () => {
+		const { note, spell, seen } = await page.evaluate(async () => {
 			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void; do(a: string, ...args: unknown[]): unknown };
 			hook.do('setSettings', { textScale: 2 });
 			const ember = { id: 'ember', damage: 1, radius: 0.5, cooldownMs: 1200 };
@@ -102,8 +102,10 @@ test.describe('hud', () => {
 				const { x, y, width, height } = document.querySelector(sel)!.getBoundingClientRect();
 				return { x, y, width, height };
 			};
-			return { note: box('.hud-note'), spell: box('.hud-spell') };
+			return { note: box('.hud-note'), spell: box('.hud-spell'), seen: getComputedStyle(document.querySelector('.hud-note')!).visibility };
 		});
+		// Out of sight it still has a box (#634), and one that nobody sees proves nothing.
+		expect(seen, 'the note is in sight').toBe('visible');
 		expect(note.height, 'the note is up').toBeGreaterThan(0);
 		expect(spell.height, 'the glyph is up').toBeGreaterThan(0);
 		const overlap = note.x < spell.x + spell.width && spell.x < note.x + note.width && note.y < spell.y + spell.height && spell.y < note.y + note.height;
@@ -342,6 +344,33 @@ test.describe('hud', () => {
 		await page.keyboard.press('Enter');
 		await expect.poll(() => continued(page)).toBe(true);
 	});
+
+	for (const [side, z] of [
+		['bottom', -4],
+		['top', 8],
+	] as const) {
+		test(`on a phone the words over a fallen heir stand in the middle, at the ${side} of the screen too`, async ({ page }) => {
+			await page.setViewportSize({ width: 844, height: 390 });
+			// With less motion the camera doesn't close in on the heir, so one by the south door stays low on the screen.
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await bootGame(page, `hud-death-${side}`, 'renderer=none');
+			await page.evaluate((z) => {
+				(window.__game as unknown as { ctx: { entities: { player: { teleport(p: object): void } } } }).ctx.entities.player.teleport({ x: 0, y: 0, z });
+				window.__game!.do('damagePlayer', 99);
+			}, z);
+			// Side and place in one go: the words are up for a moment only.
+			const words = await page.waitForFunction(() => {
+				const el = document.querySelector<HTMLElement>('.hud-death')!;
+				const { left, right, width } = el.getBoundingClientRect();
+				if (width === 0 || Number(getComputedStyle(el).opacity) < 0.5) return null;
+				return { side: el.dataset.side, left, right: innerWidth - right };
+			});
+			const at = (await words.jsonValue())!;
+			expect(at.side).toBe(side);
+			expect(at.left).toBeGreaterThan(20);
+			expect(Math.abs(at.left - at.right)).toBeLessThan(2);
+		});
+	}
 
 	test('mashing Attack or Dash through a death keeps the card and the prompt up (#207)', async ({ page }) => {
 		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-mash&renderer=none');

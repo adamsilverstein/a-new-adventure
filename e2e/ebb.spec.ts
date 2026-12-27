@@ -43,10 +43,14 @@ test('a life that has met an ambush sees no river draw back', async ({ page }) =
 			return g.ebb.armed;
 		};
 		const before = await visit();
+		// Birds up and eyes in the hedge already: nothing else may start here now.
+		g.emit('surprise:warned', { event: 'ambush', roomId: 'willow-gate', seconds: 2 });
+		const warned = g.ebb.armed;
+		await visit();
 		g.emit('surprise:started', { event: 'ambush', roomId: 'willow-gate', generation: 1 });
-		return [before, g.ebb.armed, await visit()];
+		return [before, warned, g.ebb.armed, await visit()];
 	});
-	expect(armed).toEqual(['willow-gate', null, null]);
+	expect(armed).toEqual(['willow-gate', null, null, null]);
 });
 
 /** Start it and play on to a phase. */

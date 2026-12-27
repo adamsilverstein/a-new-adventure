@@ -459,6 +459,8 @@ export function createEbbSystem(): GameSystem {
 				stage?.dispose();
 				stage = null;
 			});
+			// An ambush is about to spring here: the river stays put for this visit.
+			c.bus.on('surprise:warned', ({ event }) => void (event === 'ebb' || (armed = null)));
 			// surprises/ does the same when the river draws back.
 			c.bus.on('surprise:started', ({ event, generation }) => {
 				if (event === 'ebb') return;

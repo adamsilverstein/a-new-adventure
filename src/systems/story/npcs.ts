@@ -1,3 +1,4 @@
+import { FOOTPRINT } from '@art/look/footprints';
 import { villagerMaterial, villagerModel } from '@art/villagers/index';
 import { Group, Mesh } from 'three';
 import type { RoomId, RoomStateId } from '@core/types';
@@ -36,6 +37,7 @@ export interface NpcView {
 export function buildNpcView(npc: NpcDef): NpcView {
 	const object = new Group();
 	object.name = `npc:${npc.id}`;
+	object.userData[FOOTPRINT] = 0.5;
 	object.position.set(npc.x, 0, npc.z);
 	object.rotation.y = npc.facing ?? 0;
 	// Two woodcutters share a camp: the second one looks different.

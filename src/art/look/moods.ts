@@ -25,6 +25,8 @@ interface MoodSource {
 	mist: number;
 	mistHeight: number;
 	mistFar: number;
+	/** How much of `mistHigh` the last quality step, which has no mist, lays over the whole room instead: without it a pale room would go dark there (#668). */
+	mistFlat: number;
 	shaft: number;
 	shaftStrength: number;
 	/** The sea of mist past the walls and the treetops in it. */
@@ -67,6 +69,7 @@ const VILLAGE = resolve({
 	mist: 0,
 	mistHeight: 1.4,
 	mistFar: 0.1,
+	mistFlat: 0,
 	shaft: 0xffc070,
 	shaftStrength: 0.05,
 	deepLow: 0x5c3e80,
@@ -97,6 +100,7 @@ const EDGE = resolve({
 	mist: 0.08,
 	mistHeight: 1.3,
 	mistFar: 0.18,
+	mistFlat: 0,
 	shaft: 0xffe0a8,
 	shaftStrength: 0.22,
 	deepLow: 0x363e60,
@@ -127,6 +131,7 @@ const DEEP = resolve({
 	mist: 0.11,
 	mistHeight: 1.3,
 	mistFar: 0.24,
+	mistFlat: 0,
 	shaft: 0xe4ecb4,
 	shaftStrength: 0.3,
 	deepLow: 0x102c36,
@@ -157,6 +162,7 @@ const RIVER = resolve({
 	mist: 0.42,
 	mistHeight: 1.5,
 	mistFar: 0.4,
+	mistFlat: 0.09,
 	shaft: 0xc8dce8,
 	shaftStrength: 0.12,
 	deepLow: 0x2a3a5c,
@@ -187,6 +193,7 @@ const FAR = resolve({
 	mist: 0.4,
 	mistHeight: 1.3,
 	mistFar: 0.4,
+	mistFlat: 0.018,
 	shaft: 0xa8c8e0,
 	shaftStrength: 0.08,
 	deepLow: 0x141a3c,
@@ -217,6 +224,7 @@ const INDOORS = resolve({
 	mist: 0.08,
 	mistHeight: 1,
 	mistFar: 0.08,
+	mistFlat: 0,
 	shaft: 0xffd8a0,
 	shaftStrength: 0,
 	deepLow: 0x120e1c,

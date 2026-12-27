@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { lookFor } from '@art/index';
+import { FOOTPRINT } from '@art/look/footprints';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, Interactable, PlayerHandle } from '@core/entities';
 import { groups, Layer } from '@core/physics';
@@ -43,6 +44,7 @@ export function createPlayerSystem(): GameSystem {
 
 	const root = new Group();
 	root.name = 'heir';
+	root.userData[FOOTPRINT] = 0.55;
 	root.add(visual.rig);
 	/** Simulated positions at the last two steps, for render interpolation. */
 	const prev = new Vector3();

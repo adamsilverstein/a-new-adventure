@@ -685,3 +685,43 @@ test('it keeps a quality step chosen before it, lays the fish still under reduce
 	});
 	expect(got).toEqual({ count: 6, beats: 0, had: true, left: 0 });
 });
+
+test('nobody hits their stride once the river has gone quiet, so the wave is as fast against them as it was made', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-stride');
+	// A later heir, in a room the family knows.
+	await game(page, (g) => {
+		g.do('enterRoom', 'stepping-stones');
+		g.do('clearEnemies');
+		g.do('damagePlayer', 99);
+	});
+	await nextHeir(page);
+	await game(page, (g) => {
+		(g as never as { ctx: { kingdom: { room(id: string): { changedInGeneration: number } } } }).ctx.kingdom.room('willow-gate').changedInGeneration = 0;
+		g.do('enterRoom', 'willow-gate', 'east');
+		g.do('clearEnemies');
+		g.do('armEbb');
+		g.ctx.entities.player.teleport({ x: 7, y: 0, z: 4 });
+	});
+	await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
+	const top = await game(page, (g) => {
+		const p = g.ctx.entities.player as never as { teleport(p: object): void; velocity: { x: number; z: number } };
+		/** The fastest they run west along the lawn, over and over, for as long as `on`. */
+		const run = (z: number, on: (i: number) => boolean) => {
+			let most = 0;
+			for (let i = 0; i < 900 && on(i); i++) {
+				if (i % 100 === 0) p.teleport({ x: 7, y: 0, z });
+				g.press('moveLeft', true);
+				g.step(1);
+				most = Math.max(most, Math.hypot(p.velocity.x, p.velocity.z));
+			}
+			g.press('moveLeft', false);
+			return Math.round(most * 10) / 10;
+		};
+		const before = run(4, (i) => i < 300);
+		g.do('startEbb');
+		return { before, during: ['hush', 'draw', 'open', 'roar', 'wave'].map((phase) => run(1, () => g.ebb.phase === phase)) };
+	});
+	expect(top.before).toBeGreaterThan(8);
+	expect(top.during).toEqual([7, 7, 7, 7, 7]);
+});

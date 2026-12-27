@@ -20,6 +20,8 @@ export interface PlayerHandle {
 	behindFigure?: boolean;
 	/** Choose again how a fallen heir lies, for whoever has moved them. */
 	lieDown?(): void;
+	/** How far into their stride a running heir is, 0 to 1 (#640), for the camera and the grass. */
+	stride?: number;
 	/** Teleport, e.g. on room entry or new heir. Resets velocity and physics body. */
 	teleport(to: Vec3): void;
 	/** Shove, e.g. knockback from combat/. */
@@ -41,6 +43,8 @@ export interface Damageable {
 	aim?(): { x: number; z: number; r: number } | null;
 	/** Whether its red ring is out now, for a blow on its way: world/ turns its mark at the edge of the screen red (#651). */
 	windingUp?(): boolean;
+	/** Whether an enemy is up and about, not standing idle where it was left. Without it, it counts as awake: hud/ hides the "Cut" cap for it. */
+	awake?(): boolean;
 	maxHealth: number;
 	/** Current health. combat/ writes this. */
 	health: number;
@@ -136,7 +140,9 @@ export class Entities {
 	washed: ((at: { x: number; z: number }) => { x: number; z: number }) | null = null;
 	/** What the follow camera frames beside the heir, and how, while something bigger than a fight goes on. camera/ eases to it, and back once it is null. */
 	view: View | null = null;
-	/** Nothing can be used and no prompt shows: there is something more pressing to do. */
+	/** Something in this room has noticed the heir, or a shot is still in the air. Written by enemies/ each step. */
+	foesAwake = false;
+	/** Something is more pressing than getting about: nothing can be used, no prompt shows, and the heir never hits their stride. Any system may set it. */
 	hurried = false;
 	/** Whether a spot in that room has dry floor: not water, a hole or a plank that broke. Written by world/. */
 	dry: ((x: number, z: number) => boolean) | null = null;

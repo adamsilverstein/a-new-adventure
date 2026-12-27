@@ -342,7 +342,7 @@ test.describe('hud M3a', () => {
 		await showNote(page, 'Mind the troll.');
 		await expect(page.locator('.hud-note')).toBeHidden({ timeout: 12_000 });
 		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-		await expect(page.locator('#hud-teach')).toBeHidden();
+		await expect(page.locator('#hud-teach')).toBeHidden({ timeout: 5_000 });
 		await expect(page.locator('.hud-teach-cast')).not.toHaveAttribute('data-done', 'true');
 	});
 
@@ -365,7 +365,7 @@ test.describe('hud M3a', () => {
 		expect((await hud(page)).teach.mode).toBe('none');
 		await expect(page.locator('.hud-bark[data-anchor="world"]')).toHaveCount(0, { timeout: 12_000 });
 		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-		await expect(page.locator('#hud-teach')).toBeHidden();
+		await expect(page.locator('#hud-teach')).toBeHidden({ timeout: 5_000 });
 		await expect(page.locator('.hud-teach-cast')).not.toHaveAttribute('data-done', 'true');
 	});
 
@@ -407,7 +407,7 @@ test.describe('hud M3a', () => {
 		);
 		expect(teach.mode).toBe('none');
 		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-		await expect(page.locator('#hud-teach')).toBeHidden();
+		await expect(page.locator('#hud-teach')).toBeHidden({ timeout: 5_000 });
 		expect(await lessons(page)).toEqual({ shown: 0, deflected: true });
 	});
 

@@ -108,6 +108,8 @@ export class Entities {
 	player: PlayerHandle | null = null;
 	/** Room the heir is in. Written by world/ on room:entered. */
 	currentRoomId: RoomId | null = null;
+	/** Something in this room has noticed the heir, or a shot is still in the air. Written by enemies/ each step. */
+	foesAwake = false;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
 }

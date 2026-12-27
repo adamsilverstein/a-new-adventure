@@ -341,6 +341,49 @@ for (const phase of ['roar', 'wave'])
 		expect((await doors(page)).shut).toEqual(before);
 	});
 
+test('the river keeps what lies on its bed when the heir leaves before the wave has gone by, and nothing else', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-gold');
+	/** Five coins on the bed and five on the bank, out of reach, then away. What that adds to the pouch. */
+	const leave = () =>
+		game(page, (g) => {
+			g.ctx.entities.player.teleport({ x: 8, y: 0, z: 4 });
+			g.emit('loot:strew', { sourceId: 'test', settle: 0, piles: [-3, -2, -1, 0, 1].flatMap((x) => [{ position: { x, y: 0, z: -5.5 }, value: 1 }, { position: { x, y: 0, z: 0 }, value: 1 }]) });
+			g.step(30);
+			const had = g.pouch;
+			g.do('enterRoom', 'stepping-stones');
+			return g.pouch - had;
+		});
+	const back = async () => {
+		await game(page, (g) => {
+			g.do('enterRoom', 'willow-gate', 'east');
+			g.do('clearEnemies');
+			g.do('armEbb');
+			g.ctx.entities.player.teleport({ x: 0.5, y: 0, z: -2.2 });
+		});
+		await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
+	};
+	// Well away from the river's own coins: one on its way to the heir is theirs.
+	await put(page, 8, 4);
+	await playTo(page, 'open');
+	expect(await leave()).toBe(5);
+	await back();
+	await put(page, 8, 4);
+	await playTo(page, 'wave');
+	expect(await leave()).toBe(5);
+	// Once it has gone by, and in any other room, everything comes along.
+	await back();
+	await playTo(page, 'settle');
+	expect(await game(page, (g) => {
+		g.ctx.entities.player.teleport({ x: 8, y: 0, z: 4 });
+		g.emit('loot:strew', { sourceId: 'test', settle: 0, piles: [-3, -2, -1, 0, 1].map((x) => ({ position: { x, y: 0, z: 0 }, value: 1 })) });
+		g.step(30);
+		const had = g.pouch;
+		g.do('enterRoom', 'stepping-stones');
+		return g.pouch - had;
+	})).toBeGreaterThanOrEqual(5);
+});
+
 test('leaving, dying and pausing in the middle of it all leave a river that runs', async ({ page }) => {
 	test.slow();
 	await boot(page, 'ebb-cut-short');

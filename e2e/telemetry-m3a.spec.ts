@@ -149,7 +149,6 @@ test('the toll: a short pouch, a talk the player started, then paying', async ({
 });
 
 test('the fight: timed to the kneel with its slams, then spared by stepping off the deck', async ({ page }) => {
-	test.setTimeout(60_000);
 	await atBridge(page, 'telemetry-fight', 0);
 	// As troll-memory.spec.ts: a big blow whenever its club is stuck or it recovers from a throw.
 	await page.evaluate(() => {

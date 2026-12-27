@@ -91,7 +91,8 @@ test('a tree in front of the kneeling heir fades, and the thanks in the village 
 			const bark = [...document.querySelectorAll('.hud-bark')].find((e) => e.textContent!.includes('stopped for me'));
 			const box = bark?.getBoundingClientRect();
 			const [heir] = g.hud.bodies;
-			if (box && box.width > 0 && heir) {
+			// In its first frame a bubble is not placed yet, and not to be seen.
+			if (bark && box && box.width > 0 && Number(getComputedStyle(bark).opacity) > 0 && heir) {
 				seen.frames++;
 				const face = heir.top + (heir.bottom - heir.top) / 3;
 				if (box.left < heir.right && heir.left < box.right && box.top < heir.bottom && face < box.bottom) seen.over++;

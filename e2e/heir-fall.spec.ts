@@ -197,7 +197,8 @@ test('the next heir brings the colour back', async ({ page }) => {
 			if (i === 45 || i === 48) g.press('interact', i === 45);
 			window.__run(1);
 		}
-		window.__run(4);
+		// Past the new room's fade from black, which would pass for grey.
+		window.__run(12);
 	});
 	expect((await colours(page)).coloured).toBeLessThan(0.1);
 	await page.evaluate(() => window.__run(80));

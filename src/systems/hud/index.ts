@@ -1143,6 +1143,9 @@ export function createHudSystem(): GameSystem {
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) {
 				itemEl.hidden = true;
 				if (noteWaits) openNote();
+				// A place line that waited for it takes the column now, not after a frame of the panel.
+				drawCaptions();
+				holdTeach();
 			}
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.

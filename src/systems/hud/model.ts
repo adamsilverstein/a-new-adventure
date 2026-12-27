@@ -261,7 +261,7 @@ export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
-/** Where the ancestor's letter stands (#634). */
+/** Where the ancestor's letter stands (#634), or a fighting lesson's line (#664). */
 export interface LetterPlace {
 	at: 'foot' | 'head';
 	shown: boolean;

@@ -43,8 +43,10 @@ export interface SurprisesSlice {
 	last: { event: SurpriseKind; roomId: RoomId } | null;
 	/** The last traveller met. They outlive the heir who met them. */
 	traveller?: TravellerRecord | null;
-	/** What the last runaway got away with, until a later heir finds it. */
-	hoard?: Hoard | null;
+	/** The life each kind was last met in. */
+	met?: Partial<Record<SurpriseKind, number>>;
+	/** What runaways got away with, each until a later heir finds it. */
+	hoards?: Hoard[];
 }
 
 /** A chest dropped in the hedge, half empty. */
@@ -91,9 +93,15 @@ const WEIGHTS: readonly [SurpriseKind, number][] = [
 	['runaway', 1],
 ];
 
+/** Lives without a kind after which it is that kind's turn, so a family meets them all. */
+const OVERDUE = 4;
+
 /** The surprise this heir's life holds: never what the family met last, and no traveller for the first heir, who has nobody to tell them how it ends. */
-export function pickSurprise(seed: number, generation: number, last: SurpriseKind | null): SurpriseKind {
+export function pickSurprise(seed: number, generation: number, last: SurpriseKind | null, met: SurprisesSlice['met'] = {}): SurpriseKind {
 	const open = WEIGHTS.filter(([kind]) => kind !== last && (generation > 1 || kind !== 'traveller'));
+	const without = (kind: SurpriseKind) => generation - (met[kind] ?? 0);
+	const due = open.map(([kind]) => kind).filter((kind) => without(kind) > OVERDUE);
+	if (due.length) return due.reduce((a, b) => (without(b) > without(a) ? b : a));
 	let roll = new Rng(seed).fork(`surprise-kind:${generation}`).next() * open.reduce((sum, [, w]) => sum + w, 0);
 	return (open.find(([, w]) => (roll -= w) < 0) ?? open[0]!)[0];
 }

@@ -3,7 +3,7 @@ import { t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS } from '../world/rooms';
 import { floorSpots, type Spot } from '../world/rooms/danger';
-import { nearest, searchRoute, type Route } from './route';
+import { lieDry, nearest, searchRoute, type Route } from './route';
 import type { Hoard, SurprisesSlice } from './rules';
 import type { Stage } from './stage';
 import { createHoardView, createRunawayView, type HoardView, type RunawayView } from './runaway-view';
@@ -51,10 +51,23 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 	let view: RunawayView | null = null;
 	/** Looking for its way across, a little in each step. */
 	let search: ReturnType<typeof searchRoute> | null = null;
-	let hoard: { at: Spot; view: HoardView | null } | null = null;
+	/** Those in this room, for this heir to find. */
+	let found: { hoard: Hoard; at: Spot; view: HoardView | null }[] = [];
+	/** Steps until the save, once loot/ has counted the coins just given. */
+	let owed = 0;
 
 	const generation = () => ctx.kingdom.get().generation;
 	const heir = () => ctx.entities.player?.position ?? { x: 0, z: 0 };
+
+	const dry = (x: number, z: number) => ctx.entities.dry?.(x, z) ?? true;
+
+	/** Coins handed over: saved once they are in loot/'s count, so a crash in between leaves them where they were. */
+	function pay(hoard: Hoard | null, value: number, position: { x: number; y: number; z: number }, sourceId: string): void {
+		const s = slice();
+		s.hoards = (s.hoards ?? []).filter((h) => h !== hoard);
+		owed = 2;
+		ctx.bus.emit('loot:give', { value, position, sourceId });
+	}
 
 	function say(id: string, params: Record<string, string> = {}): void {
 		const { x, z } = heir();
@@ -67,7 +80,7 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 		const { seed, heir: who } = ctx.kingdom.get();
 		if (!room) return false;
 		const { x, z } = heir();
-		search ??= searchRoute(room, stateId, { x, z }, seed + generation(), stage()?.sees);
+		search ??= searchRoute(room, stateId, { x, z }, seed + generation(), stage()?.sees, dry);
 		const { done, value: route } = search.next();
 		if (!done) return null;
 		search = null;
@@ -78,7 +91,8 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 		s.done = true;
 		s.last = { event: 'runaway', roomId };
 		// Saved as if it had got away, which is what a reload in the middle of the chase comes to.
-		s.hoard = { generation: generation(), heir: who.name, roomId, x: end.x, z: end.z, coins: RUNAWAY.left };
+		const lost: Hoard = { generation: generation(), heir: who.name, roomId, x: end.x, z: end.z, coins: RUNAWAY.left };
+		(s.hoards ??= []).push(lost);
 		ctx.kingdom.save();
 		const first = route.path[1]!;
 		const r: Run = (run = { roomId, route, at: 0, x: route.from.x, z: route.from.z, facing: Math.atan2(first.x - route.from.x, first.z - route.from.z), clink: 0, loaded: true, remove: () => {} });
@@ -93,7 +107,7 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 			maxHealth: 1,
 			health: 1,
 			position: () => ({ x: r.x, y: 0.7, z: r.z }),
-			onDeath: () => drop(r),
+			onDeath: () => drop(r, lost),
 		});
 		ready();
 		stage()?.burst(route.from, first);
@@ -104,13 +118,11 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 	}
 
 	/** Struck: the chest is the heir's, and it runs on without. */
-	function drop(r: Run): void {
+	function drop(r: Run, lost: Hoard): void {
 		r.loaded = false;
 		r.remove();
-		slice().hoard = null;
-		ctx.kingdom.save();
 		view?.drop();
-		ctx.bus.emit('loot:give', { value: RUNAWAY.coins, position: { x: r.x, y: 1.1, z: r.z }, sourceId: 'surprise:runaway' });
+		pay(lost, RUNAWAY.coins, { x: r.x, y: 1.1, z: r.z }, 'surprise:runaway');
 		ctx.bus.emit('surprise:ended', { event: 'runaway', roomId: r.roomId, generation: generation(), won: true });
 	}
 
@@ -156,8 +168,8 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 	}
 
 	function putAway(): void {
-		hoard?.view?.dispose();
-		hoard = null;
+		for (const f of found) f.view?.dispose();
+		found = [];
 	}
 
 	function leave(): void {
@@ -168,15 +180,18 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 		putAway();
 	}
 
-	/** What got away from an earlier heir, where it dived into the hedge, or on the nearest floor if the room has changed. */
+	/** What got away from an earlier heir, where it dived into the hedge, or on the nearest dry floor if the room has changed. */
 	function enter(roomId: RoomId, stateId: RoomStateId): void {
 		leave();
-		const h: Hoard | null = slice().hoard ?? null;
 		const room = ROOMS[roomId];
-		if (!h || !room || h.roomId !== roomId || h.generation >= generation()) return;
-		const gap = (p: Spot) => Math.hypot(p.x - h.x, p.z - h.z);
-		const at = floorSpots(room, room.states[stateId] ?? room.states.base).reduce<Spot | null>((best, p) => (best && gap(best) <= gap(p) ? best : p), null) ?? h;
-		hoard = { at, view: ctx.scene ? createHoardView(ctx.scene, at) : null };
+		const here = (slice().hoards ?? []).filter((h) => h.roomId === roomId && h.generation < generation());
+		if (!room || !here.length) return;
+		const floor = floorSpots(room, room.states[stateId] ?? room.states.base).filter((p) => lieDry(dry, p));
+		found = here.map((hoard) => {
+			const gap = (p: Spot) => Math.hypot(p.x - hoard.x, p.z - hoard.z);
+			const at = floor.reduce<Spot>((best, p) => (gap(p) < gap(best) ? p : best), floor[0] ?? hoard);
+			return { hoard, at, view: ctx.scene ? createHoardView(ctx.scene, at) : null };
+		});
 	}
 
 	/** Have its body ready in a room it may cross, so nothing is first drawn as it breaks out. */
@@ -186,14 +201,14 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 
 	function update(dt: number): void {
 		if (run && !held()) step(run, dt);
-		const h = slice().hoard;
-		if (!hoard || !h || held() || Math.hypot(heir().x - hoard.at.x, heir().z - hoard.at.z) > RUNAWAY.reach) return;
-		const { x, z } = hoard.at;
-		slice().hoard = null;
-		ctx.kingdom.save();
-		putAway();
-		ctx.bus.emit('loot:give', { value: h.coins, position: { x, y: 0.6, z }, sourceId: 'surprise:hoard' });
-		say('surprise.runaway.found', { name: h.heir });
+		if (owed > 0 && --owed === 0) ctx.kingdom.save();
+		if (!found.length || held()) return;
+		const near = found.find(({ at }) => Math.hypot(heir().x - at.x, heir().z - at.z) <= RUNAWAY.reach);
+		if (!near) return;
+		found = found.filter((f) => f !== near);
+		near.view?.dispose();
+		pay(near.hoard, near.hoard.coins, { x: near.at.x, y: 0.6, z: near.at.z }, 'surprise:hoard');
+		say('surprise.runaway.found', { name: near.hoard.heir });
 	}
 
 	return {
@@ -205,8 +220,8 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 		update,
 		frame(dt: number): void {
 			if (run) view?.frame(dt, run);
-			hoard?.view?.frame(dt, ctx.camera);
+			for (const f of found) f.view?.frame(dt, ctx.camera);
 		},
-		stats: () => ({ run: run && { x: run.x, z: run.z, loaded: run.loaded, facing: run.facing, route: run.route }, hoard: hoard && { ...hoard.at } }),
+		stats: () => ({ run: run && { x: run.x, z: run.z, loaded: run.loaded, facing: run.facing, route: run.route }, hoard: found[0] ? { x: found[0].at.x, z: found[0].at.z } : null }),
 	};
 }

@@ -1,3 +1,4 @@
+import type { SurpriseKind } from '@core/events';
 import { describe, expect, it } from 'vitest';
 import { isAdded } from '@core/danger';
 import type { RoomStateId } from '@core/types';
@@ -82,6 +83,22 @@ describe('which surprise a life holds', () => {
 		expect(share('traveller')).toBeCloseTo(0.25, 1);
 		expect(share('runaway')).toBeCloseTo(0.25, 1);
 		expect(picks).toEqual(Array.from({ length: 1200 }, (_, i) => pickSurprise(i, 2, null)));
+	});
+
+	it('is never the same twice running, and brings each kind within six lives, with the river drawing back now and then', () => {
+		for (const ebbs of [false, true])
+			for (let seed = 1; seed <= 300; seed++) {
+				const met: Record<string, number> = {};
+				let last: SurpriseKind | null = null;
+				for (let g = 1; g <= 40; g++) {
+					// ebb/ takes a life of its own accord, never two running.
+					const kind: SurpriseKind = ebbs && g % 5 === seed % 5 ? 'ebb' : pickSurprise(seed, g, last, met);
+					expect(kind, `seed ${seed} life ${g}`).not.toBe(last);
+					last = kind;
+					met[kind] = g;
+					for (const k of ['ambush', 'traveller', 'runaway']) expect(g - (met[k] ?? 0), `seed ${seed} life ${g} without ${k}`).toBeLessThanOrEqual(ebbs ? 6 : 5);
+				}
+			}
 	});
 
 	it('is an ambush or a runaway for the first heir', () => {

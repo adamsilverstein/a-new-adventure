@@ -7,9 +7,9 @@ One event in each life that isn't on the map (#588). There are three kinds here:
 | Emits | `doors:shut` (world/ drops planks across the open doors, or lifts them), `enemy:reinforce` (enemies/ brings a wave in), `surprise:warned` (world/ leans the grass in), `surprise:called-off` (it came to nothing before the doors slammed), `surprise:started`, `surprise:ended`, `heal:request` (a heart for a win), `hearts:give` (combat/ takes the heart the traveller needs), `loot:give` (the purse, and what was in the runaway's chest), `cinematic:request`, `fx:sound`, `bark:show`, `fx:shake`, `fx:impact` |
 | Consumes | `hearts:given`, `kingdom:reset`, `surprise:started`, `room:entered`, `room:exited`, `player:died`, `chest:opened`, `item:granted`, `cinematic:started`, `cinematic:ended`, `generation:started`, `intro:finished`, `run:started`, `enemy:telegraph`, `player:damaged` |
 | Reads | `world/rooms` data, `ctx.entities` (the heir, and who is left alive), the danger level |
-| Writes | `kingdom.systems.surprises`: rooms walked into this life, whether it has happened, the last one, the last traveller met, and what the last runaway got away with |
+| Writes | `kingdom.systems.surprises`: rooms walked into this life, whether it has happened, the last one, the last traveller met, the life each kind was last met in, and what runaways got away with |
 
-- **Which:** `pickSurprise`, by seed and generation: an ambush half the time, else a traveller or a runaway, never the kind the family met last, and never a traveller for the first heir.
+- **Which:** `pickSurprise`, by seed and generation: an ambush half the time, else a traveller or a runaway, never the kind the family met last, and never a traveller for the first heir. A kind the family has gone more than four lives without comes next, so each comes round within six.
 - **When:** after 1 to 4 rooms that could hold it, picked by seed and generation, it is armed in every such room until it springs. So it finds every heir who goes on, wherever they go. It never springs in the same room two lives running, and a reload doesn't bring a second one.
 - **Where:** `mayAmbush`: forest and river rooms with nobody living in them, no guardian, no tank, no seal, no stash and nothing being taught.
 - **One big surprise a life:** `surprise:started` for any other event (the river drawing back, ebb/) marks this life's as done, so no ambush follows it. ebb/ does the same the other way round.
@@ -35,8 +35,8 @@ One event in each life that isn't on the map (#588). There are three kinds here:
 - **Not a fight:** it is a `breakable`, so no alarm, no mark at the edge of the screen and no "room not clear". It is outlined in gold, where everything that attacks is outlined in blue, and its coins clink as it runs.
 - **One blow**, dash or spell and it drops the chest for `coins`, and runs on without.
 - **Catching it:** it does 6 m/s to the heir's 7. Scripted heirs on a touch stick who start late and steer badly catch about half; ones who know the controls nearly all.
-- **The way** (`runawayRoute` in [`route.ts`](route.ts)): out of a hedge on screen, 1.8 to 4.5 m past the heir, over floor they can walk on, and never into the near hedge, where the chest would lie under the foot of the screen, nor into water or behind anything tall. With no such way from where they stand, it looks again a second later.
-- **If it gets away**, half the coins lie where it dived in, under a glint, for the first later heir who comes by. That is saved as it breaks out, so a reload, a death or walking out in the middle counts as got away.
+- **The way** (`runawayRoute` in [`route.ts`](route.ts)): out of a hedge on screen, 1.8 to 4.5 m past the heir, over floor they can walk on, and never into the near hedge, where the chest would lie under the foot of the screen, nor behind anything tall. It starts and ends on dry ground (`ctx.entities.dry`). With no such way from where they stand, it looks again a second later.
+- **If it gets away**, half the coins lie where it dived in, under a glint, for the first later heir who comes by, on the nearest dry floor if the room has flooded since. Every chest that got away is kept until it is found, and one that is won or found is only saved as gone once loot/ has the coins. Getting away is saved as it breaks out, so a reload, a death or walking out in the middle counts as got away.
 
 What the ambush looks like is [`stage.ts`](stage.ts): four instanced draws and one dark overlay, all empty until it springs.
 

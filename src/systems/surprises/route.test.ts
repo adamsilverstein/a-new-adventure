@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ROOMS, arrival } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
 import { SURPRISE, mayAmbush } from './rules';
-import { inSight, lengthOf, nearest, runawayRoute } from './route';
+import { inSight, lengthOf, lieDry, nearest, runawayRoute } from './route';
 
 const places = Object.values(ROOMS).flatMap((room) => Object.keys(room.states).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
 
@@ -13,8 +13,11 @@ function heirs({ room, s }: (typeof places)[number]) {
 	return spots.filter((_, i) => i % Math.max(1, Math.floor(spots.length / 6)) === 0);
 }
 
+/** As world/ answers for `ctx.entities.dry`. */
+const dryIn = ({ room, s }: (typeof places)[number]) => (x: number, z: number) => !room.states[s]!.blocks.some((b) => (b.kind === 'water' || b.kind === 'gap') && Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2);
+
 describe('the way a runaway takes', () => {
-	const all = places.flatMap((p) => heirs(p).map((heir, i) => ({ ...p, heir, route: runawayRoute(p.room, p.s, heir, i + 1) })));
+	const all = places.flatMap((p) => heirs(p).map((heir, i) => ({ ...p, heir, route: runawayRoute(p.room, p.s, heir, i + 1, undefined, dryIn(p)) })));
 
 	it('goes past the heir over open floor, from one hedge to another', () => {
 		for (const { room, s, heir, route } of all) {
@@ -25,6 +28,7 @@ describe('the way a runaway takes', () => {
 			expect(nearest(route.path, heir), at).toBeGreaterThanOrEqual(1.8);
 			expect(nearest(route.path, heir), at).toBeLessThanOrEqual(4.5);
 			expect(route.to.z, at).toBeLessThan(room.size.depth / 2 - 3.9);
+			for (const p of [route.path[0]!, route.path.at(-1)!]) expect(lieDry(dryIn({ room, s }), p), at).toBe(true);
 			expect(inSight(room.states[s]!, route.path.at(-1)!), at).toBe(true);
 			expect(lengthOf(route.path), at).toBeGreaterThanOrEqual(9);
 			for (const d of room.doors) expect(Math.hypot(arrival(room, d).x - route.to.x, arrival(room, d).z - route.to.z), at).toBeGreaterThan(1);

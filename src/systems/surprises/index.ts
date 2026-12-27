@@ -241,7 +241,7 @@ export function createSurprisesSystem(): GameSystem {
 				const s = slice();
 				if (s.done) return;
 				const save = c.kingdom.get();
-				const next = pickSurprise(save.seed, save.generation, s.last?.event ?? null);
+				const next = pickSurprise(save.seed, save.generation, s.last?.event ?? null, s.met);
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
 				if (next === 'traveller') {
 					const seat = seatFor(ROOMS[roomId]!, stateId);
@@ -263,8 +263,9 @@ export function createSurprisesSystem(): GameSystem {
 				end(false);
 			});
 			// One big surprise in a life (#588): the river drew back for this heir, so nobody lies in wait.
-			c.bus.on('surprise:started', ({ event }) => {
-				if (event !== 'ebb') return;
+			c.bus.on('surprise:started', ({ event, generation }) => {
+				(slice().met ??= {})[event] = generation;
+				if (event !== 'ebb') return c.kingdom.save();
 				armed = null;
 				slice().done = true;
 				c.kingdom.save();

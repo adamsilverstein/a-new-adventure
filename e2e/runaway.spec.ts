@@ -4,7 +4,7 @@ import { bootGame, expect, test } from './game';
 /** The runaway (#588) in the real game: a chest crosses the room on something's back, and one blow gets it. */
 interface Hook {
 	enemies: unknown[];
-	surprise: { runaway: { run: { x: number; z: number; facing: number; loaded: boolean } | null; hoard: { x: number; z: number } | null }; done: boolean; hoard: { coins: number } | null };
+	surprise: { runaway: { run: { x: number; z: number; facing: number; loaded: boolean } | null; hoard: { x: number; z: number } | null }; done: boolean; hoards?: { coins: number }[] };
 	ctx: {
 		time: { speed: number };
 		run: { hearts: number; pouch: number };
@@ -19,7 +19,7 @@ interface Hook {
 const look = (page: Page) =>
 	page.evaluate(() => {
 		const { surprise, ctx, enemies } = window.__game as unknown as Hook;
-		return { run: surprise.runaway.run, glint: surprise.runaway.hoard, left: surprise.hoard?.coins ?? null, hearts: ctx.run.hearts, pouch: ctx.run.pouch, foes: enemies.length };
+		return { run: surprise.runaway.run, glint: surprise.runaway.hoard, left: surprise.hoards?.[0]?.coins ?? null, hearts: ctx.run.hearts, pouch: ctx.run.pouch, foes: enemies.length };
 	});
 
 /** A cleared room with one about to break out, and time at a stand once it has. */
@@ -80,7 +80,7 @@ test('what gets away lies in the leaves for the next heir, through a reload', as
 	expect(await look(page)).toMatchObject({ run: null, left: 12, pouch: 0 });
 
 	await page.goto(page.url().replace('&fresh=1', ''));
-	await page.waitForFunction(() => (window.__game as unknown as Hook | undefined)?.surprise?.hoard);
+	await page.waitForFunction(() => (window.__game as unknown as Hook | undefined)?.surprise?.hoards?.length);
 	const glint = await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;
 		g.ctx.kingdom.update((s) => void s.generation++);

@@ -10,6 +10,8 @@ const RUN = { from: [4, 8], pass: [1.8, 4.5], best: 2.4, length: [9, 22], hedge:
 /** Grid of `floorSpots`. */
 const CELL = 0.5;
 
+type Dry = (x: number, z: number) => boolean;
+
 export interface Route {
 	/** The place in the hedge it breaks out of, and the one it dives into. */
 	from: Spot;
@@ -46,16 +48,18 @@ function straight(floor: ReadonlyMap<number, Spot>, a: Spot, b: Spot): boolean {
 	return true;
 }
 
-/** Whether something dropped here can be found: on dry ground, with nothing tall between it and the camera. */
+/** Whether something dropped here can be found: nothing tall stands between it and the camera. */
 export function inSight(state: RoomStateDef, p: Spot): boolean {
 	if (behindProp(state, p)) return false;
 	return state.blocks.every((b) => {
 		const [side, off] = [Math.abs(p.x - b.x) - b.w / 2, b.z - b.d / 2 - p.z];
-		if (b.kind === 'water') return side > RUN.dry || Math.abs(p.z - b.z) - b.d / 2 > RUN.dry;
 		// The camera looks down from the near side, so a block hides a little less than its own height of floor behind it.
 		return !HIGH.has(b.kind) || side > 0.6 || off < 0 || off > (b.h ?? 3) * 0.8;
 	});
 }
+
+/** Whether a chest lies wholly on dry ground here. `dry` is `ctx.entities.dry`. */
+export const lieDry = (dry: Dry, { x, z }: Spot) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => dry(x + dx! * RUN.dry, z + dz! * RUN.dry));
 
 /** The way cut down to its corners. */
 function pull(floor: ReadonlyMap<number, Spot>, way: Spot[]): Spot[] {
@@ -82,15 +86,15 @@ export const lengthOf = (path: readonly Spot[]) => path.slice(1).reduce((sum, p,
 
 /**
  * A runaway's way across a room: out of a hedge the heir can see, past them near enough to be caught, and
- * into another. Only over floor the heir can walk to. Null where no such way exists from here.
+ * into another, both on dry ground. Only over floor the heir can walk to. Null where no such way exists from here.
  * It is a long search for one frame, so it stops for breath after each start it tries.
  */
-export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true): Generator<undefined, Route | null> {
+export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true, dry: Dry = () => true): Generator<undefined, Route | null> {
 	const state = room.states[stateId] ?? room.states.base;
 	const spots = floorSpots(room, state, heir);
 	const floor = new Map(spots.map((p) => [key(p.x, p.z), p]));
 	const rng = new Rng(seed).fork(`runaway:${room.id}`);
-	const edge = spots.map((p) => ({ p, ...hedgeBy(room, state.blocks, p) })).filter((e) => e.gap <= RUN.hedge && !byDoor(room, e.from));
+	const edge = spots.map((p) => ({ p, ...hedgeBy(room, state.blocks, p) })).filter((e) => e.gap <= RUN.hedge && !byDoor(room, e.from) && lieDry(dry, e.p));
 	const starts = edge.filter(({ p, from }) => gap(p, heir) >= RUN.from[0] && gap(p, heir) <= RUN.from[1] && sees(from));
 	let best: { route: Route; score: number } | null = null;
 	yield;

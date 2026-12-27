@@ -56,6 +56,8 @@ function setup(storage = new MemoryStorage()) {
 				kingdom.update((s) => void s.generation++);
 			}
 		},
+		dry: (fn: (x: number, z: number) => boolean) => void (entities.dry = fn),
+		glint: () => (debug.snapshot().surprise as { runaway: { hoard: { x: number; z: number } | null } }).runaway.hoard,
 		beast: () => entities.damageables.all().find((d) => d.subkind === 'runaway'),
 		blow() {
 			const b = this.beast()!;
@@ -97,8 +99,7 @@ describe('a runaway', () => {
 		expect(g.log).toHaveLength(3);
 		g.next();
 		g.enter();
-		const at = g.slice().hoard;
-		expect(at).toBeNull();
+		expect(g.slice().hoards).toEqual([]);
 	});
 
 	it('leaves half for the next heir where it went, once, and through a reload', () => {
@@ -106,7 +107,7 @@ describe('a runaway', () => {
 		const g = setup(storage);
 		g.due();
 		g.run(9);
-		const { x, z, coins } = g.slice().hoard!;
+		const { x, z, coins } = g.slice().hoards![0]!;
 		expect(coins).toBe(RUNAWAY.coins / 2);
 		// Not for the one it got away from.
 		g.enter();
@@ -132,7 +133,7 @@ describe('a runaway', () => {
 		const g = setup(storage);
 		g.due();
 		g.run(1);
-		expect(setup(storage).slice()).toMatchObject({ done: true, last: { event: 'runaway' }, hoard: { coins: RUNAWAY.left } });
+		expect(setup(storage).slice()).toMatchObject({ done: true, last: { event: 'runaway' }, hoards: [{ coins: RUNAWAY.left }] });
 		g.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId: ROOM, sourceId: '' });
 		expect(g.log).toEqual(['started runaway', 'got away']);
 		expect(g.beast()).toBeUndefined();
@@ -158,5 +159,53 @@ describe('a runaway', () => {
 		g.due();
 		g.run(0.8);
 		expect(g.log).toEqual(['started runaway']);
+	});
+
+	it('keeps every chest that got away, however many', () => {
+		const g = setup();
+		g.due();
+		g.run(9);
+		g.next();
+		g.due();
+		g.run(9);
+		expect(g.slice().hoards).toHaveLength(2);
+		const spots = g.slice().hoards!.map(({ x, z }) => ({ x, z }));
+		g.log.length = 0;
+		g.next();
+		g.enter();
+		for (const { x, z } of spots) {
+			g.player.position.set(x, 0, z);
+			g.run(0.2);
+		}
+		expect(g.log).toEqual([`coins ${RUNAWAY.left}`, `coins ${RUNAWAY.left}`]);
+		expect(g.slice().hoards).toEqual([]);
+	});
+
+	it('saves only once loot/ has the coins, so a crash as they are handed over loses none', () => {
+		const storage = new MemoryStorage();
+		const g = setup(storage);
+		g.due();
+		g.run(1);
+		g.blow();
+		expect(setup(storage).slice().hoards).toHaveLength(1);
+		g.run(0.1);
+		expect(setup(storage).slice().hoards).toEqual([]);
+	});
+
+	it('never drops a chest in water, nor leaves it there when the room floods', () => {
+		const g = setup();
+		// All but the west half is under water.
+		g.dry((x) => x < 0);
+		g.due();
+		g.run(3);
+		expect(g.log).toEqual([]);
+		g.dry(() => true);
+		g.run(10);
+		const { x } = g.slice().hoards![0]!;
+		const side = Math.sign(x) || 1;
+		g.dry((at) => at * side < 0);
+		g.next();
+		g.enter();
+		expect(g.glint()!.x * side).toBeLessThan(0);
 	});
 });

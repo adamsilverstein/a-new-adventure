@@ -1238,6 +1238,7 @@
 	}
 
 	.hud-death[data-side='top'] {
+		align-self: center;
 		margin-block: 0 auto;
 	}
 

@@ -229,8 +229,13 @@ const PAINT = /* glsl */ `
 	// A gust darkens open water as it crosses.
 	float gust = windGust(waterAt) * windStrength;
 	water *= 1.0 - 0.14 * gust * (1.0 - slope);
+	float lane = 0.0;
+	#ifdef USE_FOG
+		if (atmOn > 0.5) lane = atmLaneAt(vec3(waterAt.x, 0.0, waterAt.y));
+	#endif
 	float ripple = mix(crisp(ripplesAlong(waterAt.xy, t)), crisp(ripplesAlong(waterAt.yx, t)), turnZ);
-	water = mix(water, rimColour * 1.45, ripple * (0.42 + 0.25 * gust));
+	// Where the light lies across a current its strokes would cross the ripples like a weave.
+	water = mix(water, rimColour * 1.45, ripple * (0.42 + 0.25 * gust) * (1.0 - 0.75 * lane * turnZ));
 	// Foam: a broken line against every edge, and a thinner one just off it, both carried along.
 	// Measured across both axes, so it breaks up along a bank whichever way that runs.
 	vec2 q = waterAt * mat2(0.8, 0.6, -0.6, 0.8);
@@ -258,14 +263,14 @@ const PAINT = /* glsl */ `
 	#ifdef USE_FOG
 	if (atmOn > 0.5) {
 		// The strong light lies on the water as a path of short bright strokes, closest together down its middle.
-		float lane = atmLaneAt(vec3(waterAt.x, 0.0, waterAt.y));
 		vec2 cells = waterAt / atmCell;
-		float wide = lane * lane * (0.6 + 0.4 * gust);
-		// Fewer and shorter towards the sides, as the light comes off fewer ripples there.
+		// In loose patches that come and go, and few where the water is deep or runs away from the camera: a row of strokes across a channel looks like a way over.
+		float patchy = smoothstep(0.42, 0.62, texture2D(atmNoise, (waterAt * vec2(0.6, 1.0) + vec2(t * 0.25, 0.0)) / 15.0).r);
+		float wide = lane * lane * patchy * (0.6 + 0.4 * gust) * (1.0 - 0.45 * turnZ) * mix(0.55, 1.0, seeThrough);
 		float strokes = max(
 			crisp(ripplesAlong(vec2(waterAt.x * 1.1, waterAt.y * 1.15), t * 1.3) + 0.024 * wide - 0.026),
 			0.7 * crisp(ripplesAlong(vec2(waterAt.x * 1.5 + 4.0, waterAt.y * 1.6 + 9.0), t * 1.7) + 0.016 * wide - 0.027));
-		shine += atmLaneColor * lane * (0.06 + 0.5 * strokes);
+		shine += atmLaneColor * lane * (0.05 + 0.5 * strokes);
 		float chop = texture2D(atmNoise, vec2(waterAt.x * 0.55, waterAt.y * 2.6 + t * 0.3) / 5.0).r;
 		// Lamps and lit windows stand on it as broken streaks reaching towards the eye.
 		for (int i = 0; i < ${MAX_GLOWS}; i++) {

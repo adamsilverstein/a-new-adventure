@@ -52,11 +52,11 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D): 
 			const panes = o.userData.panes as Pane[] | undefined;
 			if (!panes?.length) return;
 			const wall = o.children.find((c): c is Mesh => c instanceof Mesh)!;
-			// One light for each wall with windows, a step out from the middle of them.
+			// One light for each wall with windows, a step out and low, where it falls on the ground and not on the eaves.
 			const walls = new Map<number, Pane[]>();
 			for (const p of panes) walls.set(p.yaw ?? 0, [...(walls.get(p.yaw ?? 0) ?? []), p]);
 			for (const [yaw, row] of walls) {
-				const at = new Vector3(Math.sin(yaw) * 0.7, 0, Math.cos(yaw) * 0.7);
+				const at = new Vector3(Math.sin(yaw) * 0.9, -0.7, Math.cos(yaw) * 0.9);
 				for (const p of row) at.addScaledVector(new Vector3(p.x, p.y, p.z), 1 / row.length);
 				o.localToWorld(at);
 				glows.push({ x: at.x, y: at.y, z: at.z, reach: 5.5, color: LAMP, strength: 1.5, flame: true });

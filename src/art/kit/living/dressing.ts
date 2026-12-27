@@ -7,6 +7,8 @@ import type { ShoreLine } from './shore';
 
 /** Water's surface, metres: where reeds stand up out of it. */
 const SURFACE = { deep: -0.26, ford: -0.1, pit: 0 } as const;
+/** How much further down things standing in water reach, so nothing hangs in the air when a river draws back. */
+const SUNK = 0.22;
 
 export interface Dressing {
 	lines: readonly ShoreLine[];
@@ -45,10 +47,11 @@ export function dressShore({ lines, seed, burnt = false, reeds = false, clear }:
 			const s = 0.16 + rng.next() ** 2 * 0.3;
 			const out = l.kind === 'pit' ? -0.02 : 0.04 + s * 0.12;
 			const dry = l.kind === 'pit';
-			addStone(p, hewn(rng, { w: s * 1.35, d: s, h: s * 0.5 + 0.06, sides: 6, shoulders: 4, shoulder: 0.86, slant: 0.06, chips: 0 }), {
+			const foot = dry ? 0 : SURFACE[l.kind] - SUNK + 0.06;
+			addStone(p, hewn(rng, { w: s * 1.35, d: s, h: s * 0.5 + 0.06 - foot, sides: 6, shoulders: 4, shoulder: 0.86, slant: 0.06, chips: 0 }), {
 				color: burnt ? 0x2c2826 : dry ? 0x57504a : 0x5c6468,
 				top: burnt ? 0x5a544e : dry ? 0x9a8f80 : rng.next() < 0.25 ? 0x86a05c : 0xc4c0b4,
-				at: [x + ox * out, -0.06, z + oz * out],
+				at: [x + ox * out, foot - 0.06, z + oz * out],
 				rot: [0, rng.next() * Math.PI, 0],
 			});
 			continue;
@@ -63,7 +66,7 @@ export function dressShore({ lines, seed, burnt = false, reeds = false, clear }:
 		const n = 2 + Math.floor(rng.next() * 3);
 		for (let i = 0; i < n; i++) {
 			const [along, out] = [(rng.next() - 0.5) * 0.5, 0.1 + rng.next() * 0.16];
-			addTuft(p, x + ox * out - oz * along, z + oz * out + ox * along, 0.42 + rng.next() * 0.3, 4, 0x4e7a3c, i % 2 ? 0xc8cc78 : 0x9cb85a, SURFACE[l.kind]);
+			addTuft(p, x + ox * out - oz * along, z + oz * out + ox * along, 0.42 + rng.next() * 0.3 + SUNK, 4, 0x4e7a3c, i % 2 ? 0xc8cc78 : 0x9cb85a, SURFACE[l.kind] - SUNK);
 		}
 	}
 	return p;

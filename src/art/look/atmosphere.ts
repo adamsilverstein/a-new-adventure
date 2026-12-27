@@ -355,7 +355,8 @@ if ( atmOn > 0.5 ) {
 			// The one everybody looks for: a step brighter than anything round them.
 			atmLight = mix( atmLight, vec3( atmL ), 0.4 ) * 1.2 + 0.16;
 		#else
-			atmLight *= mix( atmFooting, 1.0, smoothstep( 0.1, 0.75, vAtmWorld.y ) );
+			// Legs, not the back of whoever has gone down.
+			atmLight *= mix( atmFooting, 1.0, max( smoothstep( 0.1, 0.75, vAtmWorld.y ), clamp( atmN.y * 1.6, 0.0, 1.0 ) ) );
 		#endif
 	#endif
 	vec3 atmFire = vec3( 0.0 );
@@ -383,7 +384,8 @@ if ( atmOn > 0.5 ) {
 	reflectedLight.directSpecular *= mix( 0.25, 0.8, atmOpen );
 	#ifdef ATM_RIM
 		float atmFace = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
-		reflectedLight.directDiffuse += atmRim * atmFace * atmFace * ( 0.35 + 0.65 * clamp( atmN.y + 0.35, 0.0, 1.0 ) );
+		// Along the edge only: from a low camera a broad back is all glancing faces, and a wider light turns a troll white.
+		reflectedLight.directDiffuse += atmRim * 1.15 * atmFace * atmFace * smoothstep( 0.45, 0.85, atmFace ) * ( 0.35 + 0.65 * clamp( atmN.y + 0.35, 0.0, 1.0 ) );
 	#endif
 }
 #endif

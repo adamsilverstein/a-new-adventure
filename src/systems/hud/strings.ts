@@ -62,7 +62,7 @@ export function registerHudStrings(): void {
 		'hud.toll.short': 'You carry {coins}',
 		'hud.toll.needed': '{coins} needed',
 		// Beside the pouch in a boss fight, where loot/'s longer line would lie over the boss.
-		'hud.spilled': '{coins} dropped',
+		'hud.spilled': '-{coins}',
 		'hud.announce.spilled': '{coins} coins dropped.',
 		'hud.announce.spilled.one': '1 coin dropped.',
 		'hud.announce.toll-short': '{verb}. You carry {coins}.',

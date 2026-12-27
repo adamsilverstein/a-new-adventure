@@ -94,8 +94,8 @@ export function createHudSystem(): GameSystem {
 			<div class="hud-hearts" role="img"></div>
 			<div class="hud-coins">
 				<div class="hud-pouch" role="img" data-tier="0">${pixelIcon(ICONS.bag, 'hud-bag')}<span class="hud-pouch-count">0</span></div>
-				<div class="hud-bank" role="img">${pixelIcon(ICONS.house, 'hud-house')}<span class="hud-bank-count">0</span></div>
 				<span class="hud-spilled" hidden></span>
+				<div class="hud-bank" role="img">${pixelIcon(ICONS.house, 'hud-house')}<span class="hud-bank-count">0</span></div>
 			</div>
 			<p class="hud-pouch-short" hidden></p>
 		</div>

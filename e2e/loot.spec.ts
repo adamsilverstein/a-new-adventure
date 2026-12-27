@@ -90,13 +90,15 @@ for (const [width, height, scale, touch] of [
 			if (touch) await page.touchscreen.tap(width * 0.5, height * 0.4);
 			// In one go: the line is up for 2.4 seconds, which a slow machine can spend between two calls.
 			const seen = await page.evaluate(async () => {
-				const g = window.__game as unknown as Hook & { emit(type: string, payload: unknown): void; ctx: { run: { pouch: number } } };
+				const g = window.__game as unknown as Hook & { emit(type: string, payload: unknown): void; ctx: { run: { pouch: number }; kingdom: { update(fn: (k: { bank: number }) => void): void } } };
 				const about = { guardianId: 'old-stag', roomId: 'guardian-glade' };
 				const box = (e: Element) => {
 					const { left, top, right, bottom } = e.getBoundingClientRect();
 					return { left, top, right, bottom };
 				};
 				g.ctx.run.pouch = 70;
+				// Three figures at home take the most room the row is likely to need.
+				g.ctx.kingdom.update((k) => void (k.bank = 250));
 				g.emit('guardian:fighting', { ...about, on: true });
 				window.__game!.do('damagePlayer', 1);
 				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -112,7 +114,7 @@ for (const [width, height, scale, touch] of [
 				g.emit('guardian:fighting', { ...about, on: false });
 				return fight;
 			});
-			expect(seen.text).toBe('11 dropped');
+			expect(seen.text).toBe('-11');
 			expect(seen.over, 'nothing is said over the heir').toBe('');
 			expect(seen.box.right).toBeGreaterThan(seen.box.left);
 			expect(seen.box.top).toBeGreaterThanOrEqual(seen.row.top - 1);

@@ -156,9 +156,10 @@
 	transition: scale 0.25s ease-out;
 }
 
-/* What a hit knocked out of the pouch in a boss fight: in the coins' own row, so it never reaches the boss. */
+/* What a hit knocked out of the pouch in a boss fight: beside the count, so it stays off the boss. */
 .hud-spilled {
-	padding: 0 0.4em;
+	margin-inline-start: -0.6em;
+	padding: 0 0.3em;
 	background: var(--hud-panel);
 	white-space: nowrap;
 	animation: hud-rise 0.25s ease-out;

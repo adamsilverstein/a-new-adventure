@@ -95,11 +95,31 @@ test('an heir held up by a bramble is told to cut it, until the family has cut o
 	await expect.poll(() => page.evaluate(() => window.__game!.events.includes('breakable:smashed'))).toBe(true);
 	await expect.poll(hint).toBeNull();
 
-	// The next heir meets fresh brambles, and the family knows.
+	// The next heir leans on brambles too, and the family knows. In a room nobody has been in: Ember hollow may have been
+	// cleared since, and an heir with nothing in the way walks out of the door and dies of it.
 	await page.evaluate(() => window.__game!.do('nextGeneration'));
 	await page.waitForFunction(() => window.__game!.generation === 2 && window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('run:ended'));
-	await upTheLane();
-	await page.waitForFunction(() => window.__game!.playerPosition!.z < -5.4);
-	await page.waitForTimeout(1200);
-	expect(await hint()).toBeNull();
+	const leant = await page.evaluate(async () => {
+		const g = window.__game as unknown as Hud;
+		g.move(0, 0);
+		g.do('enterRoom', 'bramble-path');
+		g.do('clearEnemies');
+		const hedge = g.ctx.entities.damageables.all().filter((d) => d.subkind === 'bramble').map((d) => d.position()).find((p) => Math.abs(p.z + 1) < 0.1 && Math.abs(p.x) < 0.5)!;
+		g.ctx.entities.player.teleport({ x: hedge.x, y: 0, z: hedge.z + 1.4 });
+		g.move(0, -1);
+		g.step(30);
+		// Watched from in the page, frame by frame, for three times as long as the hint takes to come.
+		const hints = new Set<string | null>();
+		const from = performance.now();
+		for (let frames = 0; frames < 40 || performance.now() - from < 1500; frames++) {
+			await new Promise(requestAnimationFrame);
+			hints.add(g.hud.interact);
+		}
+		g.move(0, 0);
+		return { gap: g.playerPosition!.z - hedge.z, room: g.currentRoom, hints: [...hints] };
+	});
+	expect(leant.room).toBe('bramble-path');
+	expect(leant.gap, 'held up by the hedge').toBeGreaterThan(0.5);
+	expect(leant.gap).toBeLessThan(1.2);
+	expect(leant.hints).toEqual([null]);
 });

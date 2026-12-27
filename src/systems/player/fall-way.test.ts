@@ -29,13 +29,14 @@ describe('the way a dying heir drops (#637)', () => {
 	/** A river from `from` to `to` metres north of the heir, running east and west. */
 	const river = (from: number, to: number) => (_x: number, z: number) => -z <= from || -z >= to;
 	const open = () => Infinity;
+	const far = () => Infinity;
 	/** Wet spots under the body, feet to head. */
 	const under = ({ way, thrown }: ReturnType<typeof fallWay>, dry: (x: number, z: number) => boolean) =>
 		Array.from({ length: 20 }, (_, i) => i * 0.1).filter((m) => !dry(thrown.x + way.x * m, thrown.z + way.z * m));
 
 	it('stays on the bank, off the water in front (#661)', () => {
 		const dry = river(0.4, 4);
-		const fall = fallWay(north, open, [], dry);
+		const fall = fallWay(north, open, [], { dry, reach: far });
 		expect(under(fall, dry)).toEqual([]);
 		expect(fall.thrown).toEqual({ x: 0, z: 0 });
 	});
@@ -43,12 +44,12 @@ describe('the way a dying heir drops (#637)', () => {
 	it('would sooner lie by a foe than in the water (#661)', () => {
 		const dry = river(0.4, 4);
 		const behind = [90, 135, 180, 225, 270].map((d) => ({ x: Math.sin((d * Math.PI) / 180) * 1.4, z: -Math.cos((d * Math.PI) / 180) * 1.4, radius: 0.6 }));
-		expect(under(fallWay(north, open, behind, dry), dry)).toEqual([]);
+		expect(under(fallWay(north, open, behind, { dry, reach: far }), dry)).toEqual([]);
 	});
 
 	it('is thrown to the nearer bank from the middle of the shallows (#661)', () => {
 		const dry = river(-1, 2.2);
-		const fall = fallWay({ x: 1, z: 0 }, open, [], dry);
+		const fall = fallWay({ x: 1, z: 0 }, open, [], { dry, reach: far });
 		expect(under(fall, dry)).toEqual([]);
 		expect(fall.thrown.z).toBeGreaterThan(1);
 		expect(fall.thrown.z).toBeLessThan(1.6);
@@ -56,12 +57,12 @@ describe('the way a dying heir drops (#637)', () => {
 
 	it('is not thrown through a wall to reach dry ground (#661)', () => {
 		const dry = river(-1, 2.2);
-		const fall = fallWay({ x: 1, z: 0 }, (w, from) => (w.z > 0.1 ? (0.5 - from.z) / w.z : Infinity), [], dry);
+		const fall = fallWay({ x: 1, z: 0 }, open, [], { dry, reach: (w) => (w.z > 0.1 ? 0.5 / w.z : Infinity) });
 		expect(under(fall, dry)).toEqual([]);
 		expect(fall.thrown.z).toBeLessThan(0);
 	});
 
 	it('lies where they stood with no dry ground in reach (#661)', () => {
-		expect(fallWay(north, open, [], () => false)).toEqual({ way: north, thrown: { x: 0, z: 0 } });
+		expect(fallWay(north, open, [], { dry: () => false, reach: far })).toEqual({ way: north, thrown: { x: 0, z: 0 } });
 	});
 });

@@ -43,8 +43,8 @@ export function createPlayerSystem(): GameSystem {
 	const mouseAim = new MouseAim();
 	const rebasePointer = () => mouseAim.rebase();
 	let interactTarget: Interactable | null = null;
-	/** How far an heir struck down in water is thrown to the bank, and the seconds of it left. */
-	let thrownBy: Vec2 = { x: 0, z: 0 };
+	/** Back to where an heir thrown to the bank was struck down, and the seconds they are still drawn on the way. */
+	const back = new Vector3();
 	let thrownFor = 0;
 	/** Id of the cinematic holding the heir still, or null. Input is ignored until it ends. */
 	let cinematic: string | null = null;
@@ -118,13 +118,22 @@ export function createPlayerSystem(): GameSystem {
 		});
 	}
 
-	/** How far it is to a wall that way, from a spot near the heir, up to a throw and a body's length. */
+	/** How far it is to a wall that way, from a spot near the heir, up to a body's length. */
 	function openFloor(way: Vec2, from: Vec2): number {
 		const { rapier, world } = ctx.physics;
-		const most = FALLEN_LENGTH + THROWN_MOST;
 		const ray = new rapier.Ray({ x: root.position.x + from.x, y: 0.4, z: root.position.z + from.z }, flat(way));
-		const hit = world.castRay(ray, most, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static | Layer.breakable));
-		return hit?.timeOfImpact ?? most;
+		const hit = world.castRay(ray, FALLEN_LENGTH, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static | Layer.breakable));
+		return hit?.timeOfImpact ?? FALLEN_LENGTH;
+	}
+
+	/** How far the heir's whole body could be thrown that way before a wall, a tree or a shut door. */
+	function reach(way: Vec2): number {
+		const { rapier, world } = ctx.physics;
+		const at = { x: root.position.x, y: BODY_CENTRE + FLOAT, z: root.position.z };
+		// A little wide, so what is grazed doesn't turn them aside.
+		const body = new rapier.Capsule(HALF_HEIGHT, RADIUS + 0.03);
+		const hit = world.castShape(at, { x: 0, y: 0, z: 0, w: 1 }, flat(way), body, 0, THROWN_MOST, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static));
+		return hit?.time_of_impact ?? THROWN_MOST;
 	}
 
 	function drop(): void {
@@ -132,9 +141,15 @@ export function createPlayerSystem(): GameSystem {
 		const others = near.map((d) => ({ x: d.position().x - root.position.x, z: d.position().z - root.position.z, radius: d.radius }));
 		const { dry } = ctx.entities;
 		const at = { x: root.position.x, z: root.position.z };
-		const { way, thrown } = fallWay(handle.facing, openFloor, others, (x, z) => dry?.(at.x + x, at.z + z) ?? true);
-		thrownBy = thrown;
-		thrownFor = Math.hypot(thrown.x, thrown.z) > 0 ? FALLS_IN : 0;
+		const { way, thrown } = fallWay(handle.facing, openFloor, others, { dry: (x, z) => dry?.(at.x + x, at.z + z) ?? true, reach });
+		if (thrown.x !== 0 || thrown.z !== 0) {
+			// There at once, so what they carried drops where they lie; only the drawing takes the fall's time over it.
+			prev.copy(root.position);
+			curr.copy(root.position);
+			moveBy(thrown, true);
+			back.subVectors(curr, root.position);
+			thrownFor = FALLS_IN;
+		}
 		handle.facing.set(way.x, 0, way.z);
 		visual.dead = true;
 	}
@@ -286,9 +301,9 @@ export function createPlayerSystem(): GameSystem {
 			prev.copy(curr);
 			interactTarget = handle.controllable && !cinematic && !card ? nearestInteractable() : null;
 			if (thrownFor > 0) {
-				const part = Math.min(thrownFor, dt) / FALLS_IN;
-				thrownFor -= dt;
-				moveBy({ x: thrownBy.x * part, z: thrownBy.z * part }, true);
+				thrownFor = Math.max(0, thrownFor - dt);
+				curr.copy(root.position).addScaledVector(back, thrownFor / FALLS_IN);
+				return;
 			}
 			if (!handle.controllable || cinematic || card) {
 				curr.copy(root.position);
@@ -342,7 +357,7 @@ export function createPlayerSystem(): GameSystem {
 		},
 		frame(alpha, realDt) {
 			// Draw between the last two steps; the root stays at the simulated position for other systems.
-			offset.lerpVectors(prev, curr, alpha).sub(curr);
+			offset.lerpVectors(prev, curr, alpha).sub(root.position);
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.behindFigure = handle.behindFigure ?? false;
 			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);

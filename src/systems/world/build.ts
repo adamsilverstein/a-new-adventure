@@ -133,7 +133,7 @@ export interface BuiltRoom {
 	group: Group;
 	doors: DoorVisual[];
 	gaps: Rect[];
-	/** Whether a spot has dry floor: no water, and no gap or broken plank. */
+	/** Whether a spot has dry floor: inside the room, no water, and no gap or broken plank. */
 	dry(x: number, z: number): boolean;
 	/** Door ids the village signpost points at (doors into changed rooms). */
 	tellBoard: string[];
@@ -1419,7 +1419,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group,
 		doors,
 		gaps,
-		dry: (x, z) => !gaps.some((g) => inRect({ x, z }, g)) && !state.blocks.some((b) => b.kind === 'water' && inRect({ x, z }, b)),
+		dry: (x, z) => inRect({ x, z }, room) && !gaps.some((g) => inRect({ x, z }, g)) && !state.blocks.some((b) => b.kind === 'water' && inRect({ x, z }, b)),
 		living,
 		stream: water,
 		tellBoard: def.tellBoard ? boardArms.map((a) => a.door.id) : [],

@@ -164,19 +164,27 @@ for (const [name, room, x, z, face] of [
 		await byHand(page);
 		await bootGame(page, `fall-dry-${room}-${z * 100}`, `room=${room}&renderer=none`);
 		await takeOver(page);
-		const wet = await page.evaluate(([x, z, face]) => {
+		const lies = await page.evaluate(([x, z, face]) => {
 			const g = window.__game as unknown as Duel;
 			const heir = g.ctx.entities.player;
 			heir.teleport({ x, y: 0, z });
 			window.__run(2);
 			Object.assign(heir.facing, { x: face[0], z: face[1] });
 			g.do('healPlayer', 9);
+			(g.ctx as unknown as { run: { pouch: number } }).run.pouch = 12;
 			g.do('damagePlayer', 99);
 			window.__run(100);
 			const dry = (g.ctx.entities as unknown as { dry(x: number, z: number): boolean }).dry;
-			return [0, 0.5, 1, 1.5, 1.9].filter((m) => !dry(heir.position.x + heir.facing.x * m, heir.position.z + heir.facing.z * m));
+			const [marker] = (g as unknown as { kingdom: { relics: { coins: number; position: { x: number; z: number } }[] } }).kingdom.relics;
+			return {
+				wet: [0, 0.5, 1, 1.5, 1.9].filter((m) => !dry(heir.position.x + heir.facing.x * m, heir.position.z + heir.facing.z * m)),
+				coins: marker?.coins,
+				fromMarker: marker ? Math.hypot(marker.position.x - heir.position.x, marker.position.z - heir.position.z) : null,
+			};
 		}, [x, z, face] as const);
-		expect(wet, 'metres from the feet with no dry floor under them').toEqual([]);
+		expect(lies.wet, 'metres from the feet with no dry floor under them').toEqual([]);
+		expect(lies.coins).toBe(12);
+		expect(lies.fromMarker, 'metres from the feet to the marker with their coins').toBeLessThan(0.1);
 	});
 }
 

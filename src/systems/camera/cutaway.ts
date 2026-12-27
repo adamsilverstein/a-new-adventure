@@ -1,4 +1,4 @@
-import { InstancedMesh, Mesh, MeshStandardMaterial, Raycaster, Sphere, Vector3, type Camera, type Material, type Object3D } from 'three';
+import { Group, InstancedMesh, Mesh, MeshStandardMaterial, Raycaster, Sphere, Vector3, type BufferGeometry, type Camera, type Material, type Object3D } from 'three';
 
 /** Opacity of a cut-away occluder. */
 const CUT_OPACITY = 0.22;
@@ -153,6 +153,40 @@ export class Cutaway {
 		this.ray.set(camera.position, this.dir.normalize());
 		this.ray.far = far - 0.3;
 		return this.ray.intersectObjects(candidates, false).map((hit) => hit.object as Mesh);
+	}
+
+	/**
+	 * Every see-through copy the scene could need, each on a mesh of no size: drawn on a room's first frames, so the
+	 * first wall to fade builds no shader (#604). Things too small to be cut are in it too, as another
+	 * system's own warm-up shapes are of no size either, and stand for enemies yet to come.
+	 */
+	warmUp(scene: Object3D, exclude: Object3D | null): Group {
+		const group = new Group();
+		group.name = 'camera:warm-up';
+		const done = new Set<string>();
+		const add = (o: Object3D) => {
+			if (o === exclude) return;
+			for (const child of o.children) add(child);
+			if (!(o instanceof Mesh) || o instanceof InstancedMesh || o.userData.noCutaway || isTransparent(o)) return;
+			const materials = [o.material as Material | Material[]].flat();
+			// One material can need two shaders: with and without alpha in a shape's vertex colours, for one.
+			const shape = Object.entries((o.geometry as BufferGeometry).attributes).map(([name, a]) => name + a.itemSize);
+			const key = [...materials.map((m) => m.uuid), ...shape].join();
+			if (done.has(key)) return;
+			done.add(key);
+			const kind: Kind = figureOf(o) === null ? 'scenery' : o.userData.cutawayRim ? 'rim' : 'figure';
+			const mesh = o.clone(false) as Mesh;
+			mesh.material = Array.isArray(o.material) ? materials.map((m) => this.fade(m, kind)) : this.fade(materials[0]!, kind);
+			mesh.name = '';
+			mesh.visible = true;
+			mesh.castShadow = mesh.frustumCulled = false;
+			mesh.userData = { noCutaway: true };
+			mesh.position.set(0, 0, 0);
+			mesh.scale.setScalar(0);
+			group.add(mesh);
+		};
+		add(scene);
+		return group;
 	}
 
 	restoreAll(): void {

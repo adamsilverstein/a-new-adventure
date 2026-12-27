@@ -111,7 +111,7 @@ export const CHRONICLE_STRINGS: Record<string, string> = {
 	'story.chronicle.fawn': '{lastHeir} fell in the {lastPlace}. The Old Stag\'s fawn has grown watchful.',
 	'story.chronicle.seal-open': 'The forest seal lies open. {lastHeir} fell in the {lastPlace}, but the way is clear for {heir}.',
 	// The river (M3a).
-	'story.chronicle.river.fell': '{lastHeir} fell in the {lastPlace}, far up the river. Now {heir} takes the waystone north.',
+	'story.chronicle.river.fell': '{lastHeir} fell in the {lastPlace}, and the river ran on. Now {heir} takes the waystone north.',
 	'story.chronicle.river.fell-alt': '{lastHeir} fell in the {lastPlace}, where the water runs loud. {heir} goes to finish the crossing.',
 	'story.chronicle.river.coins': '{lastHeir} fell in the {lastPlace}, coins and all. They wait by the water for {heir}.',
 	'story.chronicle.river.first': '{lastHeir} was the first of the family to fall by the river, in the {lastPlace}. {heir} will cross it.',

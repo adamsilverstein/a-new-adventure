@@ -216,7 +216,9 @@ export function createEbbSystem(): GameSystem {
 
 	function end(won: boolean): void {
 		if (!ebb) return;
-		const { roomId, carry } = ebb;
+		const { roomId, carry, clock } = ebb;
+		// loot/ gathers up what lies about as the heir leaves or dies. What lies on the bed is the river's until it has come and gone.
+		if (ctx.entities.ground) ctx.bus.emit('loot:wash', clock.reach);
 		cover();
 		ebb = null;
 		const p = heir();
@@ -448,8 +450,6 @@ export function createEbbSystem(): GameSystem {
 				visit++;
 				armed = null;
 				quiet = 0;
-				// loot/ gathers up what lies about as the heir leaves. What lies on the bed is the river's until it has come and gone.
-				if (ebb && c.entities.ground) c.bus.emit('loot:wash', ebb.clock.reach);
 				end(false);
 				unlight();
 				clearAway();

@@ -337,8 +337,10 @@ for (const phase of ['roar', 'wave'])
 			g.do('damagePlayer', 99);
 			g.step(2);
 		});
-		expect(await game(page, (g) => [g.ebb.phase, g.ctx.entities.ground])).toEqual([null, null]);
+		expect(await game(page, (g) => [g.ebb.phase, g.ctx.entities.ground, (g as never as { ctx: { entities: { hurried: boolean } } }).ctx.entities.hurried])).toEqual([null, null, false]);
 		expect((await doors(page)).shut).toEqual(before);
+		// The death scene has the picture to itself: close over them, not the wave's view.
+		await page.waitForFunction(() => (window.__game as never as { camera: { position: { y: number } } }).camera.position.y < 6);
 	});
 
 test('the river keeps what lies on its bed when the heir leaves before the wave has gone by, and nothing else', async ({ page }) => {

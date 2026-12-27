@@ -54,7 +54,7 @@ jobs:
 
   # About two hours of e2e on one worker, so it runs in twelve shards side by side. --shard splits by test
   # count in file order, not by time, and the early files are few tests but mostly WebGL (#500): with six,
-  # shard 1 took 13 to 19 minutes, and on a slow runner it hit the cap below. Twelve puts the slowest near 9 minutes of tests.
+  # shard 1 took 10 to 22 minutes, which left little room under the cap below. With twelve the slowest takes about 10.
   # The 30-minute cap is a backstop while the slow specs get faster (#201).
   # In the Playwright image, Chromium and its system packages come with it: `install --with-deps` once
   # spent 27 of the 30 minutes on a slow apt mirror before any test ran (#493). The image's version is the

@@ -25,7 +25,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('on the painted card the chronicle line sits under the heir name at 100% and 200% text', async ({ page }) => {
-	await gotoGame(page, '/?seed=1&fresh=1&kingdom=m3a-fixes-card');
+	// Where the words stand on the painted card is measured, not the picture, so it is drawn at the lowest quality unless it is shot.
+	await gotoGame(page, `/?seed=1&fresh=1&kingdom=m3a-fixes-card${process.env.PR_MEDIA ? '' : '&quality=5'}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));
 	// The card is up for a few seconds, so each text size gets a card of its own, measured in the page as it opens.

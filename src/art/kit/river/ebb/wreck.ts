@@ -5,6 +5,10 @@ import { PALETTE } from '../../../palette';
 import { Parts } from '../../parts';
 import { board, Faces, frond, lashing, limb, pebble, type Point } from '../joinery';
 
+/** The open sky on wet timber, so that the hull shows in its own shade. */
+const timber = materials.vertex.clone();
+timber.emissive.set(0x141d22);
+
 const HALF = 2.7;
 const STATIONS = 14;
 const STRAKES = 6;
@@ -105,7 +109,7 @@ export function wreck(seed = 1): Group {
 	}
 	const g = new Group();
 	g.name = 'ebb:wreck';
-	const body: Mesh = p.build('ebb:wreck:mesh', materials.vertex);
+	const body: Mesh = p.build('ebb:wreck:mesh', timber);
 	// Down by the bow and lying over towards the camera, sunk to its bilge.
 	body.rotation.set(0.24, 0.14, -0.07);
 	body.position.y = -0.16;

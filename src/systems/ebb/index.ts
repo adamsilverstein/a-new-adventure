@@ -187,7 +187,10 @@ export function createEbbSystem(): GameSystem {
 		const { phase, reach } = e.clock;
 		if (phase === 'hush' || phase === 'settle') return null;
 		const z = (reach.z0 + reach.z1) / 2 + 0.9;
-		const view = (pitchDeg: number, distance: number, lead: number, beside: View['beside'] = null): View => ({ ...(prefersReducedMotion() ? { pitchDeg: 52, distance: 16.5 } : { pitchDeg, distance }), lead, z, beside, ahead: 0.55 });
+		// At the west end the heir comes nearer the middle, so the shut door there is in the picture before they run at it.
+		const west = Math.max(0, Math.min(1, (reach.x0 + 6 - (heir()?.position.x ?? 0)) / 3));
+		const ahead = 0.55 - 0.18 * west;
+		const view = (pitchDeg: number, distance: number, lead: number, beside: View['beside'] = null): View => ({ ...(prefersReducedMotion() ? { pitchDeg: 52, distance: 16.5 } : { pitchDeg, distance }), lead, z, beside, ahead });
 		if (phase === 'draw' || phase === 'open') return view(41, 13, 0);
 		const crest = Math.max(reach.x0, Math.min(reach.x1 - 0.5, e.clock.head() + EBB.lag / 2));
 		const first = phase === 'roar' || e.clock.t < EBB.rear;

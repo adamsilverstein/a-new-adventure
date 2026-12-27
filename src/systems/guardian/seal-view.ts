@@ -1,4 +1,5 @@
 import { BoxGeometry, type BufferGeometry, Color, CustomBlending, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, OneFactor, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector3, ZeroFactor } from 'three';
+import { waveGrass } from '@art/kit/living/wave';
 import { materials } from '@art/materials';
 import { type Bloom, createBloom } from './bloom';
 import { BEATS } from './cinematic';
@@ -289,6 +290,9 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 	let clock = 0;
 	/** Frames left to draw the break unlit and under the ground, so its shaders are built as the room opens and not at the blow. */
 	let unseen = 4;
+	/** The grass is leaning from its light. */
+	let blowing = false;
+	const centre = new Vector3();
 	const off = new Vector3();
 	const drift = new Quaternion();
 	const IDENTITY = new Quaternion();
@@ -365,7 +369,11 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 			if (flock.mesh.visible) flock.animate(s > 0 ? s : null);
 			wave.visible = warming || (s > 0 && s < 3.4 && !still);
 			front.uniforms.uReach!.value = s * WAVE.speed;
-			front.uniforms.uAmount!.value = s > 0 ? 0.75 * (1 - smooth((s - 1) / 2.2)) : 0;
+			const power = s > 0 && !spent ? 1 - smooth((s - 1) / 2.2) : 0;
+			front.uniforms.uAmount!.value = 0.75 * power;
+			const blows = power > 0 && !still;
+			if (blows || blowing) waveGrass(group.getWorldPosition(centre), s * WAVE.speed, blows ? power : 0);
+			blowing = blows;
 			const seams = breakMs === null ? 0 : clamp01((breakMs - BEATS.crack) / 800);
 			const swell = s <= 0 ? seams * 0.18 : (still ? smooth(s / 1.4) : 1 - Math.exp(-s * 7)) * (1 - 0.45 * smooth((s - 0.4) / 1.6));
 			burst.visible = warming || (swell > 0 && !spent);

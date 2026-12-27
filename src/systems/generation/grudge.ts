@@ -1,3 +1,4 @@
+import { STAYED_ID, isAmbusher } from '@core/danger';
 import type { Grudge, KingdomSave } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import type { RoomArea, RoomId } from '@core/types';
@@ -37,19 +38,26 @@ export interface Felling {
 	sourceId: string;
 	/** The killer's kind, or undefined when it is no enemy or is gone already. */
 	kind: string | undefined;
+	/** Who wears the cape instead, when the killer stands where no heir can walk (#725). */
+	wearer?: Pick<Grudge, 'kind' | 'spawnId'> | null;
 }
 
 /**
  * The grudge after an heir falls. A rusher or a caster takes their cape, and any older grudge is over. The one that
  * already has a cape gives up both and is nobody again, so a family stuck at one enemy gets everything back.
  * Any other death leaves the grudge as it was. The village has none.
+ * An ambusher stays in the room under an id of its own (#715), as nobody of its kind may live there. A small rusher
+ * from an ambush counts too, and has grown to a full one when the next heir meets it: early ambushes are mostly those.
  */
 export function grudgeAfter(save: Pick<KingdomSave, 'grudge' | 'seed' | 'generation' | 'heir'>, felling: Felling, usedNames: readonly string[]): Grudge | null {
-	const { roomId, area, sourceId, kind } = felling;
+	const { roomId, area, sourceId } = felling;
+	const id = killerId(sourceId);
+	const ambusher = isAmbusher(id);
+	const kind = ambusher && felling.kind === 'weak-rusher' ? 'rusher' : felling.kind;
 	const old = save.grudge ?? null;
 	if (!area || area === 'village' || !isThief(kind)) return old;
-	const id = killerId(sourceId);
 	const spawnId = id.startsWith(`${roomId}:`) ? id.slice(roomId.length + 1) : id;
 	if (old && old.roomId === roomId && old.spawnId === spawnId) return null;
-	return { name: thiefName(kind, area, save.seed, usedNames), kind, roomId, spawnId, heirName: save.heir.name, generation: save.generation, relicId: null };
+	const wearer = felling.wearer ?? { kind, spawnId: ambusher ? STAYED_ID : spawnId };
+	return { name: thiefName(wearer.kind, area, save.seed, usedNames), ...wearer, roomId, heirName: save.heir.name, generation: save.generation, relicId: null };
 }

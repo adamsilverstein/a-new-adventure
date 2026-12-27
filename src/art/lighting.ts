@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, Fog, HemisphereLight, type Scene } from 'three';
+import { Color, DirectionalLight, Fog, HemisphereLight, type Scene, Vector3 } from 'three';
 import { PALETTE } from './palette';
 import { RIM } from './rim';
 
@@ -43,7 +43,8 @@ const LIGHT_DISTANCE = 30;
 /** Names of the lights `createLights` adds, so other code can find (never remove) them. */
 export const LIGHT_NAMES = { sun: 'sun', sky: 'sky' } as const;
 
-function place(light: DirectionalLight, azimuth: number, elevation: number): void {
+/** Point the sun: azimuth from the camera's side, and elevation, radians. */
+export function placeSun(light: DirectionalLight, azimuth: number, elevation: number): void {
 	const flat = Math.cos(elevation) * LIGHT_DISTANCE;
 	light.position.set(Math.sin(azimuth) * flat, Math.sin(elevation) * LIGHT_DISTANCE, Math.cos(azimuth) * flat);
 }
@@ -77,7 +78,7 @@ export function applyLighting(scene: Scene, area: LightingArea): void {
 	if (sun instanceof DirectionalLight) {
 		sun.color.setHex(p.sun.color);
 		sun.intensity = p.sun.intensity;
-		place(sun, p.sun.azimuth, p.sun.elevation);
+		placeSun(sun, p.sun.azimuth, p.sun.elevation);
 	}
 	const sky = scene.getObjectByName(LIGHT_NAMES.sky);
 	if (sky instanceof HemisphereLight) {
@@ -92,4 +93,23 @@ export function applyLighting(scene: Scene, area: LightingArea): void {
 	RIM.rimStrength.value = p.rim.strength;
 	RIM.rimPower.value = p.rim.power;
 	scene.userData.lighting = area;
+}
+
+const painted = new Vector3();
+
+/** Run `draw` with the area's own sun and heir rim, which the mood of a room moves and strengthens (#573). */
+export function withPresetLight(scene: Scene, draw: () => void): void {
+	const { sun: at, rim } = LIGHTING[(scene.userData.lighting as LightingArea | undefined) ?? 'village'];
+	const sun = scene.getObjectByName(LIGHT_NAMES.sun);
+	const [strength, power] = [RIM.rimStrength.value, RIM.rimPower.value];
+	if (sun instanceof DirectionalLight) {
+		painted.copy(sun.position);
+		placeSun(sun, at.azimuth, at.elevation);
+	}
+	RIM.rimStrength.value = rim.strength;
+	RIM.rimPower.value = rim.power;
+	draw();
+	if (sun instanceof DirectionalLight) sun.position.copy(painted);
+	RIM.rimStrength.value = strength;
+	RIM.rimPower.value = power;
 }

@@ -29,21 +29,83 @@ describe('Input', () => {
 		expect(left.defaultPrevented).toBe(false);
 	});
 
-	it('times presses in real seconds, whether or not a step has read them', () => {
-		const { target, input } = setup();
-		expect(input.pressGap('attack')).toBe(Infinity);
-		const tap = () => {
-			key(target, 'keydown', 'KeyJ');
-			key(target, 'keyup', 'KeyJ');
+	describe('the time between presses (#645)', () => {
+		/** An event as the browser would date it. */
+		const at = (type: string, ms: number, init: object) => Object.defineProperty(Object.assign(new Event(type), init), 'timeStamp', { value: ms });
+		const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
+		const DEVICES = {
+			key: ({ target }: ReturnType<typeof setup>, ms: number, down: boolean) => void target.dispatchEvent(at(down ? 'keydown' : 'keyup', ms, { code: 'KeyJ', repeat: false })),
+			mouse: ({ target }: ReturnType<typeof setup>, ms: number, down: boolean) => void target.dispatchEvent(at(down ? 'mousedown' : 'mouseup', ms, { button: 0 })),
+			touch: ({ input }: ReturnType<typeof setup>, ms: number, down: boolean) => (down ? input.touch.press('attack', 1, ms) : input.touch.release('attack', 1)),
+			gamepad: (_: ReturnType<typeof setup>, _ms: number, down: boolean) => void (buttons[2]!.pressed = down),
 		};
-		tap();
-		input.poll(0.1);
-		expect(input.pressGap('attack')).toBe(Infinity);
-		for (let i = 0; i < 3; i++) input.poll(0.05);
-		tap();
-		input.poll(0.05);
-		expect(input.pressGap('attack')).toBeCloseTo(0.2);
-		expect(input.pressGap('dash')).toBe(Infinity);
+		/** The gap after presses at `presses` ms, each held for 40 ms, read by frames at `frames` ms. */
+		const gap = (device: keyof typeof DEVICES, presses: number[], frames: number[]) => {
+			vi.stubGlobal('navigator', { getGamepads: () => (device === 'gamepad' ? [{ connected: true, axes: [0, 0], buttons }] : []) });
+			try {
+				const rig = setup();
+				const changes = presses.flatMap((ms) => [{ ms, down: true }, { ms: ms + 40, down: false }]);
+				let last = frames[0]!;
+				for (const now of frames) {
+					while (changes.length && changes[0]!.ms <= now) DEVICES[device](rig, changes[0]!.ms, changes.shift()!.down);
+					// The game caps the length of a long frame, and passes the frame's own time beside it.
+					rig.input.poll(Math.min(0.25, (now - last) / 1000), now);
+					last = now;
+				}
+				return rig.input.pressGap('attack');
+			} finally {
+				vi.unstubAllGlobals();
+				for (const b of buttons) b.pressed = false;
+			}
+		};
+		const every = (ms: number, from: number, to: number) => Array.from({ length: Math.floor((to - from) / ms) + 1 }, (_, i) => from + i * ms);
+
+		it.each(['key', 'mouse', 'touch'] as const)('is the time between the events, though a slow frame read the first one late: %s', (device) => {
+			expect(gap(device, [5010, 5260], [...every(16, 4984, 5000), ...every(16, 5200, 5400)])).toBeCloseTo(0.25);
+			// Longer than the cap on a frame.
+			expect(gap(device, [5010, 5700], [5000, 5600, 5616, 5716])).toBeCloseTo(0.69);
+			expect(gap(device, [5010, 5160], [5000, 5200])).toBeCloseTo(0.15);
+		});
+
+		it('is the longest it can have been on a gamepad, which has no events: a frame more than it looks', () => {
+			// A 0.2 s frame round the first press.
+			expect(gap('gamepad', [5180, 5430], [5000, ...every(50, 5200, 5600)])).toBeGreaterThanOrEqual(0.25);
+			expect(gap('gamepad', [5010, 5220], every(50, 5000, 5400))).toBeGreaterThan(0.2);
+			// Someone hammering it is still seen for what they are.
+			expect(gap('gamepad', [5010, 5130], every(16, 5000, 5300))).toBeLessThanOrEqual(0.2);
+		});
+
+		it('counts an event with no time, or one from another clock, from the frame that read it', () => {
+			const frames = every(20, 5000, 5400);
+			for (const stray of [0, 1, 9_000_000]) {
+				const { target, input } = setup();
+				for (const now of frames) {
+					if (now === 5100 || now === 5200) {
+						target.dispatchEvent(at('keydown', stray, { code: 'KeyJ', repeat: false }));
+						target.dispatchEvent(at('keyup', stray, { code: 'KeyJ', repeat: false }));
+					}
+					input.poll(0.02, now);
+				}
+				expect(input.pressGap('attack')).toBeCloseTo(0.12);
+			}
+		});
+
+		it('runs on in hand-stepped frames, and is endless before a second press', () => {
+			const { target, input } = setup();
+			expect(input.pressGap('attack')).toBe(Infinity);
+			const tap = () => {
+				key(target, 'keydown', 'KeyJ');
+				key(target, 'keyup', 'KeyJ');
+			};
+			tap();
+			input.poll(0.05);
+			expect(input.pressGap('attack')).toBe(Infinity);
+			for (let i = 0; i < 3; i++) input.poll(0.05);
+			tap();
+			input.poll(0.05);
+			expect(input.pressGap('attack')).toBeCloseTo(0.25);
+			expect(input.pressGap('dash')).toBe(Infinity);
+		});
 	});
 
 	it('reports a new press for one frame, even one let go and pressed again between two polls (#600)', () => {

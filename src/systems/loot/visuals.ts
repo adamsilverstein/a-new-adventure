@@ -63,6 +63,7 @@ export class RelicMarker {
 			new CylinderGeometry(0.22, 0.4, 7, 16, 1, true),
 			new MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.22, blending: AdditiveBlending, depthWrite: false }),
 		);
+		this.beam.name = 'loot:relic:beam';
 		this.beam.position.y = 3.5;
 		this.object.add(this.beam);
 		this.label = labelSprite([t(left ? 'relic.left' : 'relic.name', { heir: relic.heirName }), t('relic.coins', { coins: relic.coins })]);
@@ -77,8 +78,10 @@ export class RelicMarker {
 		return this.label?.visible ?? false;
 	}
 
-	frame(realDt: number, near: boolean): void {
+	/** `fall`: an heir's fall is being watched, and the light, there to be found by, would stand across it. */
+	frame(realDt: number, near: boolean, fall = false): void {
 		this.clock += realDt;
+		this.beam.visible = !fall;
 		const pulse = 0.5 + 0.5 * Math.sin(this.clock * 3);
 		(this.beam.material as MeshBasicMaterial).opacity = 0.14 + 0.16 * pulse;
 		this.beam.scale.set(1 + 0.15 * pulse, 1, 1 + 0.15 * pulse);

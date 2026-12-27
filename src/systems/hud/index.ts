@@ -856,6 +856,9 @@ export function createHudSystem(): GameSystem {
 				bump(heartsEl, 'hud-heal');
 				announce(t('hud.announce.healed', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }), 'health');
 			});
+			c.bus.on('hearts:given', ({ hearts, maxHearts }) => {
+				announce(t('hud.announce.given', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }), 'health');
+			});
 			c.bus.on('loot:banked', ({ amount, bankTotal }) => {
 				if (amount > 0) announce(t('hud.announce.banked', { amount, total: bankTotal }));
 			});

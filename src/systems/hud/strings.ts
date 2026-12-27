@@ -21,6 +21,7 @@ export function registerHudStrings(): void {
 		'hud.announce.shield.2': 'The shield turned a blow. Two left.',
 		'hud.announce.shield.1': 'The shield turned a blow. One left.',
 		'hud.announce.shield.0': 'The shield turned its last blow, and split.',
+		'hud.announce.given': 'A heart given. {hearts} of {max} hearts.',
 		'hud.announce.healed': 'Healed. {hearts} of {max} hearts.',
 		'hud.announce.banked': 'Banked {amount}. {total} in the bank.',
 		// Says where the item came from (#340); a source without its own line falls back to 'Found'.

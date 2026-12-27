@@ -4,7 +4,7 @@ import type { InputDevice } from './input/input';
 import type { Settings } from './settings';
 
 /** Events a life may hold that aren't on the map (#588). */
-export type SurpriseKind = 'ambush' | 'ebb';
+export type SurpriseKind = 'ambush' | 'ebb' | 'traveller';
 
 /**
  * The shared event catalogue. Every cross-system message is declared here, up
@@ -52,6 +52,9 @@ export interface GameEvents {
 	'player:healed': { amount: number; hearts: number; maxHearts: number };
 	/** A request any system may make: combat/ heals the heir by `amount` hearts, up to their max, and sends player:healed if that changed anything. */
 	'heal:request': { amount: number; sourceId: string };
+	/** Request: the heir gives up `hearts` of their own. combat/ takes them and sends `hearts:given`, or does nothing if it would leave none. Not a wound: nothing spills or flinches. */
+	'hearts:give': { hearts: number; to: string };
+	'hearts:given': { hearts: number; maxHearts: number; to: string };
 	'player:died': { position: Vec3; roomId: RoomId; sourceId: string };
 	/** Cast pressed while the heir has a spell. A request: magic/ decides whether it fires (cooldown). */
 	'player:cast': { spellId: string; origin: Vec3; direction: Vec3 };
@@ -115,6 +118,8 @@ export interface GameEvents {
 	'surprise:ended': { event: SurpriseKind; roomId: RoomId; generation: number; won: boolean };
 
 	// Loot, bank, relics (owner: loot/)
+	/** Request: `value` coins fall here, for the heir to pick up. */
+	'loot:give': { value: number; position: Vec3; sourceId: string };
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
 	'loot:picked': { dropId: string; value: number; pouch: number; position: Vec3 };
 	'loot:banked': { amount: number; bankTotal: number };

@@ -206,6 +206,24 @@ describe('holding Attack', () => {
 		for (const s of g.swings) expect(s.x).toBeGreaterThan(0.8);
 	});
 
+	it('follows the pointer only as long as the mouse button is part of the hold', async () => {
+		const g = await setup();
+		g.point(90, 50);
+		g.mouse(0, true);
+		g.run(1);
+		g.key('KeyJ', true);
+		g.run(3);
+		expect(g.swings.length).toBeGreaterThan(5);
+		for (const s of g.swings) expect(s.x).toBeGreaterThan(0.8);
+		g.mouse(0, false);
+		g.run(DT);
+		g.heir.facing.set(-1, 0, 0);
+		const before = g.swings.length;
+		g.run(2);
+		expect(g.swings.length).toBeGreaterThan(before + 1);
+		for (const s of g.swings.slice(before)) expect(s.x).toBeLessThan(-0.8);
+	});
+
 	const STOPS: [string, (g: Game) => void][] = [
 		['the heir is hit', (g) => void g.entities.damageables.get('player')!.onHit!(HIT)],
 		['the heir dashes', (g) => {

@@ -39,12 +39,32 @@ describe('the framing of a fight with a guardian (#635)', () => {
 		expect(frameDuel({ x: 1, z: 2 }, { x: 1, z: 2 }, { x: 2, z: 0, ...stag }, RIG, 16 / 9)).toEqual({ x: 1, z: 2, distance: RIG.distance });
 	});
 
-	it('keeps the heir when they are too far apart for both', () => {
+	it('goes back to the heir once the widest picture is too small for both, though the guardian is in range', () => {
 		const heir = { x: 0, z: 20 };
-		// Far enough north and south to need more than the widest, and still in its range.
-		const view = frameDuel(heir, heir, { x: 0, z: 20 - DUEL_RANGE, height: 7, half: 1.4 }, RIG, 16 / 9);
-		expect(view.distance).toBeCloseTo(RIG.distance * WIDEST);
-		expect(onScreen(view, 16 / 9, new Vector3(0, 0, 20)).y).toBeGreaterThan(-0.9);
+		const views = [7, 9, 11, 13].map((height) => frameDuel(heir, heir, { x: 0, z: 20 - DUEL_RANGE, height, half: 1.4 }, RIG, 16 / 9));
+		expect(views[0]!.distance).toBeLessThan(RIG.distance * WIDEST);
+		for (let i = 1; i < views.length; i++) expect(Math.abs(views[i]!.z - 20)).toBeLessThanOrEqual(Math.abs(views[i - 1]!.z - 20));
+		expect(views.at(-1)).toEqual({ ...heir, distance: RIG.distance });
+	});
+
+	it.each(ASPECTS)('keeps the whole heir in the part of a %s that is clear, wherever both are and wherever the room holds the picture (#651)', (_, aspect) => {
+		const clear = { top: 0.7, bottom: 0.48, left: 0.65, right: 0.5 };
+		const heir = { x: 0, z: 0 };
+		for (const focus of [heir, { x: 7, z: -6 }, { x: -7, z: 6 }]) {
+			for (let d = 1; d < DUEL_FADE + 4; d += 0.5) {
+				for (let a = 0; a < Math.PI * 2; a += 0.2) {
+					const view = frameDuel(focus, heir, { x: Math.sin(a) * d, z: Math.cos(a) * d, ...stag }, RIG, aspect, clear);
+					for (const p of [new Vector3(-0.5, 0, 0), new Vector3(0.5, 0, 0), new Vector3(-0.5, 1.8, 0), new Vector3(0.5, 1.8, 0)]) {
+						const s = onScreen(view, aspect, p);
+						const at = JSON.stringify({ focus, d, a, p, s });
+						expect(s.y, at).toBeLessThan(clear.top);
+						expect(s.y, at).toBeGreaterThan(-clear.bottom);
+						expect(s.x, at).toBeLessThan(clear.right);
+						expect(s.x, at).toBeGreaterThan(-clear.left);
+					}
+				}
+			}
+		}
 	});
 
 	describe.each(ASPECTS)('as the two draw apart, on a %s', (_, aspect) => {

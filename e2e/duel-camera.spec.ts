@@ -1,0 +1,150 @@
+import type { Page } from '@playwright/test';
+import { expect, gotoGame, test, type GameHook } from './game';
+
+/**
+ * A boss fight on a phone (#651): the heir stands clear of the boss bar, the hints and the buttons wherever the two are,
+ * and a boss out of the picture has a mark at the edge. Measured against the real boxes on the screen. The game's clock
+ * is held, so nobody moves but by the test, while the camera goes on following.
+ */
+type Vec = { x: number; y: number; z: number };
+type Projected = { x: number; y: number; z: number };
+type Hook = GameHook & {
+	guardian: { id: string; entrance: unknown } | null;
+	cinematic: string | null;
+	ctx: {
+		time: { hitStop(frames: number): void };
+		scene: { getObjectByName(name: string): { visible: boolean; position: Vec } | undefined };
+		camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: object): Projected } } } };
+		entities: { player: { teleport(to: Vec): void }; damageables: Map<string, { position(): Vec }> };
+	};
+};
+declare global {
+	interface Window {
+		__run(frames: number): void;
+		__manual(): void;
+	}
+}
+
+const ROOMS = [
+	// Where each guardian is led, and how far across and along the heir goes: the floor of the room.
+	{ room: 'guardian-glade', name: 'the stag', height: 3.4, foes: [[0, 0], [0, -9], [0, 9], [-9, 0], [9, 5]], x: 13, z: 11 },
+	{ room: 'ruined-bridge', name: 'the troll', height: 3.2, foes: [[0, 0], [0, -9], [0, 9], [-4, 4]], x: 5, z: 11 },
+] as const;
+
+/** Into the room, past the entrance, with the clock then held and frames run by hand. */
+async function fight(page: Page, room: string): Promise<void> {
+	await page.addInitScript(() => {
+		const real = window.requestAnimationFrame.bind(window);
+		let queue: FrameRequestCallback[] = [];
+		let manual = false;
+		let now = 0;
+		window.requestAnimationFrame = (cb) =>
+			manual
+				? queue.push(cb)
+				: real((t) => {
+						if (manual) return void queue.push(cb);
+						now = t;
+						cb(t);
+					});
+		window.__manual = () => (manual = true);
+		window.__run = (frames) => {
+			for (let i = 0; i < frames; i++) {
+				now += 1000 / 60;
+				const due = queue;
+				queue = [];
+				for (const cb of due) cb(now);
+			}
+		};
+	});
+	await gotoGame(page, `/?seed=1&fresh=1&kingdom=duel-${room}&renderer=none`);
+	// Past the first card the hints are up, as in a new player's first fight.
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+	await page.evaluate(async (room) => {
+		window.__manual();
+		await new Promise((r) => setTimeout(r, 100));
+		const g = window.__game as Hook;
+		g.do('enterRoom', room);
+		for (let i = 0; i < 400 && (g.cinematic || g.guardian?.entrance); i++) window.__run(1);
+		window.__run(20);
+		g.ctx.time.hitStop(1e9);
+	}, room);
+}
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+	for (const { room, name, height: tall, foes, x: across, z: along } of ROOMS) {
+		test.describe(`on a ${width}x${height} phone, against ${name}`, () => {
+			test.use({ hasTouch: true, isMobile: true, viewport: { width, height } });
+
+			test('the heir is clear of the bar, hints and buttons, and a boss out of sight has its mark', async ({ page }) => {
+				await fight(page, room);
+				await expect(page.locator('.hud-teach')).toBeVisible();
+				const seen = await page.evaluate(
+					({ foes, across, along, tall, width, height }) => {
+						const g = window.__game as Hook;
+						const { ctx } = g;
+						const body = ctx.entities.damageables.get(g.guardian!.id)!;
+						const px = (x: number, y: number, z: number) => {
+							const p = ctx.camera.position.clone().set(x, y, z).project(ctx.camera);
+							return { x: ((p.x + 1) * width) / 2, y: ((1 - p.y) * height) / 2 };
+						};
+						const boxes = () =>
+							[...document.querySelectorAll<HTMLElement>('.hud-guardian > *, .hud-toasts > *, .touch-button, .touch-rest, .touch-menu-button')]
+								.filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+								.map((e) => ({ name: e.className, b: e.getBoundingClientRect() }))
+								.filter(({ b }) => b.width > 0 && b.height > 0);
+						// The hints, Cast and Use come and go: here they stay, since the least room is what is measured.
+						for (const el of document.querySelectorAll('.hud-teach, .touch-button')) {
+							el.removeAttribute('hidden');
+							Object.defineProperty(el, 'hidden', { get: () => false, set: () => {} });
+						}
+						const hidden: string[] = [];
+						const unmarked: string[] = [];
+						const stray: string[] = [];
+						let looks = 0;
+						let away = 0;
+						for (const [fx, fz] of foes) {
+							body.position = () => ({ x: fx!, y: 1, z: fz! });
+							for (let x = -across; x <= across; x += across / 2) {
+								for (let z = -along; z <= along; z += along / 4) {
+									const d = Math.hypot(x - fx!, z - fz!);
+									if (d < 2) continue;
+									ctx.entities.player.teleport({ x, y: 0, z });
+									window.__run(150);
+									looks++;
+									const at = `heir ${x.toFixed(1)},${z.toFixed(1)}, boss ${fx},${fz}, ${d.toFixed(1)} m apart`;
+									const [feet, head] = [px(x, 0, z), px(x, 1.8, z)];
+									const half = Math.abs(px(x + 0.45, 0, z).x - feet.x);
+									const under = boxes().filter(({ b }) => feet.x + half > b.left && feet.x - half < b.right && feet.y > b.top && head.y < b.bottom);
+									if (under.length || feet.y > height || head.y < 0 || feet.x < 0 || feet.x > width) hidden.push(`${at}: ${under.map((u) => u.name).join(' and ') || 'off the screen'}`);
+									// Out of sight: no part of its middle, from the feet to the head, on the screen.
+									const shows = [0, tall / 2, tall].some((y) => {
+										const p = px(fx!, y, fz!);
+										return p.x > 0 && p.x < width && p.y > 0 && p.y < height;
+									});
+									const pin = ctx.scene.getObjectByName('foe-pin');
+									if (!shows) {
+										away++;
+										if (!pin?.visible) unmarked.push(at);
+										else {
+											const p = px(pin.position.x, pin.position.y, pin.position.z);
+											const on = boxes().filter(({ b }) => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom);
+											if (on.length || p.x < 0 || p.x > width || p.y < 0 || p.y > height) stray.push(`${at}: ${on.map((o) => o.name).join(' and ') || 'off the screen'}`);
+										}
+									}
+								}
+							}
+						}
+						return { looks, away, hidden, unmarked, stray, boxes: boxes().map(({ name, b }) => `${name} ${[b.left, b.top, b.right, b.bottom].map(Math.round).join(' ')}`) };
+					},
+					{ foes: foes.map((f) => [...f]), across, along, tall, width, height },
+				);
+				expect(seen.boxes.join(' '), 'the hints were up throughout').toContain('hud-teach');
+				expect.soft(seen.hidden, `of ${seen.looks}`).toEqual([]);
+				expect.soft(seen.unmarked, `of ${seen.away}`).toEqual([]);
+				expect.soft(seen.stray).toEqual([]);
+				expect(seen.away, 'the test does see the boss out of the picture').toBeGreaterThan(0);
+				console.log(name, width, seen.looks, seen.away, seen.boxes);
+			});
+		});
+	}
+}

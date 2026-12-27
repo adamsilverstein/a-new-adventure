@@ -4,8 +4,9 @@ import { prefersReducedMotion } from '@core/motion';
 import { Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
 import { blendPose, type CameraPose, Cinematic, gamePose, posePosition } from './cinematic';
+import { ClearArea } from './clear';
 import { Cutaway } from './cutaway';
-import { FOE_SIZE, type Foe, frameDuel } from './duel';
+import { FOE_SIZE, type Foe, frameDuel, holdHeir } from './duel';
 import { clampToRoom, groundHalfExtents, lookAhead, RIG } from './framing';
 
 /** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
@@ -47,6 +48,8 @@ export function createCameraSystem(): GameSystem {
 	/** The guardian the picture has to hold, by its damageable's id, and where it was last (it has no damageable as it kneels). */
 	let foeId: string | null = null;
 	let foe: Foe | null = null;
+	/** What the HUD leaves of the screen to the heir in a fight. */
+	const clear = new ClearArea();
 	let cinematic: Cinematic | null = null;
 	const lookAt = new Vector3();
 	/** The heir is out of sight, too close to the camera on its way past. */
@@ -75,7 +78,7 @@ export function createCameraSystem(): GameSystem {
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));
 		const against = opponent();
 		if (!against) return desired.set(x, RIG.distance, z);
-		const view = frameDuel({ x, z }, player.position, against, RIG, ctx.camera.aspect);
+		const view = frameDuel({ x, z }, player.position, against, RIG, ctx.camera.aspect, clear.now);
 		return desired.set(view.x, view.distance, view.z);
 	}
 
@@ -154,6 +157,7 @@ export function createCameraSystem(): GameSystem {
 			}
 		},
 		frame(_alpha, realDt) {
+			if (foeId) clear.follow(ctx.overlay, realDt, snap);
 			const want = desiredFocus();
 			if (!want) return;
 			const wide = want.y;
@@ -169,6 +173,11 @@ export function createCameraSystem(): GameSystem {
 			}
 			const { on, near } = ctx.time.fall;
 			const player = ctx.entities.player!;
+			if (foe) {
+				// It follows and pulls out behind the heir, and neither lag may leave them under the HUD.
+				const held = holdHeir(focus, player.position, distance, RIG, ctx.camera.aspect, clear.now);
+				focus.set(held.x, 0, held.z);
+			}
 			const calm = prefersReducedMotion();
 			if (!on) fallFrom = null;
 			const game = gamePose(focus, distance);

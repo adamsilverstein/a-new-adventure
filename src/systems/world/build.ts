@@ -149,6 +149,8 @@ export interface BuiltRoom {
 	unseal(sealId: string): string[];
 	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
 	point(target: GoalTarget | null): void;
+	/** Mark the guardian the heir fights while it is out of the picture (#651), or stop. `at` is where it stands now. */
+	oppose(at: (() => { x: number; z: number } | null) | null): void;
 	/** The star as drawn: where on screen, and whether it is pinned to the edge. Null while it is away. */
 	pointer(): { x: number; y: number; edge: boolean } | null;
 	animate(t: number, player: { x: number; z: number } | null): void;
@@ -1379,7 +1381,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	// Reeds and willows stand in it on stems too thin to part it.
 	const standing = state.blocks.filter((b) => !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
 	const water = currents.length ? stream({ w: width, d: depth, water: currents, banks, posts: [...inWater.posts, ...standing], stones: inWater.stones }) : null;
-	let goal: { pin: GoalPin; doorId: string | null } | null = null;
+	let goal: { pin: GoalPin; doorId: string | null; spawn: boolean } | null = null;
 	let goalAt: { x: number; y: number; edge: boolean } | null = null;
 	let goalBoxes: ScreenBox[] = [];
 	let goalBoxesAt = -Infinity;
@@ -1391,15 +1393,38 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		goalBoxes = [...ctx.overlay.querySelectorAll('.hud-tl > *, .hud-tr, .hud-guardian > *, .hud-toasts > *, .minimap[data-visible="true"], .touch-menu-button, .touch-button, .touch-rest')].map(screenBox).filter((b) => b !== null);
 	}
 
+	let foe: { pin: GoalPin; at: () => { x: number; z: number } | null; target: { x: number; y: number; z: number } } | null = null;
+	let foeAt: { x: number; y: number; edge: boolean } | null = null;
+
+	/** Everything another mark keeps off: the HUD, and the door pins as they were placed. */
+	function taken(): ScreenBox[] {
+		readGoalBoxes();
+		const boxes = [...goalBoxes];
+		for (const at of [...aims, foeAt]) if (at) boxes.push({ x0: at.x - 0.05, x1: at.x + 0.05, y0: at.y - 0.06, y1: at.y + 0.06 });
+		return boxes;
+	}
+
+	/** A guardian out of the picture has its mark at the edge; in it, it needs none. */
+	function drawFoe(hide: boolean, bottom: number): void {
+		foeAt = null;
+		if (!foe) return;
+		const at = hide ? null : foe.at();
+		if (at) {
+			foe.target.x = at.x;
+			foe.target.z = at.z;
+			const aim = foe.pin.aim(ctx.camera);
+			if (aim.edge) foeAt = clearSpot(aim, taken(), bottom);
+		}
+		foe.pin.place(foeAt, ctx.camera);
+	}
+
 	/** Drawn last, so it steps round the other pins rather than moving them. */
 	function drawGoal(hide: boolean, bottom: number): void {
 		goalAt = null;
 		if (!goal) return;
-		if (!hide) {
-			readGoalBoxes();
-			const boxes = [...goalBoxes];
-			for (const at of aims) if (at) boxes.push({ x0: at.x - 0.05, x1: at.x + 0.05, y0: at.y - 0.06, y1: at.y + 0.06 });
-			goalAt = clearSpot(goal.pin.aim(ctx.camera), boxes, bottom);
+		// The star over a guardian gives way to its own mark.
+		if (!hide && !(goal.spawn && foeAt)) {
+			goalAt = clearSpot(goal.pin.aim(ctx.camera), taken(), bottom);
 		}
 		goal.pin.place(goalAt, ctx.camera);
 	}
@@ -1456,8 +1481,18 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const spawn = 'spawnId' in target ? state.spawns.find((s) => s.id === target.spawnId) : undefined;
 			const at = door ? doorPosition(def, door) : (prop ?? spawn);
 			if (!at) return;
-			goal = { pin: buildGoalPin(mats, { x: at.x, y: door ? 1.8 : spawn ? 4.2 : 2.8, z: at.z }), doorId: door?.id ?? null };
+			goal = { pin: buildGoalPin(mats, { x: at.x, y: door ? 1.8 : spawn ? 4.2 : 2.8, z: at.z }), doorId: door?.id ?? null, spawn: spawn !== undefined };
 			group.add(goal.pin.group);
+			goalBoxesAt = -Infinity;
+		},
+		oppose(at) {
+			foe?.pin.dispose();
+			foe = foeAt = null;
+			if (!at) return;
+			// Aimed at its chest: with that in the picture, enough of it is.
+			const target = { x: 0, y: 1.8, z: 0 };
+			foe = { pin: buildGoalPin(mats, target, 'horns'), at, target };
+			group.add(foe.pin.group);
 			goalBoxesAt = -Infinity;
 		},
 		pointer: () => goalAt,
@@ -1489,7 +1524,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
 			}
 			goal?.pin.animate(t);
-			drawGoal(hide || choosing, pins.length ? pinBottom : PIN_EDGE.bottom);
+			const bottom = pins.length ? pinBottom : PIN_EDGE.bottom;
+			foe?.pin.animate(t);
+			drawFoe(hide || choosing, bottom);
+			drawGoal(hide || choosing, bottom);
 		},
 		dispose() {
 			resizes?.disconnect();

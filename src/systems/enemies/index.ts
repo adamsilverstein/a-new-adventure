@@ -623,6 +623,14 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return { x: player.position.x, z: player.position.z, r: body?.radius ?? 0.45 };
 	}
 
+	/** Whether anything here has noticed the heir. */
+	function anyAwake(): boolean {
+		if (shots.size > 0) return true;
+		for (const { brain: b } of enemies.values()) if (b.state !== 'idle' && b.state !== 'dead' && !(b.state === 'spawning' && !b.roused)) return true;
+		for (const { swarm: s } of swarms.values()) if (s.alarmed !== null || (s.state !== 'idle' && s.state !== 'dead' && s.state !== 'spawning')) return true;
+		return false;
+	}
+
 	return {
 		id: 'enemies',
 		init(c) {
@@ -956,6 +964,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					knockback: tuning.knockback,
 				});
 			}
+			ctx.entities.foesAwake = anyAwake();
 		},
 		frame(_alpha, frameDt) {
 			const realDt = frameDt * ctx.time.slow;

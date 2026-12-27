@@ -386,6 +386,11 @@ export class Input {
 		return this.rhythm.get(action)?.gap ?? Infinity;
 	}
 
+	/** Whether a mouse button is among what holds `action`, as of the last poll. */
+	heldByMouse(action: Action): boolean {
+		return this.bindings.keyboard[action].some((code) => code.startsWith('Mouse') && this.down.has(code));
+	}
+
 	/** True when this step's press of `action` came from a mouse button, e.g. a click attack that should aim at the cursor. */
 	pressedByMouse(action: Action): boolean {
 		return this.presses.get(action)?.[0] === true;

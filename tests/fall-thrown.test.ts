@@ -65,7 +65,9 @@ it.each(wetRooms)('lies whole on dry ground, and is never thrown through a wall,
 		for (let t = 0; t < 48; t++) {
 			const way = { x: Math.sin((t / 48) * 2 * Math.PI), y: 0, z: Math.cos((t / 48) * 2 * Math.PI) };
 			const free = world.castShape({ x, y: 0.9, z }, still, way, body, 0, THROWN_MOST - 0.2, false, rapier.QueryFilterFlags.EXCLUDE_SENSORS, solid)?.time_of_impact ?? THROWN_MOST - 0.2;
-			for (let m = 0; m <= free; m += 0.1) {
+			// The cast now and then goes through what the body all but touches; a ray doesn't.
+			const wall = world.castRay(new rapier.Ray({ x, y: 0.4, z }, way), THROWN_MOST, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, solid)?.timeOfImpact ?? Infinity;
+			for (let m = 0; m <= Math.min(free, wall - 0.4); m += 0.1) {
 				const [px, pz] = [x + way.x * m, z + way.z * m];
 				if (!room.dry(px, pz)) continue;
 				for (let f = 0; f < 8; f++) {
@@ -97,6 +99,7 @@ it.each(wetRooms)('lies whole on dry ground, and is never thrown through a wall,
 				const { x: fx, z: fz } = heir.facing;
 				const over = hangs(heir.position.x, heir.position.z, fx, fz);
 				// Where it is tight, a toe or an elbow may miss the ground: 1 in 10 of the body's 242 spots.
+				if (far > 0 && over > 121) say(`thrown and still mostly in the water, by ${over}`);
 				if (over > 24 && fits(x, z)) say(`hangs over the water by ${over}`);
 				if (far > 0 && !room.dry(heir.position.x, heir.position.z)) say('into water or a hole');
 			}

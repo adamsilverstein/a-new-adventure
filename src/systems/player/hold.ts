@@ -10,7 +10,7 @@ export const HOLD_EVERY = 0.6;
  */
 export class HeldAttack {
 	private on = false;
-	/** The hold is on a mouse button, so its swings aim at the pointer as clicks do. */
+	/** A mouse button is part of the hold, so its swings aim at the pointer as clicks do. */
 	byMouse = false;
 
 	/** Ends it until the next press: the heir was hit, dashed or lost control. */
@@ -22,13 +22,13 @@ export class HeldAttack {
 	 * Once a step in play, `sinceSwing` seconds after the last swing: true when it is time for another. The button must
 	 * have been down that long in real time too, so a slow or fast game can't make a hold of a click.
 	 */
-	step(input: Pick<Input, 'pressed' | 'pressedByMouse' | 'held' | 'heldSeconds'>, sinceSwing: number): boolean {
+	step(input: Pick<Input, 'pressed' | 'held' | 'heldSeconds' | 'heldByMouse'>, sinceSwing: number): boolean {
 		if (input.pressed('attack')) {
 			this.on = true;
-			this.byMouse = input.pressedByMouse('attack');
 			return false;
 		}
 		if (!input.held('attack')) this.on = false;
+		this.byMouse = input.heldByMouse('attack');
 		return this.on && sinceSwing >= HOLD_EVERY && input.heldSeconds('attack') >= HOLD_EVERY;
 	}
 }

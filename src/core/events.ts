@@ -134,8 +134,8 @@ export interface GameEvents {
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
 	'loot:picked': { dropId: string; value: number; pouch: number; position: Vec3 };
 	'loot:banked': { amount: number; bankTotal: number };
-	/** The family gave coins from its bank to the village (#700). `given` is all it has given, `landMs` when the coins get there. */
-	'village:given': { amount: number; given: number; landMs: number };
+	/** The family gave coins from its bank to the village (#700). `given` is all it has given, `firstMs` and `landMs` when the first and the last coin get there. */
+	'village:given': { amount: number; given: number; firstMs: number; landMs: number };
 	/** Request: put the pouch and any loose coins in the bank, wherever the heir stands. loot/ answers with loot:banked if there were any. */
 	'bank:request': Record<string, never>;
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };

@@ -16,7 +16,7 @@ function complaints(page: Page): string[] {
 	page.on('pageerror', (e) => errors.push(e.message));
 	page.on('console', (m) => {
 		// The driver's remarks on speed, about the pictures these tests take, come only where the browser draws in software.
-		if (/GL Driver Message \(.*Performance/.test(m.text())) return;
+		if (/GL Driver Message \([^)]*Performance/.test(m.text())) return;
 		if (/THREE\.|WebGL|GL_INVALID|shader/i.test(m.text()) && ['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 600));
 	});
 	return errors;

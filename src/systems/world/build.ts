@@ -35,6 +35,7 @@ import {
 	wallPieceRect,
 	wallSpans,
 	yRotation,
+	inRect,
 } from './geometry';
 import { framesDoor, namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
@@ -145,6 +146,8 @@ export interface BuiltRoom {
 	group: Group;
 	doors: DoorVisual[];
 	gaps: Rect[];
+	/** Whether a spot has dry floor: inside the room, no water, and no gap or broken plank. */
+	dry(x: number, z: number): boolean;
 	/** Door ids the village signpost points at (doors into changed rooms). */
 	tellBoard: string[];
 	/** Live breakable ids in this room. */
@@ -1525,6 +1528,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group,
 		doors,
 		gaps,
+		dry: (x, z) => inRect({ x, z }, room) && !gaps.some((g) => inRect({ x, z }, g)) && !state.blocks.some((b) => b.kind === 'water' && inRect({ x, z }, b)),
 		living,
 		stream: water,
 		tellBoard: def.tellBoard ? boardArms.map((a) => a.door.id) : [],

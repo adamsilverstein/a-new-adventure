@@ -179,6 +179,22 @@ describe('buildRoom', () => {
 		room.dispose();
 	});
 
+	it('knows its dry ground from water, holes and planks that broke (#661)', () => {
+		const shallows = build('reed-shallows').room;
+		expect(shallows.dry(0, 6.2), 'the shallows').toBe(false);
+		expect(shallows.dry(0, 2.75), 'the deep pool').toBe(false);
+		expect(shallows.dry(0, 4), 'the bank between them').toBe(true);
+		shallows.dispose();
+		const bridge = build('ruined-bridge').room;
+		expect(bridge.dry(-1.5, -6), 'the missing planks').toBe(false);
+		expect(bridge.dry(4.8, 0), 'the river beside the deck').toBe(false);
+		expect(bridge.dry(1.5, -6), 'the deck').toBe(true);
+		expect(bridge.dry(0, 1), 'a weak plank').toBe(true);
+		bridge.breakPlank('plank-1');
+		expect(bridge.dry(0, 1), 'the plank, broken').toBe(false);
+		bridge.dispose();
+	});
+
 	// The models are drawn in code from each block's size, so a state nobody has walked into can still throw or
 	// fold a mesh into NaN: all of them, not only the base ones the e2e walks through.
 	const everyState = Object.entries(ROOMS).flatMap(([id, def]) => Object.keys(def.states).map((stateId) => [id, stateId] as const));

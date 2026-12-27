@@ -322,7 +322,11 @@ export function createLootSystem(): GameSystem {
 						else drop(sourceId, value, position, { to, settle });
 					}
 				}),
-				c.bus.on('loot:wash', (stretch) => coins.wash(stretch)),
+				c.bus.on('loot:wash', (stretch) => {
+					coins.wash(stretch);
+					// Before the next room's checkpoint is saved.
+					trackCarried();
+				}),
 				c.bus.on('bank:request', bankAll),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));

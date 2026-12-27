@@ -107,7 +107,7 @@ export class RelicMarker {
 	}
 
 	/** `fall`: an heir's fall is being watched, and the light, there to be found by, would stand across it. */
-	frame(realDt: number, near: boolean, fall: boolean): void {
+	frame(realDt: number, near: boolean, fall = false): void {
 		this.clock += realDt;
 		this.beam.visible = !fall;
 		const pulse = 0.5 + 0.5 * Math.sin(this.clock * 3);

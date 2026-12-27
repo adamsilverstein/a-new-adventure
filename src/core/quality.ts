@@ -100,7 +100,7 @@ export interface QualitySnapshot {
 /**
  * Picks a quality level from frame times. `frame(ms, calm)` takes one rAF interval
  * and returns true when the level changed. It steps up only while the game is `calm`:
- * no fight, kneel or cutscene. Steps one rung at a time, skipping
+ * no fight, kneel or cutscene. Steps one rung at a time, or several down when frames are very long, skipping
  * rungs that change nothing on this screen (a pixel ratio of 1 already).
  */
 export class QualityGovernor {
@@ -161,7 +161,7 @@ export class QualityGovernor {
 		const p75 = percentile(sorted, PERCENTILE);
 		this.lastP75 = p75;
 		const top = this.tuning.earnTop && this.level === 0 && this.earnedAt !== null ? this.earnedAt * TOP_COST : Infinity;
-		if (p75 > Math.min(this.tuning.slowMs, top)) return this.stepDown();
+		if (p75 > Math.min(this.tuning.slowMs, top)) return this.stepDown(p75);
 		this.trial = this.held = null;
 		const earning = this.tuning.earnTop && this.neighbour(-1) === 0;
 		if (p75 <= this.tuning.fastMs && (!earning || percentile(sorted, COMFORT) <= this.tuning.fastMs)) {
@@ -177,7 +177,7 @@ export class QualityGovernor {
 		return { level: this.level, maxPixelRatio, shadows, air, pixelRatio: this.pixelRatio(), frameMs: this.lastP75, ceiling: this.ceiling, phone: this.phone };
 	}
 
-	private stepDown(): boolean {
+	private stepDown(p75: number): boolean {
 		const ms = this.samples.reduce((a, b) => a + b, 0) / this.samples.length;
 		if (this.trial !== null) {
 			// Both timed within seconds of each other, so in the same room.
@@ -206,7 +206,7 @@ export class QualityGovernor {
 		const failed = this.sinceUp >= 0 && this.sinceUp <= this.tuning.probeFrames;
 		if (failed || (this.tuning.earnTop && this.level === 0)) this.ceiling = Math.max(this.ceiling, to);
 		this.sinceUp = -1;
-		return this.move(to);
+		return this.move(this.below(to, Math.floor(p75 / this.tuning.slowMs) - 1));
 	}
 
 	private stepUp(): boolean {
@@ -226,12 +226,21 @@ export class QualityGovernor {
 		return QUALITY_LEVELS.length - 1;
 	}
 
-	/** The next rung in `dir` (1 down, -1 up) that changes something here, or null. */
-	private neighbour(dir: 1 | -1): number | null {
-		const here = this.current;
-		for (let i = this.level + dir; i >= 0 && i < QUALITY_LEVELS.length; i += dir) {
+	/**
+	 * `more` rungs further down than `to`. Frames twice too long skip one, three times too long two: no rung saves
+	 * so much that one skipped would have held, and a very slow machine waits seconds for each window to fill.
+	 */
+	private below(to: number, more: number): number {
+		for (let i = 0; i < more; i++) to = this.neighbour(1, to) ?? to;
+		return to;
+	}
+
+	/** The next rung in `dir` (1 down, -1 up) of `from` that changes something here, or null. */
+	private neighbour(dir: 1 | -1, from = this.level): number | null {
+		const here = QUALITY_LEVELS[from]!;
+		for (let i = from + dir; i >= 0 && i < QUALITY_LEVELS.length; i += dir) {
 			const there = QUALITY_LEVELS[i]!;
-			if (this.pixelRatio(i) !== this.pixelRatio() || there.shadows !== here.shadows || there.air !== here.air) return i;
+			if (this.pixelRatio(i) !== this.pixelRatio(from) || there.shadows !== here.shadows || there.air !== here.air) return i;
 		}
 		return null;
 	}

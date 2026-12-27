@@ -165,6 +165,46 @@ describe('QualityGovernor (#460)', () => {
 		}
 	};
 
+	it('goes down several rungs at once when frames are very long, so a weak machine is not kept waiting', () => {
+		const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+		const levels: number[] = [];
+		const seconds: number[] = [];
+		let shown = 0;
+		while (shown < 60_000) {
+			const ms = 180 * RUNGS[g.level]!;
+			shown += ms;
+			if (g.frame(ms)) {
+				levels.push(g.level);
+				seconds.push(shown / 1000);
+			}
+		}
+		expect(levels).toEqual([5]);
+		expect(seconds[0]).toBeLessThan(35);
+	});
+
+	it('never goes past the rung a machine needs by going down several at once', () => {
+		for (let cost = 20; cost < 300; cost += 5) {
+			const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+			for (let i = 0; i < 3000; i++) {
+				const before = g.level;
+				if (!g.frame(cost * RUNGS[before]!)) continue;
+				// Only the way down: climbing again, or giving up, has its own rules.
+				if (g.level < before) break;
+				// Every rung skipped would have been too slow as well.
+				for (let l = before; l < g.level; l++) expect(cost * RUNGS[l]!, `${cost} ms, rung ${l}`).toBeGreaterThan(DESKTOP_TUNING.slowMs);
+			}
+		}
+	});
+
+	it('loses only the rung that failed when it falls several from it', () => {
+		const g = new QualityGovernor(2, { ...DESKTOP_TUNING, start: 2 }, false);
+		run(g, 16, 900);
+		expect(g.level).toBe(1);
+		run(g, 90, 160);
+		expect(g.level).toBe(5);
+		expect(g.ceiling).toBe(2);
+	});
+
 	it('is not fooled into its first rung by walking from a cheap room into a dear one', () => {
 		// The rungs of a 1x screen, 50 ms a frame in the village and half as much again at the bridge.
 		const g = new QualityGovernor(1, DESKTOP_TUNING, false);

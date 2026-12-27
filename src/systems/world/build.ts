@@ -4,6 +4,8 @@ import type { Clippings } from '@art/kit/living/clippings';
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
+import { lyingRelics } from '@core/kingdom';
+import { nameplateBox } from '@core/nameplate';
 import type { GameEvents } from '@core/events';
 import { groups, Layer } from '@core/physics';
 import type { RoomId } from '@core/types';
@@ -369,7 +371,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	// A relic dropped where the floor later gave way rests on a mound of the fallen
 	// floor, level with the lip, instead of hanging over the dark (QA P2). Visual only:
 	// the pit still drops the heir, and loot/ recovers the relic from the lip.
-	for (const relic of ctx.kingdom.get().relics) {
+	for (const relic of lyingRelics(ctx.kingdom.get())) {
 		if (relic.roomId !== roomId) continue;
 		const { x, z } = relic.position;
 		const gap = gaps.find((g) => Math.abs(x - g.x) < g.w / 2 && Math.abs(z - g.z) < g.d / 2);
@@ -1605,6 +1607,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					readGoalBoxes();
 					for (let i = 0; i < pins.length; i++) if (goalBoxes.some((b) => aims[i] && covers(aims[i]!, b))) aims[i] = null;
 				}
+				// An arrow under an enemy's name would be half hidden by it, and make both hard to read.
+				const name = nameplateBox(ctx.camera);
+				if (name) for (let i = 0; i < pins.length; i++) if (aims[i] && covers(aims[i]!, name)) aims[i] = null;
 				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
 			}
 			goal?.pin.animate(t);

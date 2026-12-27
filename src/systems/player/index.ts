@@ -142,7 +142,9 @@ export function createPlayerSystem(): GameSystem {
 		// A little wide, so what is grazed doesn't turn them aside. One who stands against a wall can still be thrown off it.
 		const body = new rapier.Capsule(HALF_HEIGHT, RADIUS + 0.03);
 		const hit = world.castShape(at, { x: 0, y: 0, z: 0, w: 1 }, flat(way), body, 0, THROWN_MOST, false, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static));
-		return hit?.time_of_impact ?? THROWN_MOST;
+		// Close beside something, the cast now and then goes straight through it. A ray doesn't.
+		const ray = world.castRay(new rapier.Ray({ x: at.x, y: 0.4, z: at.z }, flat(way)), THROWN_MOST + RADIUS, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static));
+		return Math.min(hit?.time_of_impact ?? THROWN_MOST, Math.max(0, (ray?.timeOfImpact ?? Infinity) - RADIUS));
 	}
 
 	function drop(): void {

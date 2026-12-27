@@ -361,16 +361,16 @@ export interface FightLinePlace {
 	at?: { x: number; y: number };
 }
 
-/** The foot of the screen first, then the head, then halfway up the sides. */
+/** The middle of the foot and the head first, then the sides. The foot's corners come last: on a phone the thumbs are there. */
 const FIGHT_SLOTS = [
 	['foot', 'middle'],
-	['foot', 'left'],
-	['foot', 'right'],
 	['head', 'middle'],
-	['head', 'left'],
-	['head', 'right'],
 	['half', 'left'],
 	['half', 'right'],
+	['head', 'left'],
+	['head', 'right'],
+	['foot', 'left'],
+	['foot', 'right'],
 ] as const;
 
 /**
@@ -387,7 +387,7 @@ export function placeFightLine(was: FightLinePlace, dt: number, size: { width: n
 		const [row, side] = FIGHT_SLOTS[slot]!;
 		const x = side === 'middle' ? (screen.width - size.width) / 2 : side === 'left' ? edge : screen.width - edge - size.width;
 		const [left, right] = [x, x + size.width];
-		const y = row === 'half' ? (screen.height - size.height) / 2 : row === 'foot' ? clearAbove(left, right, low, screen.height - edge, edge) - size.height : clearBelow(left, right, high, edge, edge);
+		const y = row === 'half' ? Math.max((screen.height - size.height) / 2, clearBelow(left, right, high, edge, edge)) : row === 'foot' ? clearAbove(left, right, low, screen.height - edge, edge) - size.height : clearBelow(left, right, high, edge, edge);
 		const box = { left, right, top: y, bottom: y + size.height };
 		const near = { left: left - room, right: right + room, top: y - room, bottom: box.bottom + room };
 		if (y < 0 || box.bottom > screen.height || x < 0 || hud.some((r) => crosses(box, r)) || fight.some((r) => crosses(near, r))) return null;

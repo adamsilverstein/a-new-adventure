@@ -471,10 +471,12 @@ export function createHudSystem(): GameSystem {
 		if (said === null) {
 			el.dataset.said = 'true';
 			root.insertBefore(el, veil);
+			// The controls panel makes room first, or the line would come up over it and drop to the foot a frame later.
+			holdTeach();
 		}
 		const rect = ctx.overlay.getBoundingClientRect();
 		const em = parseFloat(getComputedStyle(el).fontSize);
-		said = placeFightLine(said ?? { slot: null, waited: LETTER_RETURN_SECONDS }, dt, { width: el.offsetWidth, height: el.offsetHeight }, rect, cornerBoxes(rect, SAID_CLEAR), [...bodyBoxes(rect), ...warningBoxes(rect)], em);
+		said = placeFightLine(said ?? { slot: null, waited: LETTER_RETURN_SECONDS }, dt, { width: el.offsetWidth, height: el.offsetHeight }, rect, cornerBoxes(rect, SAID_CLEAR, true), [...bodyBoxes(rect), ...warningBoxes(rect)], em);
 		el.style.visibility = said.slot === null ? 'hidden' : '';
 		if (said.at) el.style.translate = `${said.at.x}px ${said.at.y}px`;
 	}
@@ -735,8 +737,9 @@ export function createHudSystem(): GameSystem {
 	 * `data-keep-clear="true"` (settings/'s minimap while it shows), in the
 	 * overlay's px.
 	 */
-	function cornerBoxes(rect: DOMRect, boxes = '.hud-tl, .hud-tr, [data-keep-clear="true"]'): ScreenRect[] {
+	function cornerBoxes(rect: DOMRect, boxes = '.hud-tl, .hud-tr, [data-keep-clear="true"]', inSight = false): ScreenRect[] {
 		return [...ctx.overlay.querySelectorAll<HTMLElement>(boxes)]
+			.filter((e) => !inSight || e.checkVisibility({ visibilityProperty: true }))
 			.map((e) => e.getBoundingClientRect())
 			.filter((r) => r.width > 0 && r.height > 0)
 			.map((r) => ({ left: r.left - rect.left, top: r.top - rect.top, right: r.right - rect.left, bottom: r.bottom - rect.top }));

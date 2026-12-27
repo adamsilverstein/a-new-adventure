@@ -592,18 +592,24 @@ describe('placeFightLine (#711)', () => {
 	const place = (fight: { left: number; top: number; right: number; bottom: number }[], was = NEW, dt = 1 / 60) => placeFightLine(was, dt, size, screen, hud, fight, 16);
 	const foot = { left: 400, top: 290, right: 430, bottom: 340 };
 
-	it('is over the guardian\'s bar at the foot, else beside that, else at the head', () => {
+	it('is over the guardian\'s bar at the foot, else at the head, else at a side', () => {
 		expect(place([])).toEqual({ slot: 0, waited: 0, at: { x: 282, y: 292 } });
-		expect(place([foot])).toMatchObject({ slot: 1, at: { x: 8 } });
-		expect(place([foot, { left: 100, top: 290, right: 130, bottom: 340 }, { left: 620, top: 200, right: 650, bottom: 270 }])).toMatchObject({ slot: 3, at: { x: 282, y: 8 } });
+		expect(place([foot])).toMatchObject({ slot: 1, at: { x: 282, y: 8 } });
+		expect(place([foot, { left: 400, top: 20, right: 430, bottom: 70 }])).toMatchObject({ slot: 2, at: { x: 8, y: 170 } });
+	});
+
+	it('goes under the coins at a side, when large text brings their row down that far', () => {
+		const coins = { left: 10, top: 150, right: 200, bottom: 190 };
+		const middle = { left: 400, top: 20, right: 430, bottom: 340 };
+		expect(placeFightLine(NEW, 1 / 60, size, screen, [hearts, coins, bar], [middle], 16)).toMatchObject({ slot: 2, at: { x: 8, y: 198 } });
 	});
 
 	it('stays while its place is clear, though an earlier one is too, and leaves it for a near miss only', () => {
 		const at = place([foot]);
 		expect(place([], at).slot).toBe(1);
-		const brushing = { left: 290, top: 200, right: 300, bottom: 340 };
+		const brushing = { left: 400, top: 60, right: 430, bottom: 100 };
 		expect(place([brushing], at).slot).toBe(1);
-		expect(place([{ ...brushing, left: 280 }], at).slot).not.toBe(1);
+		expect(place([{ ...brushing, top: 50 }], at).slot).not.toBe(1);
 	});
 
 	it('goes with no place clear, and comes back once one has been for a moment', () => {

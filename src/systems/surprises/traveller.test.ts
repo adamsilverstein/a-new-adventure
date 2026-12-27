@@ -16,7 +16,7 @@ import { TRAVELLER } from './traveller';
 
 const WALK = ['woodcutter-camp', 'mushroom-ring', 'thorn-maze', 'mill-race'];
 
-function setup(storage = new MemoryStorage(), seed = 1) {
+function setup(storage = new MemoryStorage(), seed = 2) {
 	const bus = new EventBus<GameEvents>();
 	const entities = new Entities();
 	const kingdom = new KingdomStore(storage, bus, 'k', seed);

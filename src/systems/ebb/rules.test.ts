@@ -132,12 +132,13 @@ describe('being caught', () => {
 	});
 });
 
-it('waits for a second visit, and never comes two lives in a row', () => {
+it('waits for a second visit, and comes every fourth life at most', () => {
 	expect(due({ last: null, seen: {} }, 'willow-gate', 1)).toBe(false);
 	expect(due({ last: null, seen: { 'willow-gate': 1 } }, 'willow-gate', 1)).toBe(true);
 	expect(due({ last: 3, seen: { 'willow-gate': 4 } }, 'willow-gate', 3)).toBe(false);
 	expect(due({ last: 3, seen: { 'willow-gate': 4 } }, 'willow-gate', 4)).toBe(false);
-	expect(due({ last: 3, seen: { 'willow-gate': 4 } }, 'willow-gate', 5)).toBe(true);
+	expect(due({ last: 3, seen: { 'willow-gate': 4 } }, 'willow-gate', 6)).toBe(false);
+	expect(due({ last: 3, seen: { 'willow-gate': 4 } }, 'willow-gate', 7)).toBe(true);
 	// An ambush had this life; the next is free.
 	expect(due({ last: null, other: 2, seen: { 'willow-gate': 1 } }, 'willow-gate', 2)).toBe(false);
 	expect(due({ last: null, other: 2, seen: { 'willow-gate': 1 } }, 'willow-gate', 3)).toBe(true);

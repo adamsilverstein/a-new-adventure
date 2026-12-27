@@ -174,6 +174,7 @@ Outdoor floors, what grows on them and the water. Built fresh for each room and 
 | `ground.ts` | `livingGround`: the floor as one mesh of flat facets at y = 0, coloured from the field. Decals (scuffs, tell rings, exit pools) still lie on it |
 | `grass.ts` | Tufts, flowers and ferns, instanced in patches of about 9 m. Roots take the ground's colour. `grow(ms)` brings them up over several frames; `setShare` thins them, by `GRASS_SHARE` per quality step |
 | `trample.ts` | What parts and cuts the grass, where a swing has mown, and where a warning needs it gone: two small textures the grass and the floor read. Only cells still moving are stepped |
+| `wave.ts` | `waveGrass(centre, radius, strength)`: a ring running out through the grass, for whoever calls it each frame. One at a time |
 | `clippings.ts` | The pool of cut blades |
 | `stream.ts` | `streamMaterial` (current, depth steps, foam, glints, rings) and `stream(layout)`, which points it at a room: distance to the nearest edge and the current's direction, in one small map |
 

@@ -1,7 +1,8 @@
 import type { Vec2 } from '@core/types';
+import { ALARM, steerTo } from './alarm';
 import { HOME_EXIT_CALM, SPAWN_GRACE, TUNING, type EnemyKind, type EnemyTuning } from './tuning';
 
-export type BrainState = 'spawning' | 'idle' | 'chase' | 'telegraph' | 'lunge' | 'recover' | 'stagger' | 'open' | 'dead';
+export type BrainState = 'spawning' | 'idle' | 'alarmed' | 'chase' | 'telegraph' | 'lunge' | 'recover' | 'stagger' | 'open' | 'dead';
 
 /** One enemy's simulation state on the XZ plane. Pure data so the AI is unit-testable without Three. */
 export interface Brain {
@@ -32,6 +33,10 @@ export interface Brain {
 	perch: Vec2 | null;
 	/** Hit while it was fading in: up as soon as the fade is over, however far off the heir is. */
 	roused: boolean;
+	/** Woken by a neighbour (alarm.ts): the angle round the heir it comes in at, and how long it may take. `there` once it is round, waiting for the others. */
+	flank: { angle: number; left: number; there: boolean } | null;
+	/** Where it is walking to this step, when that isn't the heir. */
+	via: Vec2 | null;
 	/** Its armour is on. Always false for a kind that wears none. */
 	armoured: boolean;
 	/** Times the armour has been knocked off. */
@@ -74,6 +79,8 @@ export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -
 		calm,
 		perch: opts.perch && tuning.ranged ? { x, z } : null,
 		roused: false,
+		flank: null,
+		via: null,
 		armoured: tuning.armour !== undefined,
 		breaks: 0,
 		nerve: 0,
@@ -89,6 +96,8 @@ export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -
 export function staggerBrain(b: Brain, direction: Vec2, knockback: number): boolean {
 	if (b.state === 'dead') return false;
 	b.calm = 0;
+	// Hit on its way round: it turns on the heir there and then.
+	b.flank = null;
 	const reeling = b.state === 'stagger';
 	const shrugs = b.tuning.steady > 0;
 	if (shrugs && b.steady > 0 && !reeling) return true;
@@ -102,12 +111,38 @@ export function staggerBrain(b: Brain, direction: Vec2, knockback: number): bool
 	return false;
 }
 
+/** It heard a neighbour being hit. `flank` as in `Brain`; null comes straight on. Only an idle one listens, or one still fading in. */
+export function alarmBrain(b: Brain, flank: number | null): boolean {
+	if (b.state !== 'idle' && b.state !== 'spawning') return false;
+	b.calm = 0;
+	b.roused = true;
+	if (flank !== null) b.flank = { angle: flank, left: ALARM.flankTime, there: false };
+	if (b.tuning.ranged) b.cooldown = Math.min(b.cooldown, ALARM.firstShot);
+	if (b.state === 'idle') {
+		b.state = 'alarmed';
+		b.timer = ALARM.startle;
+	}
+	return true;
+}
+
+/** Already after the heir when a neighbour is hit: it stops coming straight on and goes round to `flank`. */
+export function rallyBrain(b: Brain, flank: number): void {
+	b.flank = { angle: flank, left: ALARM.flankTime, there: false };
+}
+
+/** Everyone is round: it goes for the heir from where it is. */
+export function closeIn(b: Brain): void {
+	b.flank = null;
+}
+
 /**
  * Advance one fixed step. `target` is the heir, or null when there is nobody
- * to fight (dead, cutscene). Returns requests for the system to emit.
+ * to fight (dead, cutscene). `mayAttack` false holds a new wind-up back: another
+ * enemy has just started one. Returns requests for the system to emit.
  */
-export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainAction[] {
+export function stepBrain(b: Brain, dt: number, target: Vec2 | null, mayAttack = true): BrainAction[] {
 	const out: BrainAction[] = [];
+	b.via = null;
 	if (b.state === 'dead') return out;
 
 	b.x += b.kx * dt;
@@ -148,6 +183,22 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 			if (b.timer <= 0) b.state = b.roused ? 'chase' : 'idle';
 			return out;
 
+		case 'alarmed': {
+			// Turns to look, over the first half of the startle.
+			if (target && dist > 1e-6) {
+				const k = Math.min(1, dt * 14);
+				const fx = b.fx + (dx / dist - b.fx) * k;
+				const fz = b.fz + (dz / dist - b.fz) * k;
+				const l = Math.hypot(fx, fz);
+				// Facing dead away, any side will do to turn by.
+				if (l > 0.05) [b.fx, b.fz] = [fx / l, fz / l];
+				else [b.fx, b.fz] = [-dz / dist, dx / dist];
+			}
+			b.timer -= dt;
+			if (b.timer <= 0) b.state = target ? 'chase' : 'idle';
+			return out;
+		}
+
 		case 'stagger':
 		case 'recover':
 			b.timer -= dt;
@@ -172,11 +223,35 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 				b.state = 'idle';
 				return out;
 			}
+			if (b.flank && t.melee) {
+				b.flank.left -= dt;
+				b.via = steerTo(b, target, b.flank.angle);
+				const wx = b.via.x - b.x;
+				const wz = b.via.z - b.z;
+				const w = Math.hypot(wx, wz);
+				if (w < 0.4) b.flank.there = true;
+				// Out of time, or the heir has come to it.
+				if (b.flank.left <= 0 || dist < t.melee.range) {
+					closeIn(b);
+					b.via = null;
+				} else {
+					if (b.flank.there) face();
+					else {
+						b.fx = wx / w;
+						b.fz = wz / w;
+					}
+					if (w > 0.05) move(wx / w, wz / w, Math.min(t.speed * (b.flank.there ? 1 : ALARM.hurry), w / dt));
+					return out;
+				}
+			}
 			face();
 			if (t.melee) {
 				// A slow turner waits until the heir is in front of it.
 				const faced = t.turn === undefined || b.fx * dx + b.fz * dz >= dist * 0.8;
-				if (faced && dist <= (b.steady > 0 ? t.melee.answerRange : t.melee.range)) {
+				if (faced && !mayAttack && dist <= t.melee.answerRange) {
+					// Waiting its turn: it prowls just out of reach.
+					move(-b.fz * b.strafe - b.fx * 0.4, b.fx * b.strafe - b.fz * 0.4, t.speed * 0.5);
+				} else if (faced && dist <= (b.steady > 0 ? t.melee.answerRange : t.melee.range)) {
 					b.state = 'telegraph';
 					b.timer = t.telegraph;
 					out.push({ type: 'telegraph', durationMs: t.telegraph * 1000 });
@@ -196,7 +271,7 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 				} else if (dist < r.near) move(-b.fx, -b.fz, t.speed);
 				else if (dist > r.far) move(b.fx, b.fz, t.speed);
 				else move(-b.fz * b.strafe, b.fx * b.strafe, t.speed * 0.5);
-				if (b.cooldown <= 0 && dist <= t.aggro) {
+				if (b.cooldown <= 0 && dist <= t.aggro && mayAttack) {
 					b.state = 'telegraph';
 					b.timer = t.telegraph;
 					out.push({ type: 'telegraph', durationMs: t.telegraph * 1000 });

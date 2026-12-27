@@ -69,6 +69,8 @@ export function createRenderSetup(container: HTMLElement, enabled: boolean, forc
 		if (sun instanceof DirectionalLight) {
 			sun.shadow.intensity = shadows ? 1 : 0;
 			sun.shadow.autoUpdate = shadows;
+			// The shaders look the map up at any strength, so there has to be one, even where the game opens on this step.
+			if (!shadows && !sun.shadow.map) sun.shadow.needsUpdate = true;
 		}
 	};
 

@@ -294,7 +294,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 				// Timed to the shot, so it is worn as it is and not eased into.
 				neckPitch = entering.pitch;
 				kneel = entering.kneel;
-				neckYaw = lean = 0;
+				neckYaw = entering.turn;
+				lean = 0;
 			}
 
 			if (state === 'fallen') {

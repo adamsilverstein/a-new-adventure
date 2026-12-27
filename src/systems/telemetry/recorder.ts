@@ -856,7 +856,8 @@ export class TelemetryRecorder {
 			run.decisions.banked++;
 		});
 		on('relic:dropped', ({ coins }, run) => {
-			run.loot.lostToRelic += coins;
+			// The whole pile: told again when a late kill adds to it.
+			run.loot.lostToRelic = coins;
 		});
 		on('relic:recovered', ({ relicId, coins, fromGeneration, roomId }, run) => {
 			run.loot.relicsRecovered.push({ relicId, coins, fromGeneration, roomId });

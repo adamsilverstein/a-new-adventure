@@ -111,6 +111,8 @@ export interface GameEvents {
 
 	/** Request: slam every open door of the room the heir is in, or open them again. world/ also opens them when the heir leaves. `line`: what they answer meanwhile, as a string id. */
 	'doors:shut': { roomId: RoomId; shut: boolean; line?: string };
+	/** Request: the doors of this room may be slammed later, so world/ makes the planks now, out of sight. Sent as the room is entered, where a load hides the work. */
+	'doors:ready': { roomId: RoomId };
 
 	// Surprises (owner: surprises/, ebb/)
 	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */

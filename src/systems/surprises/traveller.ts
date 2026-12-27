@@ -6,7 +6,7 @@ import type { GameContext } from '@core/context';
 import { Layer, groups } from '@core/physics';
 import { t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
-import { ROOMS, START_ROOM } from '../world/rooms';
+import { ROOMS, START_ROOM, stayedSpot } from '../world/rooms';
 import type { Spot } from '../world/rooms/danger';
 import type { SurprisesSlice, TravellerRecord } from './rules';
 import { restFor, seatFor } from './seat';
@@ -144,16 +144,18 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 		if (r.roomId !== roomId || r.helped) return;
 		const room = ROOMS[roomId];
 		if (!room) return;
-		const { seed } = ctx.kingdom.get();
+		const save = ctx.kingdom.get();
+		const { seed } = save;
+		const thief = stayedSpot(room, stateId, save, seed);
 		// The room may have flooded or grown over since: then it is the nearest good ground.
-		const rest = restFor(room, stateId, r, seed, dry);
+		const rest = restFor(room, stateId, r, seed, dry, thief);
 		if (r.generation < now) {
 			if (!rest) return;
 			here = build(roomId, 'cairn', rest, 0);
 			here.said = r.mourned;
 			return;
 		}
-		const at = rest && rest.x === r.x && rest.z === r.z ? rest : (seatFor(room, stateId, seed, dry) ?? rest);
+		const at = rest && rest.x === r.x && rest.z === r.z ? rest : (seatFor(room, stateId, seed, dry, thief) ?? rest);
 		if (!at) return;
 		here = build(roomId, 'hurt', at, TRAVELLER.sprawl);
 		here.remove.push(

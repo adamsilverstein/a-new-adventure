@@ -13,7 +13,7 @@ import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createLootSystem } from '.';
 import { ROOMS } from '../world/rooms';
-import { MAGNET } from './tuning';
+import { enemyLoot, MAGNET } from './tuning';
 
 const DT = 1 / 60;
 
@@ -312,6 +312,25 @@ describe('loot', () => {
 		enter('willow-gate');
 		expect(state().relics).toEqual([first!.id, second.id]);
 		expect(ctx.scene.getObjectByName(`loot:relic:${second.id}`)!.position).toMatchObject({ x: -4, y: 0, z: -2 });
+	});
+
+	it.each([23, 0])("adds the coins of a troll slain after the fall to the heir's pile (%i carried)", async (pouch) => {
+		const { bus, ctx, kingdom, position, enter, of, state } = await setup();
+		enter('ruined-bridge');
+		position.set(1, 0, 2);
+		ctx.run.pouch = pouch;
+		bus.emit('player:died', { position: { x: 1, y: 0.85, z: 2 }, roomId: 'ruined-bridge', sourceId: 'ruined-bridge:troll' });
+		const slay = () => bus.emit('enemy:died', { id: 'ruined-bridge:troll', kind: 'troll', roomId: 'ruined-bridge', position: { x: 0, y: 1, z: 0 } });
+		slay();
+		const own = enemyLoot('troll', false);
+		expect(own).toBeGreaterThan(0);
+		expect(kingdom.get().relics).toMatchObject([{ coins: pouch + own, position: { x: 1, y: 0, z: 2 }, generation: 1 }]);
+		expect(state()).toMatchObject({ coins: 0, relics: ['relic-1'] });
+		expect(of('relic:dropped').at(-1)).toMatchObject({ relicId: 'relic-1', coins: pouch + own });
+		// With the next heir on the card it is nobody's any more.
+		kingdom.update((s) => void (s.generation = 2));
+		slay();
+		expect(kingdom.get().relics).toMatchObject([{ coins: pouch + own }]);
 	});
 
 	it('leaves the pouch as a relic that only the next heir can recover', async () => {

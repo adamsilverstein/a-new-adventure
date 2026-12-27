@@ -84,6 +84,7 @@ describe.each(places)('the bed of %s, %s', (roomId, stateId) => {
 		const stuck: string[] = [];
 		const climbed: number[] = [];
 		let slowest = 0;
+		let taken = false;
 		for (let x = reach.x0 + 0.5; x <= reach.x1 - 0.5; x += 0.5) {
 			for (const z of [reach.z1 - 1, reach.z1 - 2.9]) {
 				const s = await setup(roomId, stateId);
@@ -99,6 +100,8 @@ describe.each(places)('the bed of %s, %s', (roomId, stateId) => {
 					const was = s.game.ebb.climbing;
 					s.step();
 					if (s.game.ebb.climbing && !was) climbs++;
+					// Or the on-screen controls would go, and the thumb's hold on them with it.
+					if (!s.player.controllable) taken = true;
 					if (out === null && !onBed(s.player.position, reach)) out = t;
 					if (out !== null && !s.game.ebb.climbing && t > out + 0.2) break;
 				}
@@ -112,6 +115,7 @@ describe.each(places)('the bed of %s, %s', (roomId, stateId) => {
 		expect(stuck).toEqual([]);
 		// Going over costs little, and where nothing stands in the way they just run.
 		expect(slowest).toBeLessThan(1.6);
+		expect(taken).toBe(false);
 		expect(climbed).toContain(-7);
 		expect(climbed).not.toContain(2);
 	});

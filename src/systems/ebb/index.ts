@@ -76,7 +76,7 @@ export function createEbbSystem(): GameSystem {
 	const slice = () => ctx.kingdom.slice<EbbSlice>('ebb', () => ({ last: null, seen: {} }));
 	const heir = () => ctx.entities.player;
 	const health = () => ctx.entities.damageables.get('player')?.health ?? 0;
-	const held = () => card || cinematics.size > 0 || (!heir()?.controllable && !ebb?.carry && !ebb?.climb);
+	const held = () => card || cinematics.size > 0 || (!heir()?.controllable && !ebb?.carry);
 
 	function say(id: string, durationMs = 2600): void {
 		const p = heir()?.position;
@@ -212,11 +212,11 @@ export function createEbbSystem(): GameSystem {
 
 	function end(won: boolean): void {
 		if (!ebb) return;
-		const { roomId, carry, climb } = ebb;
+		const { roomId, carry } = ebb;
 		cover();
 		ebb = null;
 		const p = heir();
-		if ((carry || climb) && p && health() > 0) p.controllable = true;
+		if (carry && p && health() > 0) p.controllable = true;
 		ctx.bus.emit('surprise:ended', { event: 'ebb', roomId, generation: ctx.kingdom.get().generation, won });
 	}
 
@@ -261,8 +261,8 @@ export function createEbbSystem(): GameSystem {
 			if (!to) return false;
 			e.climb = new Climb({ x: p.position.x, z: p.position.z }, to);
 			e.pushed = 0;
-			p.controllable = false;
 		}
+		// player/ has moved them already this step, and this has the last word. They stay `controllable`: the on-screen controls go when they aren't.
 		const { from, to } = e.climb;
 		const at = e.climb.step(dt);
 		p.teleport({ x: at.x, y: 0, z: at.z });
@@ -271,10 +271,7 @@ export function createEbbSystem(): GameSystem {
 		p.facing.set(to.x - from.x, 0, to.z - from.z).normalize();
 		// Their legs keep going.
 		p.velocity.copy(p.facing).multiplyScalar(CLIMB.speed);
-		if (at.done) {
-			e.climb = null;
-			p.controllable = true;
-		}
+		if (at.done) e.climb = null;
 		return true;
 	}
 

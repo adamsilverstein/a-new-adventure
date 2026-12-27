@@ -266,4 +266,4 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 	return problems;
 }
 
-export { GIVE_SPOTS, PATH_POSTS, riverLamps } from './family-works';
+export { GIVE_SPOTS, PATH_POSTS, riverLamps, signSpot } from './family-works';

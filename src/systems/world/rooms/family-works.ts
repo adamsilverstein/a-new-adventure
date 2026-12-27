@@ -7,6 +7,9 @@ import type { LampDef, RoomDef, RoomStateDef } from './types';
 /** Where an heir stands to give to each project, in the village. */
 export const GIVE_SPOTS: Record<VillageProjectId, { x: number; z: number }> = { house: { x: -9.8, z: -3.9 }, lamps: { x: -9.9, z: -0.9 } };
 
+/** Where the coin sign for a project stands: just behind whoever gives. */
+export const signSpot = (project: VillageProjectId) => ({ x: GIVE_SPOTS[project].x - 0.6, z: GIVE_SPOTS[project].z - 0.25 });
+
 /** The posts by the village path, one for each step of the lamps: the first lit is the first third of the river's. */
 export const PATH_POSTS: readonly LampDef[] = [{ x: -13, z: -1.3 }, { x: -9.9, z: -1.5 }, { x: -6.2, z: -1.5 }];
 

@@ -42,7 +42,7 @@ import {
 } from './geometry';
 import { framesDoor, namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
-import { doorBlocked, GIVE_SPOTS, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { doorBlocked, RIVER_OPEN, ROOMS, signSpot, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
 import { floorPlan, groundInput, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
@@ -1403,7 +1403,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group.add(sign);
 		mendHouse = (step, lit, next) => {
 			sign.visible = next !== null;
-			if (next) sign.position.set(GIVE_SPOTS[next].x - 0.6, 0, GIVE_SPOTS[next].z - 0.25);
+			if (next) sign.position.set(signSpot(next).x, 0, signSpot(next).z);
 			holder.clear();
 			const piece = kit.house(f, step as Mended);
 			piece.traverse((o) => {

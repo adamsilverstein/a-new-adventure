@@ -51,9 +51,9 @@ const PATHS: Record<GuardianForm, readonly { atMs: number; y: number; x?: number
 		{ atMs: 2700, y: 2.4, distance: 7.8, pitchDeg: -3, yawDeg: -14 },
 	],
 	fawn: [
-		{ atMs: 0, y: 2.2, distance: 8.2, pitchDeg: 3, yawDeg: 34 },
-		{ atMs: 1250, y: 2.1, distance: 7.2, pitchDeg: -3, yawDeg: 26 },
-		{ atMs: 2700, y: 1.5, distance: 4.9, pitchDeg: -1, yawDeg: 14 },
+		{ atMs: 0, y: 2.2, distance: 8.2, pitchDeg: 3, yawDeg: 44 },
+		{ atMs: 1250, y: 2.1, distance: 7.2, pitchDeg: -3, yawDeg: 40 },
+		{ atMs: 2700, y: 1.5, distance: 4.9, pitchDeg: -1, yawDeg: 36 },
 	],
 	troll: [
 		{ atMs: 0, x: 1.6, y: 0.9, distance: 7.6, pitchDeg: 8, yawDeg: -24 },

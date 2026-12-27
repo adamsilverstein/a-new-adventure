@@ -873,7 +873,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		}
 		const tell = b.state === 'lurk-tell' ? tellProgress(b) : null;
 		if (tell !== null) waveGrass(h!.at, 2.6, 0.5 + 0.5 * tell);
-		g.view.hunt?.(h && { dt, tell, fixed: fixed(b), reach: h.reach, hidden: hidden(b), lift: b.state === 'bound' ? Math.sin(Math.PI * Math.min(1, Math.max(0, 1 - b.timer / h.leap))) * 1.7 : 0 });
+		g.view.hunt?.(h && { dt, tell, fixed: fixed(b), reach: h.reach, hidden: hidden(b), lift: b.state === 'bound' ? Math.sin(Math.PI * Math.min(1, Math.max(0, 1 - b.timer / h.leap))) * 1.7 : 0, safe: ctx.settings.get().colourSafe });
 	}
 
 	function act(g: Guardian, action: FighterAction): void {

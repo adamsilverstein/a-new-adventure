@@ -1,8 +1,11 @@
 import { WARNING_ORDER } from '@art/strokes';
-import { AdditiveBlending, type Camera, type Group, Mesh, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, type Camera, Color, type Group, Mesh, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 
 /** How wide the strip is: where the charge can touch the heir's body. */
 const STRIP_WIDE = 3.1;
+const RED = new Color().setRGB(1, 0.22, 0.13);
+/** Under the colour-safe palette, which avoids red and green. */
+const BLUE = new Color().setRGB(0.3, 0.55, 1);
 const strip = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
 const quad = new PlaneGeometry(1, 1);
 
@@ -20,6 +23,8 @@ export interface HuntPose {
 	hidden: boolean;
 	/** How high it is in its bound. */
 	lift: number;
+	/** The colour-safe palette: a strip that isn't red. */
+	safe: boolean;
 }
 
 export interface HuntMarks {
@@ -33,10 +38,10 @@ export interface HuntMarks {
  */
 export function createHuntMarks(group: Group, head: Object3D, scale: number): HuntMarks {
 	const ground = new ShaderMaterial({
-		uniforms: { uTell: { value: 0 }, uLong: { value: 1 }, uFixed: { value: 0 } },
+		uniforms: { uTell: { value: 0 }, uLong: { value: 1 }, uFixed: { value: 0 }, uRed: { value: new Color() } },
 		vertexShader: 'varying vec2 vAt; uniform float uLong; void main() { vAt = vec2(position.x * 2.0, position.z * uLong); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
 		// It tells the time: red ground between two edges, filling, with faint arrows. Once the aim is fixed the arrows light one after another, from the stag to the heir.
-		fragmentShader: `varying vec2 vAt; uniform float uTell, uLong, uFixed;
+		fragmentShader: `varying vec2 vAt; uniform float uTell, uLong, uFixed; uniform vec3 uRed;
 void main() {
 	float side = abs(vAt.x);
 	float rail = smoothstep(0.86, 0.9, side);
@@ -45,7 +50,7 @@ void main() {
 	float lit = uFixed > 0.0 ? step(floor(along) * 1.8, uFixed * 1.25 * uLong) : 0.0;
 	float full = 1.0 - smoothstep(uTell * uLong - 0.15, uTell * uLong, vAt.y);
 	float ends = smoothstep(0.0, 1.6, vAt.y) * (1.0 - smoothstep(uLong - 0.8, uLong, vAt.y));
-	vec3 color = mix(vec3(1.0, 0.22, 0.13), vec3(1.0, 0.94, 0.78), arrow * (0.25 + 0.75 * lit));
+	vec3 color = mix(uRed, vec3(1.0, 0.94, 0.78), arrow * (0.25 + 0.75 * lit));
 	float a = max(rail * (0.7 + 0.25 * step(0.001, uFixed)), max(arrow * mix(0.24, 0.95, lit), 0.12 + 0.16 * full + 0.12 * lit));
 	gl_FragColor = vec4(color, a * ends);
 	#include <colorspace_fragment>
@@ -98,6 +103,7 @@ void main() {
 				ground.uniforms.uTell!.value = tell;
 				ground.uniforms.uLong!.value = pose.reach;
 				ground.uniforms.uFixed!.value = pose.fixed;
+				(ground.uniforms.uRed!.value as Color).copy(pose.safe ? BLUE : RED);
 			}
 			const want = pose?.hidden && pose.lift === 0 ? (tell === null ? 0.8 : pose.fixed > 0 ? 1.7 : 1.25) : 0;
 			size += (want - size) * (1 - Math.exp(-9 * dt));

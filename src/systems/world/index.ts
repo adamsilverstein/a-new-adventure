@@ -524,8 +524,20 @@ export function createWorldSystem(): GameSystem {
 			});
 			c.bus.on('river:drained', ({ roomId, drained }) => drain(roomId, drained));
 			c.bus.on('goal:point', ({ target }) => built?.point(target));
+			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => {
+				if (disposition === 'friendly') return;
+				built?.oppose(() => {
+					const body = c.entities.damageables.get(`${roomId}:${guardianId}`);
+					if (!body) return null;
+					const { x, z } = body.position();
+					return { x, z, windingUp: body.windingUp?.() ?? false };
+				});
+			});
 			c.bus.on('guardian:yielded', () => (choosing = true));
-			c.bus.on('guardian:resolved', () => (choosing = false));
+			c.bus.on('guardian:resolved', () => {
+				choosing = false;
+				built?.oppose(null);
+			});
 			c.bus.on('waystone:travel', ({ from, to }) => travel(from, to));
 			c.bus.on('run:started', () => {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.

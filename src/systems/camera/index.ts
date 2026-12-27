@@ -1,11 +1,13 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { PlayerHandle } from '@core/entities';
 import { prefersReducedMotion } from '@core/motion';
-import { Vector3 } from 'three';
+import type { Vec2 } from '@core/types';
+import { type Group, Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
 import { blendPose, type CameraPose, Cinematic, gamePose, posePosition } from './cinematic';
+import { ClearArea } from './clear';
 import { Cutaway } from './cutaway';
-import { FOE_SIZE, type Foe, frameDuel } from './duel';
+import { FOE_SIZE, type Foe, frameDuel, holdHeir } from './duel';
 import { clampToRoom, groundHalfExtents, lookAhead, RIG } from './framing';
 import { Viewing } from './view';
 
@@ -25,8 +27,13 @@ const LENS_CLEAR = 5;
 
 /** Follow smoothing rate; higher is tighter. */
 const FOLLOW_RATE = 7;
+/** The see-through copies are drawn at no size for the last two of a room's first four frames: the first is the longest without them. */
+const WARM_FRAMES = 4;
+const WARM_DRAWN = 2;
 /** How fast it pulls out and back in for a guardian: slower, so a charge doesn't pump the picture. */
 const PULL_RATE = 2.2;
+/** Metres before the edge of the clear part at which the picture begins to go with an heir in a fight. */
+const HOLD_SOFT = 0.6;
 
 /**
  * camera/ (#2): fixed three-quarter overhead follow camera, room framing,
@@ -36,9 +43,14 @@ export function createCameraSystem(): GameSystem {
 	let ctx: GameContext;
 	/** Smoothed look-at point on the ground, before shake. */
 	const focus = new Vector3();
+	/** Where the picture looks: `focus`, but eased towards the edge of the clear part in a fight. */
+	const shown = new Vector3();
 	const desired = new Vector3();
 	const cutaway = new Cutaway();
 	const targets = [new Vector3(), new Vector3()];
+	let warmUp: Group | null = null;
+	/** Frames left to draw it for. */
+	let warm = 0;
 	/** `KNEELING` in the world while a guardian waits for the heir's choice, else empty. */
 	let beheld: Vector3[] = [];
 	let roomSize: { width: number; depth: number } | null = null;
@@ -48,6 +60,8 @@ export function createCameraSystem(): GameSystem {
 	/** The guardian the picture has to hold, by its damageable's id, and where it was last (it has no damageable as it kneels). */
 	let foeId: string | null = null;
 	let foe: Foe | null = null;
+	/** What the HUD leaves of the screen to the heir in a fight. */
+	const clear = new ClearArea();
 	let cinematic: Cinematic | null = null;
 	const viewing = new Viewing();
 	/** Where the camera would be with no cinematic running. */
@@ -69,6 +83,12 @@ export function createCameraSystem(): GameSystem {
 		return foe;
 	}
 
+	/** The heir as drawn this frame: player/ moves `heir-rig` between the simulation's steps. */
+	function drawnAt({ object, position: p }: PlayerHandle): Vec2 {
+		const rig = object.getObjectByName('heir-rig')?.position;
+		return { x: p.x + (rig?.x ?? 0), z: p.z + (rig?.z ?? 0) };
+	}
+
 	/** The focus to follow to, with the distance to hold in `y`. */
 	function desiredFocus(): Vector3 | null {
 		const player = ctx.entities.player;
@@ -79,7 +99,7 @@ export function createCameraSystem(): GameSystem {
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));
 		const against = opponent();
 		if (!against) return desired.set(x, RIG.distance, z);
-		const view = frameDuel({ x, z }, player.position, against, RIG, ctx.camera.aspect);
+		const view = frameDuel({ x, z }, player.position, against, RIG, ctx.camera.aspect, clear.now);
 		return desired.set(view.x, view.distance, view.z);
 	}
 
@@ -97,6 +117,9 @@ export function createCameraSystem(): GameSystem {
 			c.bus.on('room:entered', ({ roomId }) => {
 				roomSize = ROOMS[roomId]?.size ?? null;
 				cutaway.restoreAll();
+				warmUp?.removeFromParent();
+				warmUp = null;
+				warm = WARM_FRAMES;
 				beheld = [];
 				snap = true;
 				viewing.clear();
@@ -137,7 +160,7 @@ export function createCameraSystem(): GameSystem {
 			c.debug.expose('cinematic', () => (cinematic ? cinematic.request.id : null));
 			c.debug.expose('camera', () => ({
 				position: { x: c.camera.position.x, y: c.camera.position.y, z: c.camera.position.z },
-				focus: { x: focus.x, y: focus.y, z: focus.z },
+				focus: { x: shown.x, y: shown.y, z: shown.z },
 				distance,
 				follow,
 				cutaway: cutaway.count,
@@ -160,6 +183,9 @@ export function createCameraSystem(): GameSystem {
 			}
 		},
 		frame(_alpha, realDt) {
+			if (foeId) clear.follow(ctx.overlay, realDt, snap);
+			// A fight that has just ended leaves the picture where it was eased to.
+			if (!foe) focus.copy(shown);
 			const want = desiredFocus();
 			if (!want) return;
 			const wide = want.y;
@@ -175,9 +201,18 @@ export function createCameraSystem(): GameSystem {
 			}
 			const { on, near } = ctx.time.fall;
 			const player = ctx.entities.player!;
+			if (foe) {
+				// It follows and pulls out behind the heir, and neither lag may leave them under the HUD.
+				// Where they are drawn, not where the last step left them: between steps those differ, and the picture would shake.
+				// Kept out of `focus`: easing what was eased the frame before would hang on how long the frames are.
+				const held = holdHeir(focus, drawnAt(player), distance, RIG, ctx.camera.aspect, clear.now, HOLD_SOFT);
+				shown.set(held.x, 0, held.z);
+			} else {
+				shown.copy(focus);
+			}
 			const calm = prefersReducedMotion();
 			if (!on) fallFrom = null;
-			follow = viewing.blend(gamePose(focus, distance), ctx.entities.view, player.position, ctx.camera.aspect, realDt, roomSize?.width);
+			follow = viewing.blend(gamePose(shown, distance), ctx.entities.view, player.position, ctx.camera.aspect, realDt, roomSize?.width);
 			// For what is drawn to suit the usual picture: the arrows to the doors would loom in this one.
 			ctx.camera.userData.viewing = viewing.on;
 			let pose = cinematic ? cinematic.pose(follow) : follow;
@@ -197,6 +232,13 @@ export function createCameraSystem(): GameSystem {
 			targets[0]!.set(p.x, 0.6, p.z);
 			// Lying down, it is their length along the ground that has to be seen.
 			if (on) FALLEN_AT.forEach((d, i) => targets[i]!.set(p.x + f.x * d, 0.3, p.z + f.z * d));
+			if (warm > 0) {
+				if (warm === WARM_DRAWN) ctx.scene.add((warmUp = cutaway.warmUp(ctx.scene, player.object)));
+				warm--;
+			} else if (warmUp) {
+				warmUp.removeFromParent();
+				warmUp = null;
+			}
 			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt, beheld);
 			player.behindFigure = cutaway.figureCut;
 
@@ -205,6 +247,7 @@ export function createCameraSystem(): GameSystem {
 			if (shake) ctx.camera.position.add(shake);
 		},
 		dispose() {
+			warmUp?.removeFromParent();
 			cutaway.dispose();
 		},
 	};

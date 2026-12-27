@@ -229,7 +229,8 @@ export function createWorldSystem(): GameSystem {
 		if (heir) {
 			const { x, z } = heir.position;
 			const was = heirWas ?? { x, z };
-			stand(x, z, 0.35, (x - was.x) / dt, (z - was.z) / dt, null);
+			// At full stride they part more of it.
+			stand(x, z, reducedMotion ? 0.35 : 0.35 + 0.3 * (heir.stride ?? 0), (x - was.x) / dt, (z - was.z) / dt, null);
 			if (heir.dashing) {
 				const len = Math.hypot(x - was.x, z - was.z);
 				if (len > 0.01) living?.dash(was, { x, z }, { x: (x - was.x) / len, z: (z - was.z) / len });

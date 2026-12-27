@@ -1,4 +1,5 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { prefersReducedMotion } from '@core/motion';
 import { Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
 import { Cinematic, gamePose, posePosition } from './cinematic';
@@ -60,7 +61,7 @@ export function createCameraSystem(): GameSystem {
 	function desiredFocus(): Vector3 | null {
 		const player = ctx.entities.player;
 		if (!player) return null;
-		const lead = player.dashing ? { x: 0, z: 0 } : lookAhead({ x: player.velocity.x, z: player.velocity.z });
+		const lead = player.dashing ? { x: 0, z: 0 } : lookAhead({ x: player.velocity.x, z: player.velocity.z }, prefersReducedMotion() ? 0 : player.stride);
 		let x = player.position.x + lead.x;
 		let z = player.position.z + lead.z;
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));

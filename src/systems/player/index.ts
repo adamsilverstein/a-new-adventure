@@ -3,10 +3,11 @@ import { lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, Interactable, PlayerHandle } from '@core/entities';
 import { groups, Layer } from '@core/physics';
-import type { Vec2, Vec3 } from '@core/types';
+import type { RoomId, Vec2, Vec3 } from '@core/types';
 import { Group, Vector3 } from 'three';
 import { MouseAim, pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
+import { Stride } from './stride';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import { uprightRoll } from './upright';
 import { BODY_CENTRE, HeirVisual } from './visual';
@@ -30,6 +31,11 @@ export function createPlayerSystem(): GameSystem {
 	const tuning: Tuning = structuredClone(DEFAULT_TUNING);
 	const motor = new HeirMotor(tuning);
 	const visual = new HeirVisual();
+	const stride = new Stride();
+	/** Rooms the family knew before this heir set out. */
+	let known = new Set<RoomId>();
+	/** A guardian here that is no friend, met and not yet settled with. */
+	let guarded = false;
 
 	const root = new Group();
 	root.name = 'heir';
@@ -67,6 +73,7 @@ export function createPlayerSystem(): GameSystem {
 			handle.dashing = false;
 		},
 		applyImpulse(impulse: Vec3) {
+			stride.stop();
 			motor.push({ x: impulse.x, z: impulse.z });
 		},
 	};
@@ -86,6 +93,15 @@ export function createPlayerSystem(): GameSystem {
 		if (!ground) return null;
 		const v = { x: ground.x - root.position.x, z: ground.z - root.position.z };
 		return Math.hypot(v.x, v.z) > 0.2 ? v : null;
+	}
+
+	/** Nothing here is new to the family, and nothing wants the heir (#640). */
+	function quiet(): boolean {
+		const { entities, kingdom } = ctx;
+		const id = entities.currentRoomId;
+		if (!id || entities.hurried || entities.foesAwake || guarded) return false;
+		// Changed for this heir, it is a new room again.
+		return known.has(id) && kingdom.room(id).changedInGeneration !== kingdom.get().generation;
 	}
 
 	function moveBy(delta: Vec2): void {
@@ -162,6 +178,7 @@ export function createPlayerSystem(): GameSystem {
 				health: c.run.maxHearts,
 				position: pos,
 				onHit: (hit) => {
+					stride.stop();
 					motor.push({ x: hit.direction.x * hit.knockback, z: hit.direction.z * hit.knockback });
 					// Only the family shield brings a blow down to nothing.
 					if (hit.amount === 0) visual.onBlock(hit.direction);
@@ -178,8 +195,12 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				motor.reset();
 				visual.reset();
+				stride.stop();
 				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
 				const save = c.kingdom.get();
+				known = new Set(Object.keys(save.rooms).filter((id) => save.rooms[id]!.visited));
+				// world/ has already walked this heir into their first room. The founder's is new to everyone.
+				if (save.generation === 1) for (const id of c.run.roomsVisited) known.delete(id);
 				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'young'));
 				visual.setShield(save.gift ?? null);
 				handle.controllable = true;
@@ -207,16 +228,21 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('player:damaged', () => visual.drawOver());
 			c.bus.on('spell:cast', ({ direction }) => visual.onCast(direction));
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
+				guarded = false;
 				// Its shader is built for the room's lights here and not at the first blow.
 				visual.drawOver();
 				handle.teleport(spawn);
 				c.bus.emit('player:spawned', { position: pos(), roomId });
 			});
 
+			c.bus.on('guardian:encountered', ({ disposition }) => (guarded = disposition !== 'friendly'));
+			c.bus.on('guardian:resolved', () => (guarded = false));
+
 			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it.
 			c.bus.on('cinematic:started', ({ id }) => {
 				cinematic = id;
 				motor.reset();
+				stride.stop();
 				handle.velocity.set(0, 0, 0);
 				handle.dashing = false;
 				visual.kneeling = id.endsWith(':kneel');
@@ -244,6 +270,7 @@ export function createPlayerSystem(): GameSystem {
 				combo: motor.combo,
 				heavy: motor.heavy,
 				recovery: motor.recovery,
+				stride: stride.amount,
 				facing: { ...motor.facing },
 				velocity: { x: handle.velocity.x, z: handle.velocity.z },
 				interactTarget: interactTarget?.id ?? null,
@@ -261,6 +288,8 @@ export function createPlayerSystem(): GameSystem {
 			interactTarget = handle.controllable && !cinematic && !card ? nearestInteractable() : null;
 			if (!handle.controllable || cinematic || card) {
 				curr.copy(root.position);
+				stride.stop();
+				handle.stride = 0;
 				return;
 			}
 			const { input, bus } = ctx;
@@ -274,6 +303,11 @@ export function createPlayerSystem(): GameSystem {
 			// Others (tests, cutscenes) may set facing directly.
 			motor.facing = { x: handle.facing.x, z: handle.facing.z };
 
+			const moved = Math.hypot(handle.velocity.x, handle.velocity.z) > tuning.runSpeed * 0.6;
+			stride.step(dt, { quiet: quiet(), running: Math.hypot(axis.x, axis.y) > 0.9, moved });
+			if (intent.dash || intent.attack || motor.dashing || (motor.mods.spell && input.pressed('cast'))) stride.stop();
+			motor.pace = stride.pace;
+			handle.stride = stride.amount;
 			const step = motor.step(dt, intent);
 			const from = { x: root.position.x, z: root.position.z };
 			if (step.dashStarted) {
@@ -314,7 +348,7 @@ export function createPlayerSystem(): GameSystem {
 			offset.lerpVectors(prev, curr, alpha).sub(curr);
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.behindFigure = handle.behindFigure ?? false;
-			visual.update(realDt, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
+			visual.update(realDt, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop, stride.amount);
 			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).
 			visual.setScreenRoll(uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset)));
 		},

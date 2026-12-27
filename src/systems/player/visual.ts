@@ -30,6 +30,8 @@ const SWING_Y = 0.6;
 const STRIDE_LEGS = 4.4;
 /** Forward lean at full run speed, radians. */
 const RUN_LEAN = 0.12;
+/** At full stride (#640): how much further forward they lean and how far the cape flies out, radians, and how fast both come and go. */
+const STRIDE = { lean: 0.09, cape: 0.75, flap: 0.12, rate: 7 } as const;
 /** Seconds a replaced one-shot takes to fade out under the next, so a dash into a swing doesn't pop. */
 const CROSSFADE = 0.08;
 /** Size of the art heir on screen: 1.15x art's true size (1.48-1.73 m) so it reads at the game camera. The collider never changes with it. */
@@ -146,6 +148,11 @@ export class HeirVisual {
 	private warmed = false;
 	private yaw = 0;
 	private moving = 0;
+	/** 0 at the ordinary run, 1 at full stride, eased. */
+	private stride = 0;
+	/** How the clip has the cape, before the stride lifts it. */
+	private readonly capeRest = new Quaternion();
+	private flap = 0;
 	/** Squash (<1) or stretch (>1) along the up axis, springing back to 1. */
 	private squash = 1;
 	private squashVel = 0;
@@ -200,6 +207,7 @@ export class HeirVisual {
 		this.key = key;
 		this.disposeModel();
 		const model = buildHeir(look);
+		this.stride = 0;
 		// Own copy of the shared material for the hit flash.
 		this.material = model.ownMaterial();
 		model.group.scale.setScalar(HEIR_SCALE);
@@ -376,6 +384,8 @@ export class HeirVisual {
 	reset(): void {
 		this.dead = false;
 		this.fallen = 0;
+		if (this.stride > 0) this.model?.rig.bones.Cape.quaternion.copy(this.capeRest);
+		this.stride = 0;
 		this.squash = 1;
 		this.squashVel = 0;
 		this.swingAt = Infinity;
@@ -411,7 +421,7 @@ export class HeirVisual {
 	}
 
 	/** Blend idle and walk by speed, layer the one-shot over them, and step the mixer. */
-	private animate(dt: number, speed: number, frozen: boolean): void {
+	private animate(dt: number, speed: number, frozen: boolean, stride: number): void {
 		if (!this.model || !this.idle || !this.walk) return;
 		if (frozen) {
 			this.holdPose();
@@ -445,7 +455,15 @@ export class HeirVisual {
 		over = Math.min(1, over);
 		this.idle.setEffectiveWeight((1 - this.moving) * (1 - over));
 		this.walk.setEffectiveWeight(this.moving * (1 - over));
+		// The mixer leaves a bone alone while its pose holds, so the cape goes back to the clip's first.
+		const cape = this.model.rig.bones.Cape;
+		if (this.stride > 0) cape.quaternion.copy(this.capeRest);
 		this.model.mixer.update(dt);
+		this.capeRest.copy(cape.quaternion);
+		this.stride += (stride - this.stride) * (1 - Math.exp(-STRIDE.rate * dt));
+		if (stride === 0 && this.stride < 0.005) this.stride = 0;
+		this.flap += dt * 17;
+		if (this.stride > 0) cape.rotateX(this.stride * (1 - over) * (STRIDE.cape + STRIDE.flap * Math.sin(this.flap)));
 	}
 
 	/**
@@ -453,8 +471,9 @@ export class HeirVisual {
 	 * @param facing Unit facing on XZ.
 	 * @param speed Planar speed, drives the walk.
 	 * @param frozen True in hit-stop: the clips hold their pose.
+	 * @param stride 0 to 1: how far into their stride they are. With less motion asked for, only their speed shows it.
 	 */
-	update(realDt: number, offset: Vector3, facing: Vector3, speed: number, dashing: boolean, frozen = false): void {
+	update(realDt: number, offset: Vector3, facing: Vector3, speed: number, dashing: boolean, frozen = false, stride = 0): void {
 		const dt = Math.min(realDt, 0.05);
 		const targetYaw = Math.atan2(facing.x, facing.z);
 		let dy = targetYaw - this.yaw;
@@ -465,7 +484,7 @@ export class HeirVisual {
 		this.yaw += dy * (1 - Math.exp(-35 * dt));
 		this.turn.rotation.y = this.yaw;
 
-		this.animate(dt, speed, frozen);
+		this.animate(dt, speed, frozen, prefersReducedMotion() ? 0 : stride);
 
 		// Critically damped-ish spring back to 1.
 		const k = 380;
@@ -491,7 +510,7 @@ export class HeirVisual {
 		this.material?.emissive.setScalar(this.flashLeft > 0 ? 0.9 : 0);
 
 		if (this.dead) this.fallen = Math.min(1, this.fallen + dt * 4);
-		this.turn.rotation.x = this.fallen * (Math.PI / 2) * 0.95 + RUN_LEAN * this.moving * Math.min(1, speed / 7) * (1 - this.fallen);
+		this.turn.rotation.x = this.fallen * (Math.PI / 2) * 0.95 + (RUN_LEAN * this.moving * Math.min(1, speed / 7) + STRIDE.lean * this.stride) * (1 - this.fallen);
 
 		this.rig.position.copy(offset);
 		this.drawDash(dt, speed, dashing, frozen);

@@ -89,12 +89,37 @@ export function keyboardGlyph(codes: readonly string[]): string {
 export type Cap = string | { control: TouchControl; spell?: string | null };
 
 /** The pad button a hint falls back on when the action has none bound. */
-const PAD_FALLBACK = { interact: 3, cast: 4 } as const;
+const PAD_FALLBACK = { interact: 3, cast: 4, attack: 2 } as const;
 
-/** The cap for Use or Cast on `device`: the first binding, so remaps show, or the on-screen button on touch, which has no bindings. */
-export function actionCap(bindings: Bindings, device: InputDevice, action: 'interact' | 'cast', spell?: string | null): Cap {
+/** The cap for Use, Cast or Attack on `device`: the first binding, so remaps show, or the on-screen button on touch, which has no bindings. */
+export function actionCap(bindings: Bindings, device: InputDevice, action: 'interact' | 'cast' | 'attack', spell?: string | null): Cap {
 	if (device === 'touch') return action === 'cast' ? { control: action, spell } : { control: action };
 	return device === 'gamepad' ? bindingGlyph(bindings.gamepad[action][0] ?? PAD_FALLBACK[action]) : keyboardGlyph(bindings.keyboard[action]);
+}
+
+/** How long the heir stands against a bramble before the hint says to cut it. */
+export const LEAN_SECONDS = 0.5;
+/** Past the bramble's own radius: the heir's, and a little for the gap between the two. */
+const LEAN_REACH = 0.5;
+
+/**
+ * The bramble the heir stands against, or null: the nearest in touch, unless they are walking off or along it.
+ * `move` is the way they are pressing, (0, 0) for standing still.
+ */
+export function leanedOn<T extends { radius: number; position(): { x: number; z: number } }>(brambles: readonly T[], heir: { x: number; z: number }, move: { x: number; y: number }): T | null {
+	let best: T | null = null;
+	let bestD = Infinity;
+	for (const b of brambles) {
+		const p = b.position();
+		const [dx, dz] = [p.x - heir.x, p.z - heir.z];
+		const d = Math.hypot(dx, dz);
+		if (d > b.radius + LEAN_REACH || d >= bestD) continue;
+		const speed = Math.hypot(move.x, move.y);
+		if (speed > 0 && d > 0 && (move.x * dx + move.y * dz) / (speed * d) < 0.5) continue;
+		best = b;
+		bestD = d;
+	}
+	return best;
 }
 
 /** Tells two caps apart, so a hint is redrawn only when what it shows changes. */
@@ -364,6 +389,38 @@ export function capBeside(cap: ScreenRect, by: ScreenRect[], avoid: ScreenRect[]
 		if (box.left >= edge && box.right <= width - edge && ![...by, ...avoid].some((r) => crosses(box, r))) return { x, y };
 	}
 	return null;
+}
+
+/**
+ * The "Cut" cap off the heir (#665): `cap` is where it would hang over its bramble, which an heir leaning on the
+ * hedge from behind stands under. Returns its foot centre over their head, else beside them, else under their feet:
+ * the first that fits on `screen` clear of `avoid`. Null when it isn't on them, or nothing fits.
+ */
+export function capOffHeir(cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[], screen: { width: number; height: number }, gap: number, edge: number): { x: number; y: number } | null {
+	if (!crosses(cap, heir)) return null;
+	const [w, h] = [cap.right - cap.left, cap.bottom - cap.top];
+	const x = (cap.left + cap.right) / 2;
+	const level = Math.max(edge + h, Math.min(screen.height - edge, (heir.top + heir.bottom + h) / 2));
+	const spots = [
+		{ x, y: heir.top - gap },
+		{ x: heir.right + gap + w / 2, y: level },
+		{ x: heir.left - gap - w / 2, y: level },
+		{ x, y: heir.bottom + gap + h },
+	];
+	const fits = (at: { x: number; y: number }) => {
+		const box = { left: at.x - w / 2, right: at.x + w / 2, top: at.y - h, bottom: at.y };
+		return box.left >= edge && box.right <= screen.width - edge && box.top >= edge && box.bottom <= screen.height - edge && !avoid.some((r) => crosses(box, r));
+	};
+	return spots.find(fits) ?? null;
+}
+
+/** How much of the river's turn the card has room for: the mark with its name, the name alone, or neither on screen. */
+export const TURN_FITS = ['full', 'name', 'heard'] as const;
+
+/** Whether the card's parts, top to bottom in `height`, are whole on screen and off each other. */
+export function cardFits(parts: readonly { top: number; bottom: number }[], height: number): boolean {
+	const down = [...parts].sort((a, b) => a.top - b.top);
+	return down.every((p, i) => p.top >= 0 && p.bottom <= height && (i === 0 || p.top >= down[i - 1]!.bottom));
 }
 
 /**

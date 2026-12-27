@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometry, OctahedronGeometry, SphereGeometry, TorusGeometry, Vector2 } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometry, type Mesh, MeshStandardMaterial, OctahedronGeometry, SphereGeometry, TorusGeometry, Vector2 } from 'three';
 import { tapered } from '../creatures/shapes';
 import { PALETTE } from '../palette';
 import { board, convex, hoop, outOfTrue, prism, quilted, shade, stud, turned } from './joinery';
@@ -264,13 +264,18 @@ export function barrel({ seed = 1, region = 'village', wild = 0 }: { seed?: numb
 	return wrap('kit:barrel', p);
 }
 
-/** The cloth a plain chest is lined with. An open lid has its back to the sun, so it is paler than paint can be. */
-const LINEN = { color: 0xffb878, gain: 1.2, tint: 0.05 };
+/** The cloth a plain chest is lined with. */
+const LINEN = { color: 0xffb878, tint: 0.05 };
+/** An open lid has its back to the sun, and in the shade no paint shows there: a faint warmth of its own does (#708). */
+const LINEN_GLOW = 0.35;
+let linenMaterial: MeshStandardMaterial | null = null;
 
 export interface ChestPiece {
 	group: Group;
-	/** The lid on its hinge at the chest's back top edge: open by rotating `rotation.x` to about -1.9. */
+	/** The lid on its hinge at the chest's back top edge. */
 	lid: Group;
+	/** Lift the lid: 0 is shut, 1 is open. The lid's lining is drawn only while it shows. */
+	open(share: number): void;
 }
 
 /** A point on a chest lid's curve, `a` from its front edge (0) over to its hinge (pi). */
@@ -330,9 +335,9 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 			body.add(new CylinderGeometry(0.042, 0.042, 0.04, 7, 1, true), { color: PALETTE.familyGold, at: [x, foot + 0.19, z], rot: [0, r, HALF] });
 		}
 	} else {
-		// Lined with pale sackcloth, so an open one in the shade doesn't look like a hole in the ground (#708).
-		body.add(quilted(iw - 0.02, h - foot - 0.14, 3, 1, 0.012), { ...LINEN, at: [0, foot + 0.06 + (h - foot) / 2, -id / 2 + 0.004] });
-		for (const s of [-1, 1]) body.add(quilted(id - 0.02, h - foot - 0.14, 2, 1, 0.012), { ...LINEN, at: [s * (iw / 2 - 0.004), foot + 0.06 + (h - foot) / 2, 0], rot: s > 0 ? LEFT : RIGHT });
+		// Lined with the lid's sackcloth, deeper: in the shade a paler one turns green.
+		body.add(quilted(iw - 0.02, h - foot - 0.14, 3, 1, 0.012), { color: 0xe08a48, at: [0, foot + 0.06 + (h - foot) / 2, -id / 2 + 0.004] });
+		for (const s of [-1, 1]) body.add(quilted(id - 0.02, h - foot - 0.14, 2, 1, 0.012), { color: 0xe08a48, at: [s * (iw / 2 - 0.004), foot + 0.06 + (h - foot) / 2, 0], rot: s > 0 ? LEFT : RIGHT });
 		// Sacking and straw where the loot lay.
 		body.add(lumpy(new SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, HALF), 0.22, seed), { color: 0x8a6c44, top: 0xc4a470, at: [-0.08, foot + 0.07, 0], scale: [iw * 0.36, 0.1, id * 0.42] });
 		straw(body, 12, [0.1, foot + 0.1, 0], 0.42, 0.17);
@@ -387,6 +392,7 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 	group.add(body.build(`${group.name}:body`));
 
 	const lp = new Parts(seed + 1);
+	let lining: Mesh | null = null;
 	// The lid sits on the rim: an arch of staves, hollow underneath.
 	const lift = 0.012;
 	const rise = d * 0.44;
@@ -428,7 +434,12 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 		for (const x of [-0.16, 0, 0.16]) lp.add(new OctahedronGeometry(0.045, 0), { color: 0xc89828, top: 0xffe08a, at: [x, lift + rise + 0.012, d / 2] });
 	} else {
 		// The same sackcloth under the staves and on the boarded ends.
-		for (const g of archStrap(arch, w - 0.13, -thick - 0.004, staves, -thick - 0.012)) lp.add(g, { ...LINEN });
+		const cloth = new Parts(seed + 2);
+		for (const g of archStrap(arch, w - 0.13, -thick - 0.004, staves, -thick - 0.012)) cloth.add(g, { ...LINEN });
+		linenMaterial ??= new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true, emissive: 0xff8c30, emissiveIntensity: LINEN_GLOW });
+		lining = cloth.build('kit:chest:lining', linenMaterial);
+		lining.castShadow = false;
+		lining.visible = false;
 	}
 	// The hasp hangs in front of the lock plate.
 	board(lp, family ? 0.16 : 0.13, 0.13, 0.035, { color: BRASS, edge: 0xffe08a, vary: 0, at: [0, 0.005, d + 0.052 + PROUD] });
@@ -444,8 +455,13 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 	lid.name = 'lid';
 	lid.position.set(0, h, -d / 2);
 	lid.add(lp.build(`${group.name}:lid`));
+	if (lining) lid.add(lining);
 	group.add(lid);
-	return { group, lid };
+	const open = (share: number): void => {
+		lid.rotation.x = -share * 1.9;
+		if (lining) lining.visible = share > 0.02;
+	};
+	return { group, lid, open };
 }
 
 const p01 = (p: Parts): number => p.rng.next();

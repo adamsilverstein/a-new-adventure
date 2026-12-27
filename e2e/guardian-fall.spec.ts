@@ -16,7 +16,9 @@ type Hook = GameHook & {
 	ctx: {
 		kingdom: { get(): { guardians: Record<string, { slain: number; lastOutcome: string | null }> }; update(f: (k: { guardians: Record<string, unknown> }) => void): void };
 		renderer: { info: { programs: { cacheKey: string }[] } };
-		camera: { position: object };
+		camera: { position: { x: number; y: number; z: number } };
+		scene: { getObjectByName(name: string): { traverse(f: (o: { position: { toArray(): number[] }; quaternion: { toArray(): number[] } }) => void): void } | undefined };
+		settings: { set(p: object): void };
 		entities: { player: { object: { visible: boolean }; teleport(p: object): void } };
 	};
 };
@@ -131,6 +133,103 @@ test('a press skips the fall, and leaving the room ends it', async ({ page }) =>
 	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
 	expect(await state(page)).toMatchObject({ cinematic: null, hearts: true, bands: false });
 });
+
+test('the body waits in a pause, as its shot does', async ({ page }) => {
+	await bootHeld(page, 'fall-pause', NOT_DRAWN);
+	await slay(page);
+	const seen = await page.evaluate(async () => {
+		const g = window.__game as Hook;
+		const run = async (frames: number) => {
+			window.__frameMs = 33;
+			for (let i = 0; i < frames; i++) await new Promise(requestAnimationFrame);
+			window.__frameMs = 0;
+			await new Promise(requestAnimationFrame);
+			const pose: number[] = [];
+			g.ctx.scene.getObjectByName('guardian:old-stag')!.traverse((o) => void pose.push(...o.position.toArray(), ...o.quaternion.toArray()));
+			return pose.join();
+		};
+		await run(24);
+		g.press('pause', true);
+		await run(2);
+		g.press('pause', false);
+		const paused = await run(2);
+		const later = await run(60);
+		document.querySelector<HTMLButtonElement>('#menu-resume')!.click();
+		await run(4);
+		return { still: later === paused, goesOn: (await run(12)) !== later, cinematic: g.cinematic };
+	});
+	expect(seen).toEqual({ still: true, goesOn: true, cinematic: 'guardian-fall' });
+});
+
+// The stag's fawn, and the shorter fall a family gets that has seen one like it.
+for (const [name, slain, form, lasts] of [
+	["the fawn's first fall", 1, 'fawn', 4400],
+	['a later, shorter fall', 2, 'fawn', 2900],
+] as const) {
+	const down = async (page: Page, kingdom: string) => {
+		await bootHeld(page, kingdom, NOT_DRAWN);
+		await page.evaluate((slain) => {
+			const g = window.__game as Hook;
+			// The last blow's shake is no part of the path.
+			g.ctx.settings.set({ screenShake: 0 });
+			const deeds = Array.from({ length: slain }, (_, i) => ({ generation: i + 1, heirName: 'A', outcome: 'slain' }));
+			g.ctx.kingdom.update((k) => {
+				k.guardians['old-stag'] = { met: [1], fought: slain, spared: 0, slain, paid: 0, gifted: false, lastOutcome: 'slain', disposition: 'hostile', deeds };
+			});
+		}, slain);
+		await slay(page);
+		expect(await page.evaluate(() => (window.__game as Hook).guardian!.form)).toBe(form);
+	};
+
+	test(`${name}: the camera never jumps, and it ends on time`, async ({ page }) => {
+		await down(page, `fall-steady-${slain}`);
+		const seen = await page.evaluate(async () => {
+			const g = window.__game as Hook;
+			const at = () => ({ ...g.ctx.camera.position });
+			window.__frameMs = 1000 / 60;
+			await new Promise(requestAnimationFrame);
+			await new Promise(requestAnimationFrame);
+			let was = at();
+			let most = 0;
+			let ms = 0;
+			// And a little past the end, into play.
+			for (let after = 0; after < 20 && ms < 8000; after += g.cinematic ? 0 : 1) {
+				await new Promise(requestAnimationFrame);
+				if (g.cinematic) ms += 1000 / 60;
+				const now = at();
+				most = Math.max(most, Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z));
+				was = now;
+			}
+			window.__frameMs = 0;
+			return { most, ms };
+		});
+		expect(seen.most).toBeLessThan(0.75);
+		expect(Math.abs(seen.ms - lasts - 750), 'and the way back').toBeLessThan(60);
+		expect(await state(page)).toMatchObject({ cinematic: null, words: true, hearts: true, bands: false });
+	});
+
+	test(`${name}: a press skips it`, async ({ page }) => {
+		await down(page, `fall-press-${slain}`);
+		await page.evaluate(() => {
+			const g = window.__game!;
+			g.step(30);
+			g.press('attack', true);
+			g.step(2);
+			g.press('attack', false);
+			g.step(48);
+		});
+		expect(await state(page)).toMatchObject({ cinematic: null, words: true, bands: false });
+	});
+
+	test(`${name}: leaving mid-fall gives the screen back`, async ({ page }) => {
+		await down(page, `fall-out-${slain}`);
+		await page.evaluate(() => {
+			window.__game!.step(60);
+			window.__game!.do('enterRoom', 'village');
+		});
+		expect(await state(page)).toMatchObject({ cinematic: null, heir: true, hearts: true, bands: false });
+	});
+}
 
 test('leaving mid-fall gives the screen back', async ({ page }) => {
 	await bootHeld(page, 'fall-leave', NOT_DRAWN);

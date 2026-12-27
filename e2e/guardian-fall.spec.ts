@@ -21,6 +21,9 @@ type Hook = GameHook & {
 	};
 };
 
+/** For a test that doesn't look at the picture: CI draws in software, where a room's every frame is slow. */
+const NOT_DRAWN = 'renderer=none';
+
 /** Lets the room's grass come up, which it does over many frames, so its shader is not counted as the shot's. */
 const settle = (page: Page) =>
 	page.evaluate(async () => {
@@ -103,6 +106,8 @@ const lateShaders = (page: Page) =>
 	});
 
 test('the stag goes down with nothing said until it lies still, and no shader is built', async ({ page }) => {
+	// Every frame here is drawn, and CI draws in software.
+	test.setTimeout(180_000);
 	await page.setViewportSize({ width: 320, height: 180 });
 	await bootHeld(page, 'fall-stag');
 	await slay(page);
@@ -112,7 +117,7 @@ test('the stag goes down with nothing said until it lies still, and no shader is
 });
 
 test('a press skips the fall, and leaving the room ends it', async ({ page }) => {
-	await bootHeld(page, 'fall-skip');
+	await bootHeld(page, 'fall-skip', NOT_DRAWN);
 	await slay(page);
 	await page.evaluate(() => {
 		const g = window.__game!;
@@ -128,7 +133,7 @@ test('a press skips the fall, and leaving the room ends it', async ({ page }) =>
 });
 
 test('leaving mid-fall gives the screen back', async ({ page }) => {
-	await bootHeld(page, 'fall-leave');
+	await bootHeld(page, 'fall-leave', NOT_DRAWN);
 	await slay(page);
 	await page.evaluate(() => {
 		window.__game!.step(60);
@@ -143,7 +148,7 @@ for (const [when, order] of [
 	['both fall at once', ['strike', 'die']],
 ] as const) {
 	test(`${when}: the heir's death is the one shot, and the next heir plays on`, async ({ page }) => {
-		await bootHeld(page, `fall-both-${order.join('-')}`);
+		await bootHeld(page, `fall-both-${order.join('-')}`, NOT_DRAWN);
 		await bringLow(page);
 		for (const what of order) {
 			if (what === 'strike') await strike(page);
@@ -193,6 +198,8 @@ for (const [when, order] of [
 }
 
 test('the seal breaks without building a shader, and the hearts wait for it', async ({ page }) => {
+	// Every frame here is drawn, and CI draws in software.
+	test.setTimeout(180_000);
 	await page.setViewportSize({ width: 320, height: 180 });
 	await bootHeld(page, 'fall-seal');
 	await page.evaluate(async () => {
@@ -225,7 +232,7 @@ test('the seal breaks without building a shader, and the hearts wait for it', as
 test.describe('with reduced motion', () => {
 	test.use({ contextOptions: { reducedMotion: 'reduce' } });
 	test('the fall is one still picture', async ({ page }) => {
-		await bootHeld(page, 'fall-calm');
+		await bootHeld(page, 'fall-calm', NOT_DRAWN);
 		await slay(page);
 		const seen = await page.evaluate(async () => {
 			const g = window.__game as Hook;

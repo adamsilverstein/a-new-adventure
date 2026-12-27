@@ -12,7 +12,7 @@ declare global {
  * The game as a player gets it, past the title and the first card (`skipIntro` would skip the guardians' shots too),
  * with its clock standing still until a test moves it: see `__frameMs`.
  */
-export async function bootHeld(page: Page, kingdom: string): Promise<void> {
+export async function bootHeld(page: Page, kingdom: string, query = ''): Promise<void> {
 	await page.addInitScript(() => {
 		const real = window.requestAnimationFrame.bind(window);
 		let now = 0;
@@ -26,7 +26,7 @@ export async function bootHeld(page: Page, kingdom: string): Promise<void> {
 				cb(now);
 			});
 	});
-	await gotoGame(page, `/?seed=1&fresh=1&kingdom=${kingdom}`);
+	await gotoGame(page, `/?seed=1&fresh=1&kingdom=${kingdom}${query ? `&${query}` : ''}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	// Past the generation's card.
 	await page.waitForFunction(() => {

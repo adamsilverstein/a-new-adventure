@@ -7,7 +7,7 @@ import { BOAT, ROWED_PAST, type BoatEnd } from './rooms/boats';
 
 export const ROW = {
 	/** Seconds on the water, and of those how long the picture takes to go dark at the end. */
-	seconds: 1.5,
+	seconds: 2,
 	dark: 0.35,
 	/** Milliseconds before a press skips it: the press that pushed off must not. */
 	skip: 300,
@@ -86,7 +86,7 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 		rowing += dt;
 		if (rowing >= ROW.seconds) return arrive();
 		// Off the bank first, then along the river.
-		const k = (rowing / ROW.seconds) ** 1.6;
+		const k = (rowing / ROW.seconds) ** 1.3;
 		const at = { x: block.x + row.x * k * k, z: block.z + row.z * k };
 		player.teleport({ x: at.x, y: 0, z: at.z });
 		if (here.body) {
@@ -94,7 +94,7 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 			here.body.rotation.y = Math.sin(rowing * 4) * 0.03 + Math.atan2(-row.x, -row.z) * k * k * 0.3;
 		}
 		// Two strokes of the oars.
-		for (const beat of [0.3, 0.95]) if (was < beat && rowing >= beat) ctx.bus.emit('fx:sound', { cue: 'whoosh', position: { x: at.x, y: 0, z: at.z }, strength: 0.35 });
+		for (const beat of [0.3, 0.95, 1.6]) if (was < beat && rowing >= beat) ctx.bus.emit('fx:sound', { cue: 'whoosh', position: { x: at.x, y: 0, z: at.z }, strength: 0.35 });
 	}
 
 	/** Only for a family that knows the way: the first heir at the hut has walked, and has Minnow's word for it. */

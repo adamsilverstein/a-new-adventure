@@ -11,10 +11,13 @@ export interface BoatEnd {
 	row: { x: number; z: number };
 }
 
-const boat = (x: number, z: number): BoatEnd['block'] => ({ id: 'fisher-boat', kind: 'rubble', x, z, w: 1.2, d: 2.6, h: 0.5 });
+/** The boat's block, whichever end it lies at. */
+export const BOAT_ID = 'fisher-boat';
+
+const boat = (x: number, z: number): BoatEnd['block'] => ({ id: BOAT_ID, kind: 'rubble', x, z, w: 1.2, d: 2.6, h: 0.5 });
 
 export const BOAT: Readonly<Record<RoomId, BoatEnd>> = {
-	'willow-gate': { block: boat(1.6, -3.3), to: 'fishers-hut', arrive: { x: -1.8, z: -0.6 }, row: { x: 2.2, z: -2.2 } },
+	'willow-gate': { block: boat(1.6, -3.3), to: 'fishers-hut', arrive: { x: -1.8, z: -0.6 }, row: { x: 2, z: -2.8 } },
 	'fishers-hut': { block: boat(1.6, 2.6), to: 'willow-gate', arrive: { x: 1.8, z: 5 }, row: { x: -1.2, z: -1.4 } },
 };
 

@@ -28,6 +28,7 @@ import { lightRoom, type RoomLights } from './lamps';
 import { nextProject, projectStep } from '@core/village';
 import { wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
+import { BOAT_ID } from './rooms/boats';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
@@ -211,7 +212,7 @@ export function createWorldSystem(): GameSystem {
 			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, doors: def.doors.map((d) => doorPosition(def, d)) },
 			newRun,
 		);
-		boat?.enter(roomId, built.group.getObjectByName('block:fisher-boat') ?? null);
+		boat?.enter(roomId, built.group.getObjectByName(`block:${BOAT_ID}`) ?? null);
 		built.living?.setLevel(quality);
 		heirWas = null;
 		cleared = false;

@@ -157,6 +157,7 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 				beyond.setMood(mood);
 				post?.setMood(mood);
 				u.atmTint.value.copy(toneOf(mood, (scene.userData.lighting as LightingArea | undefined) ?? 'village'));
+				u.atmWash.value.copy(mood.mistHigh).multiplyScalar(mood.mistFlat);
 				u.atmLift.value = 1 + 0.6 * Math.max(0, 1 - bright(u.atmTint.value));
 				// Deeper in colour than the pass's own, which lies over ground its contact shade has darkened: over lighter ground it would look grey.
 				beam.copy(mood.shaft).multiply(mood.shaft).lerp(mood.shaft, 0.5);

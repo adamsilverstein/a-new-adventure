@@ -221,6 +221,32 @@ test.describe('on the smallest phone', () => {
 			// Still there to be read, at the head of the screen by the south edge.
 			expect(seen.at(-1)).toMatchObject({ at: 'head', shown: true });
 			expect(seen[0]).toMatchObject({ at: 'foot', shown: true });
+
+			// At the head it stands between the coins and the name, and gives way as the coins' row grows under it.
+			const covered = await page.evaluate(async () => {
+				const g = window.__game as Hook & { ctx: { run: { pouch: number } }; hud: { teach: { at: string } }; emit(type: string, payload: object): void };
+				const el = document.querySelector<HTMLElement>('#hud-teach')!;
+				const spots: { coins: string; at: string; shown: boolean; over: string[] }[] = [];
+				const look = async (coins: string) => {
+					for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
+					for (const a of document.getAnimations()) if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
+					const r = el.getBoundingClientRect();
+					const over = ['.hud-hearts', '.hud-pouch', '.hud-spilled', '.hud-bank', '.hud-tr'].filter((sel) => {
+						const c = document.querySelector(sel)!.getBoundingClientRect();
+						return c.width > 0 && r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom;
+					});
+					spots.push({ coins, at: g.hud.teach.at, shown: r.width > 0 && getComputedStyle(el).visibility === 'visible', over });
+				};
+				for (const n of [0, 38, 140]) {
+					g.ctx.run.pouch = n;
+					await look(String(n));
+				}
+				g.emit('guardian:fighting', { guardianId: 'old-stag', roomId: g.currentRoom, on: true });
+				g.emit('loot:dropped', { kind: 'coin', value: 11, position: { x: 0, y: 0, z: 7 }, sourceId: 'pouch' });
+				await look('-11');
+				return spots;
+			});
+			expect(covered).toEqual(['0', '38', '140', '-11'].map((coins) => ({ coins, at: 'head', shown: true, over: [] })));
 		});
 	}
 });

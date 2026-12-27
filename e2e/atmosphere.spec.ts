@@ -15,6 +15,8 @@ function complaints(page: Page): string[] {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	page.on('console', (m) => {
+		// The driver's remarks on speed, about the pictures these tests take, come only where the browser draws in software.
+		if (/GL Driver Message \(.*Performance/.test(m.text())) return;
 		if (/THREE\.|WebGL|GL_INVALID|shader/i.test(m.text()) && ['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 600));
 	});
 	return errors;
@@ -87,7 +89,11 @@ const heir = async (page: Page) => {
 
 /** How bright and how varied the canvas is: a lost picture is flat black. */
 const picture = async (page: Page) => {
+	// Without the words: on so small a screen they are much of the picture, and come and go.
+	const words = (visibility: string) => page.evaluate((v) => void ((window.__game!.ctx as unknown as { overlay: HTMLElement }).overlay.style.visibility = v), visibility);
+	await words('hidden');
 	const shot = (await page.locator('canvas').first().screenshot()).toString('base64');
+	await words('');
 	return page.evaluate(async (png) => {
 		const image = new Image();
 		image.src = `data:image/png;base64,${png}`;

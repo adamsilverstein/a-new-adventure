@@ -3,7 +3,8 @@ import { isAdded } from '@core/danger';
 import type { RoomStateId } from '@core/types';
 import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, ambushWave, arrival, bodiesOf, fitsAmbush } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
-import { SURPRISE, mayAmbush, roomsBefore } from './rules';
+import { SURPRISE, mayAmbush, pickSurprise, roomsBefore } from './rules';
+import { seatFor } from './seat';
 
 const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
 
@@ -43,7 +44,8 @@ describe('the waves', () => {
 				);
 			}
 		}
-	});
+		// Ten seconds alone, and past the usual thirty on a busy machine.
+	}, 60_000);
 
 	it('comes over ground an enemy can walk to the heir on, wherever it may spring', () => {
 		for (const { room, s } of places) {
@@ -63,5 +65,57 @@ describe('the waves', () => {
 		expect(waits).toEqual(Array.from({ length: 12 }, (_, g) => roomsBefore(5, g + 1)));
 		expect(new Set(waits).size).toBeGreaterThan(1);
 		for (const n of waits) expect(n >= SURPRISE.rooms[0] && n <= SURPRISE.rooms[1]).toBe(true);
+	});
+});
+
+describe('which surprise a life holds', () => {
+	it('is never a traveller for the very first heir, and never the same as the last one', () => {
+		for (let seed = 0; seed < 50; seed++) {
+			expect(pickSurprise(seed, 1, null)).not.toBe('traveller');
+			for (const last of ['ambush', 'traveller'] as const) for (let g = 2; g < 6; g++) expect(pickSurprise(seed, g, last)).not.toBe(last);
+		}
+	});
+
+	it('is never a traveller while the last one still waits with a purse', () => {
+		for (let seed = 0; seed < 50; seed++) for (const last of [null, 'ambush', 'traveller'] as const) expect(pickSurprise(seed, 3, last, true)).toBe('ambush');
+	});
+
+	it('is an ambush more often than not, with nothing to rule it out', () => {
+		const picks = Array.from({ length: 600 }, (_, i) => pickSurprise(i, 2, null));
+		const share = picks.filter((p) => p === 'ambush').length / picks.length;
+		expect(share).toBeGreaterThan(0.55);
+		expect(share).toBeLessThan(0.78);
+		expect(picks).toEqual(Array.from({ length: 600 }, (_, i) => pickSurprise(i, 2, null)));
+	});
+});
+
+describe('where the traveller sits', () => {
+	const seats = places.map((p) => ({ ...p, seat: seatFor(p.room, p.s, 1, () => true) }));
+
+	it('is on open floor, against something solid, clear of doors, enemies and anything to use', () => {
+		for (const { room, s, seat } of seats) {
+			if (!seat) continue;
+			const state = room.states[s]!;
+			const at = `${room.id}/${s}`;
+			expect(floorSpots(room, state).some((p) => p.x === seat.x && p.z === seat.z), at).toBe(true);
+			expect(state.blocks.some((b) => !['water', 'gap', 'plank'].includes(b.kind) && Math.abs(seat.x - b.x) <= b.w / 2 && seat.z > b.z && seat.z - b.z - b.d / 2 < 1.1), at).toBe(true);
+			for (const d of room.doors) expect(Math.hypot(arrival(room, d).x - seat.x, arrival(room, d).z - seat.z), at).toBeGreaterThanOrEqual(3);
+			for (const q of state.props) if (!['pot', 'crate', 'barrel'].includes(q.kind)) expect(Math.hypot(q.x - seat.x, q.z - seat.z), `${at} ${q.kind}`).toBeGreaterThanOrEqual(3);
+			for (const e of state.spawns) expect(Math.hypot(e.x - seat.x, e.z - seat.z), at).toBeGreaterThanOrEqual(3);
+		}
+	});
+
+	it('is in sight of an heir who crosses the room, never off in a corner', () => {
+		for (const { room, s, seat } of seats) {
+			if (!seat) continue;
+			// Near enough to be on screen from the line between some two ways in, or from the only one.
+			const doors = room.doors.map((d) => arrival(room, d));
+			const line = doors.flatMap((a) => doors.flatMap((b) => Array.from({ length: 11 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / 10, z: a.z + ((b.z - a.z) * i) / 10 }))));
+			expect(Math.min(...line.map((p) => Math.hypot(p.x - seat.x, p.z - seat.z))), `${room.id}/${s}`).toBeLessThan(6.6);
+		}
+	});
+
+	it('exists in enough rooms of each region that every heir passes some', () => {
+		for (const area of ['forest', 'river']) expect(new Set(seats.filter((p) => p.seat && p.room.area === area).map((p) => p.room.id)).size, area).toBeGreaterThanOrEqual(4);
 	});
 });

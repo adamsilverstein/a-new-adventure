@@ -84,7 +84,7 @@ export function createCombatSystem(): GameSystem {
 	/** `force`: the attack's own damage, before the damage-taken assist. */
 	function applyHit(target: Damageable, swung: HitInfo, force = swung.amount): void {
 		const { bus } = ctx;
-		if (shieldTurns(target, swung, force)) return;
+		if (shieldTurns(target, swung, force) || target.evades?.(swung)) return;
 		const hit = target.soak ? { ...swung, amount: target.soak(swung) } : swung;
 		target.health = Math.max(0, target.health - hit.amount);
 		const shrugged = target.onHit?.(hit) === 'shrugged';
@@ -136,6 +136,14 @@ export function createCombatSystem(): GameSystem {
 		if (body.health > before) ctx.bus.emit('player:healed', { amount: body.health - before, hearts: body.health, maxHearts: body.maxHealth });
 	}
 
+	/** Hearts given away: no wound, so none of what `player:damaged` sets off, and a whole heart is always left. */
+	function give(hearts: number, to: string): void {
+		const body = ctx.entities.damageables.get('player');
+		if (!body || hearts <= 0 || body.health < hearts + 1) return;
+		ctx.run.hearts = body.health -= hearts;
+		ctx.bus.emit('hearts:given', { hearts: body.health, maxHearts: body.maxHealth, to });
+	}
+
 	/** The acorn (`HeirMods.maxHearts`, quarter hearts) on top of core's base hearts. Mid-run, the new part of a heart comes straight away. */
 	function applyBonusHearts(bonus: number): void {
 		const before = ctx.run.maxHearts;
@@ -168,6 +176,7 @@ export function createCombatSystem(): GameSystem {
 			// magic/ announces mods before this system's run:started handler, after core resets the run to 3 hearts.
 			c.bus.on('magic:changed', ({ mods }) => applyBonusHearts(mods.maxHearts));
 			c.bus.on('heal:request', ({ amount }) => heal(amount));
+			c.bus.on('hearts:give', ({ hearts, to }) => give(hearts, to));
 			// Home is the rest between pushes (02-challenge, #213): walking back into the village refills the hearts,
 			// once per trip past the rooms next to it, so stepping out and back mid-fight doesn't (#239).
 			c.bus.on('room:entered', ({ roomId, fromRoomId }) => {

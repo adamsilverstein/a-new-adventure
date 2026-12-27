@@ -20,9 +20,13 @@ export interface CinematicRequest {
 	id: string;
 	focus: Vec3;
 	distance: number;
+	/** Instead of `CINEMATIC_PITCH_DEG`. */
+	pitchDeg?: number;
 	pushMs: number;
 	holdMs: number;
 	skipAfterMs?: number;
+	/** Points besides the heir that scenery must not hide. */
+	sight?: readonly Vec3[];
 	path?: readonly CinematicKey[];
 }
 
@@ -32,7 +36,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Blend two poses; `t` 0 is `a`, 1 is exactly `b`. */
 export function blendPose(a: CameraPose, b: CameraPose, t: number): CameraPose {
 	// Exact at the ends, so the last frame of a return is the game framing to the bit.
-	if (t >= 1) return { focus: { ...b.focus }, pitchDeg: b.pitchDeg, distance: b.distance };
+	if (t >= 1) return { focus: { ...b.focus }, pitchDeg: b.pitchDeg, distance: b.distance, ...(b.yawDeg === undefined ? {} : { yawDeg: b.yawDeg }) };
 	return {
 		focus: { x: mix(a.focus.x, b.focus.x, t), y: mix(a.focus.y, b.focus.y, t), z: mix(a.focus.z, b.focus.z, t) },
 		pitchDeg: mix(a.pitchDeg, b.pitchDeg, t),
@@ -83,8 +87,9 @@ export class Cinematic {
 		from: CameraPose,
 	) {
 		this.start = from;
-		this.close = { focus: { ...request.focus }, pitchDeg: CINEMATIC_PITCH_DEG, distance: request.distance };
-		this.leaves = request.path?.at(-1) ?? this.close;
+		this.close = { focus: { ...request.focus }, pitchDeg: request.pitchDeg ?? CINEMATIC_PITCH_DEG, distance: request.distance };
+		// A short shot is over before its path is.
+		this.leaves = request.path ? pathPose(request.path, request.pushMs + request.holdMs) : this.close;
 	}
 
 	get totalMs(): number {

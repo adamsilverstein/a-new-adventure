@@ -56,6 +56,7 @@ The mobile plan (#367) adds:
 | [#424](https://github.com/adamsilverstein/a-new-adventure/issues/424) | `src/systems/touch/` (new) | The on-screen stick and the Attack, Dash, Cast and Use buttons for phones and tablets |
 | [#425](https://github.com/adamsilverstein/a-new-adventure/issues/425) | `src/systems/touch/` | The Pause and Map buttons, and a tap on the field to pass a card or skip a cinematic |
 | [#580](https://github.com/adamsilverstein/a-new-adventure/issues/580) | `src/systems/title/` (new), `src/art/ui/` (new) | The title screen; the interface's fonts, colours and cloth patterns |
+| [#588](https://github.com/adamsilverstein/a-new-adventure/issues/588) | `src/systems/ebb/` (new), `src/art/kit/river/ebb/` | The river draws back: a drained river, a wreck and a wave |
 
 Each system folder has a `README.md` with its contract: events emitted and consumed, context fields read and written. **Read the READMEs of the systems you talk to.**
 
@@ -159,7 +160,7 @@ Changed payloads in M2 (additive): `item:granted.source` adds `'shrine' | 'stash
   version: 1, kingdomId, seed,
   generation,                          // 1-based
   heir: { name, generation, look? },   // look (HeirLook) from M2; absent in M1 saves
-  rooms: { [roomId]: { stateId, changedInGeneration, visited, cleared: propId[], scuffs: Scuff[] } },
+  rooms: { [roomId]: { stateId, changedInGeneration, visited, firstVisitedIn?, cleared: propId[], scuffs: Scuff[] } },
   bank,                                // banked coins
   inheritedChest: { itemId, note: { text, short?, author } | null, opened },
   gift?: { kind: 'shield', tier, left, from },   // from an heir who came home; replaced or removed at every handoff (generation/, combat/)
@@ -214,4 +215,4 @@ URL options: `?seed=` (RNG), `?skipIntro=1` (no title, no generation card), `?ti
 
 Put unit tests next to code (`*.test.ts`) and e2e specs in `e2e/<system>.spec.ts` (one file per system to avoid conflicts). Use a unique `?kingdom=` per test with `fresh=1`.
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and build in one job and e2e in twelve Playwright shards side by side, on demand, not on every push: add the `run-ci` label to a PR, or `gh workflow run ci.yml --ref <branch>`. Run the same checks locally while developing.
+CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and build in one job and e2e in twelve Playwright shards side by side, on demand, not on every push: add the `run-ci` label to a PR, or `gh workflow run ci.yml --ref <branch>`. The shards are split by time, with weights in the workflow: when one gets slow, `npm run shards -- refresh` works them out again from the last runs on main. Run the same checks locally while developing.

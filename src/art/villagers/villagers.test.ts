@@ -15,8 +15,8 @@ describe('villager models', () => {
 		expect(triangles).toBeLessThan(3700);
 		expect(Array.from(g.getAttribute('position').array).every(Number.isFinite)).toBe(true);
 		const b = box(g);
-		// Nothing they hold reaches far past the 0.35 m they stand on.
-		expect(Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z)).toBeLessThan(0.65);
+		// Nothing they hold reaches far past the 0.35 m they stand on. Legs stretched out in front do.
+		expect(Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z)).toBeLessThan(_name === 'traveller-hurt' ? 0.8 : 0.65);
 	});
 
 	it.each(LOOKS)('%s has no faces fighting over a plane', (name, g) => {

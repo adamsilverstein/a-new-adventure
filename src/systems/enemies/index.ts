@@ -1,17 +1,21 @@
-import type { Group } from 'three';
+import type { Group, Mesh } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAmbusher } from '@core/danger';
 import type { HitInfo } from '@core/entities';
 import { groups, Layer } from '@core/physics';
+import type { Grudge } from '@core/kingdom';
 import type { Rng } from '@core/rng';
+import { registerStrings } from '@core/strings';
 import type { RoomArea, RoomId } from '@core/types';
-import { RIVER_OPEN, ROOMS, START_ROOM, dangerSpawns } from '../world/rooms';
+import { RIVER_OPEN, ROOMS, START_ROOM, spawnsIn, thiefSpawn, type SpawnDef } from '../world/rooms';
 import { ALARM, Alarm, flankFor, hearsAlarm } from './alarm';
 import { AlarmMarks, hopHeight } from './alarm-view';
-import { alarmBrain, closeIn, createBrain, rallyBrain, staggerBrain, stepBrain, type Brain } from './ai';
+import { alarmBrain, closeIn, createBrain, rallyBrain, springBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { soak, strikeArmour } from './armour';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
+import { CAPE_MOMENT, LooseCape, THIEF_STRINGS, ThiefName } from './thief';
+import { SPRING, leapHeight, springWay } from './spring';
 import { SWARM, alarmSwarm, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
 import { behindBoat } from './hidden';
@@ -28,6 +32,15 @@ const HEAD_Y = 2;
 /** Metres a beaten body is thrown, by an ordinary blow and by one of more than `heavyFrom` knockback. */
 const THROW = { light: 1.2, heavy: 2.1, critter: 1.5, tank: 0.8, heavyFrom: 7 } as const;
 const blowOf = (hit: HitInfo) => ({ x: hit.direction.x, z: hit.direction.z, knockback: hit.knockback });
+
+/** How far through its wind-up it is, 0 to 1, or null. A spring back is the first part of the counter's. */
+function telling(b: Brain): number | null {
+	const total = SPRING.time + SPRING.tell;
+	if (b.state === 'spring') return (SPRING.time - b.timer) / total;
+	if (b.state !== 'telegraph') return null;
+	return b.spring ? 1 - b.timer / total : 1 - b.timer / b.tuning.telegraph;
+}
+
 /** Frames the warm-up is drawn for in a new room. Three draws shadows with the lights of the frame before, so one is too few. */
 const WARM_FRAMES = 4;
 /** Swarm critters hover higher than they are wide. */
@@ -52,6 +65,8 @@ interface Enemy {
 	woken: boolean;
 	/** It has gone round to a side of its own once (#615). */
 	rallied: boolean;
+	/** It has a fallen heir's cape (#638). */
+	thief: ThiefName | null;
 	unregister: () => void;
 	/** The path it is following round blocks, if any. */
 	detour: Detour | null;
@@ -111,6 +126,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	let raised = false;
 	/** `now` when any enemy last started a wind-up. */
 	let lastTell = -Infinity;
+	/** An heir's cape, on its way down from the enemy that had it. */
+	let loose: LooseCape | null = null;
 	/** Beaten bodies still falling after the enemy left the simulation. */
 	const dying: { view: EnemyView; puffed: boolean; size: number }[] = [];
 	const shots = new Map<string, { p: Projectile; view: ShotView }>();
@@ -147,6 +164,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	let deflectWindow = DEFLECT.windowMs / 1000;
 	/** Simulated seconds, for the age of the last swing. */
 	let now = 0;
+	/** Real seconds between the presses behind the heir's last swing. This handler runs before combat/ settles the swing. */
+	let pressGap = Infinity;
 	/** The heir's last swing, so a bolt arriving just after it is still met (the swing came early). */
 	let lastSwing: { at: number; direction: { x: number; z: number } } | null = null;
 
@@ -154,14 +173,14 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return ROOMS[roomId]?.area;
 	}
 
-	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number; hunts?: boolean; from?: { x: number; z: number } } = {}): Enemy {
+	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number; hunts?: boolean; from?: { x: number; z: number }; thief?: Grudge } = {}): Enemy {
 		const usual = tuningFor(kind, areaOf(roomId));
 		// An ambusher knows where the heir is: the doors stay shut until it is beaten.
 		const tuning = opts.hunts ? { ...usual, aggro: Infinity } : usual;
 		const id = `${roomId}:${spawnId}`;
 		const brain = createBrain(kind, x, z, rng.next() < 0.5 ? 1 : -1, calm, { tuning, perch: opts.perch, firstShot: opts.firstShot });
 		const tank: TankView | null = kind === 'tank' ? createTankView(tuning) : null;
-		const view: EnemyView = kind === 'tank' ? tank! : createEnemyView(kind, tuning.radius, tuning.radius + 0.2);
+		const view: EnemyView = kind === 'tank' ? tank! : createEnemyView(kind, tuning.radius, tuning.radius + 0.2, opts.thief !== undefined);
 		view.group.position.set(x, 0, z);
 		ctx.scene.add(view.group);
 		const enemy: Enemy = {
@@ -174,6 +193,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			tank,
 			woken: false,
 			rallied: false,
+			thief: opts.thief ? new ThiefName(opts.thief, view.group) : null,
 			solid: tank ? solidBody(x, z, tuning.radius) : null,
 			detour: null,
 			unregister: ctx.entities.damageables.add({
@@ -186,11 +206,14 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				maxHealth: tuning.health,
 				health: tuning.health,
 				position: () => ({ x: brain.x, y: BODY_Y, z: brain.z }),
+				awake: () => brain.state !== 'idle' && brain.state !== 'spawning',
 				...(tank && {
 					aim: () => slamAim(brain, tuning),
 				}),
 				...(tuning.armour && { soak: (hit) => soak(brain, hit.amount, hit.dashStrike === true) }),
+				evades: (hit) => hit.amount >= (ctx.entities.damageables.get(id)?.health ?? 0) && mashed(brain, hit) && springBack(enemy),
 				onHit: (hit) => {
+					enemy.thief?.hide();
 					cry(brain);
 					rally(enemy);
 					if (tuning.armour) {
@@ -213,13 +236,62 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				onDeath: (hit) => {
 					brain.state = 'dead';
 					killed.add(enemy.spawnKey);
+					// Before the body is thrown, so the cape lifts off where it stood.
+					const home = comesHome(enemy);
+					const cape = home ? enemy.view.loosen?.() : null;
 					remove(enemy, hit);
+					if (cape) drape(cape);
+					if (home) settle(brain);
 				},
 			}),
 		};
 		enemies.set(id, enemy);
 		ctx.bus.emit('enemy:spawned', { id, kind, roomId, position: { x, y: BODY_Y, z } });
 		return enemy;
+	}
+
+	/**
+	 * The spawn here that has a fallen heir's cape (#638), if any. When its own is gone another of its kind takes over;
+	 * when there is none the grudge is over, and loot/ sets the coins down where the heir fell.
+	 */
+	function thiefHere(roomId: RoomId, spawns: readonly SpawnDef[]): string | null {
+		const save = ctx.kingdom.get();
+		const grudge = save.grudge;
+		// Not for the heir who fell to it: they are dead, or it is a room looked at behind the title.
+		if (!grudge || grudge.roomId !== roomId || grudge.generation >= save.generation) return null;
+		const who = thiefSpawn(grudge, spawns.filter((s) => !killed.has(`${roomId}:${s.id}`)));
+		if (who?.id === grudge.spawnId) return who.id;
+		ctx.kingdom.update((s) => {
+			if (who) s.grudge!.spawnId = who.id;
+			else delete s.grudge;
+		});
+		ctx.kingdom.save();
+		return who?.id ?? null;
+	}
+
+	/**
+	 * Whether beating this one ends the grudge. Not once the heir has fallen, to a spell of theirs still in the air: the
+	 * coins would burst out with nobody to pick them up. Nor when the grudge is another's by now.
+	 */
+	function comesHome(enemy: Enemy): boolean {
+		const { grudge } = ctx.kingdom.get();
+		return enemy.thief !== null && !heirFallen() && grudge !== undefined && `${grudge.roomId}:${grudge.spawnId}` === enemy.spawnKey;
+	}
+
+	function drape(cape: Mesh): void {
+		loose?.dispose();
+		loose = new LooseCape(cape);
+		ctx.scene.add(loose.group);
+		if (!othersUp()) ctx.time.linger(CAPE_MOMENT);
+	}
+
+	/** The one with the cape is beaten: the grudge is over, and what it took comes back. */
+	function settle(at: { x: number; z: number }): void {
+		const grudge = ctx.kingdom.get().grudge;
+		if (!grudge) return;
+		ctx.kingdom.update((s) => delete s.grudge);
+		const { name, heirName, generation, relicId, roomId } = grudge;
+		ctx.bus.emit('grudge:beaten', { name, heirName, fromGeneration: generation, relicId, roomId, position: { x: at.x, y: 0, z: at.z } });
 	}
 
 	/** Everyone idle, with where they are. A tank sleeps through it: waking one is the heir's choice. An ambusher needs no telling. */
@@ -285,10 +357,40 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return false;
 	}
 
+	/** Whether the heir still has a fight on, or one about to start: a tank counts, and whoever has heard and will join. */
+	function othersUp(): boolean {
+		if (fighting() || (!watchful && alarm.pending)) return true;
+		for (const { brain: b } of enemies.values()) if (b.state !== 'idle' && b.state !== 'spawning' && !(watchful && b.state === 'alarmed')) return true;
+		return !watchful && [...swarms.values()].some((g) => g.swarm.alarmed !== null);
+	}
+
 	/** Those that heard hold still, unless the heir comes as near as would have woken them anyway. */
 	function watch(heir: { x: number; z: number }): void {
 		for (const { brain: b } of enemies.values()) if (b.state === 'alarmed' && Math.hypot(b.x - heir.x, b.z - heir.z) > b.tuning.aggro) b.timer = Math.max(b.timer, 0.1);
 		for (const { swarm: s } of swarms.values()) if (s.alarmed !== null && Math.hypot(s.homeX - heir.x, s.homeZ - heir.z) > SWARM.aggro) s.alarmed = Math.max(s.alarmed, 0.1);
+	}
+
+	/** A blow from a hammered button, at a rusher outside the village, in a family that has broken a seal. */
+	function mashed(b: Brain, hit: HitInfo): boolean {
+		if (b.kind !== 'rusher' || hit.attackerId !== 'player' || hit.dashStrike || pressGap > SPRING.quick) return false;
+		const room = ctx.entities.currentRoomId;
+		if (room && areaOf(room) === 'village') return false;
+		return Object.values(ctx.kingdom.get().seals).some((s) => s.broken);
+	}
+
+	/** Out of the masher's reach, if there is floor for it and nobody else is at it: two at once couldn't be read. */
+	function springBack(e: Enemy): boolean {
+		const b = e.brain;
+		const heir = target();
+		// One that an ambush holds would land and stand there, its warning for nothing.
+		if (!heir || held(e.id) || b.sprung || b.state === 'lunge' || [...enemies.values()].some((o) => o.brain.spring)) return false;
+		const way = springWay(b, heir, (dir) => floorAlong(b, dir, b.tuning.radius, SPRING.distance));
+		if (!way) return false;
+		springBrain(b, way);
+		lastTell = now;
+		// The warning starts as it leaves the ground, so it is as long as any other.
+		ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: (SPRING.time + SPRING.tell) * 1000 });
+		return true;
 	}
 
 	/** What a walking heir stops at, as at a guardian (#518). Null without physics (unit tests). */
@@ -309,6 +411,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 
 	/** Seconds an ambush still holds everyone but its own. */
 	let hush = 0;
+	const held = (id: string) => hush > 0 && !isAmbusher(id);
 
 	/** Put a body where it stands, or, arriving `from` a hedge, part way through its leap there. */
 	function standAt(body: { position: { set(x: number, y: number, z: number): unknown } }, x: number, z: number, from: { x: number; z: number } | null, arrived: number): void {
@@ -348,6 +451,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					maxHealth: SWARM.health,
 					health: SWARM.health,
 					position: () => ({ x: m.x, y: CRITTER_Y, z: m.z }),
+					awake: () => swarm.state !== 'idle' && swarm.state !== 'spawning',
 					onHit: (hit) => {
 						cry(m);
 						if (hitSwarm(swarm, i, { x: hit.direction.x, z: hit.direction.z }, hit.knockback)) {
@@ -377,7 +481,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		group.bodies[i] = null;
 		body.unregister();
 		if (hit) {
-			body.view.die(blowOf(hit), roomToFall(body.view, hit, SWARM.radius, THROW.critter));
+			body.view.die(blowOf(hit), floorAlong(body.view.group.position, hit.direction, SWARM.radius, THROW.critter));
 			dying.push({ view: body.view, puffed: false, size: 0.5 });
 		} else {
 			body.view.group.removeFromParent();
@@ -392,13 +496,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		group.tell.group.removeFromParent();
 	}
 
-	/** How far along the blow a beaten body can be thrown before a wall, a block or a gap. */
-	function roomToFall(view: EnemyView, hit: HitInfo, radius: number, most: number): number {
+	/** Metres from `at` along `dir`, up to `most`, before a wall, a block or a gap. */
+	function floorAlong(at: { x: number; z: number }, dir: { x: number; z: number }, radius: number, most: number): number {
 		if (!obstacles) return most;
-		const { x, z } = view.group.position;
 		for (let d = 0; d < most; d += 0.2) {
-			const px = x + hit.direction.x * (d + 0.2);
-			const pz = z + hit.direction.z * (d + 0.2);
+			const px = at.x + dir.x * (d + 0.2);
+			const pz = at.z + dir.z * (d + 0.2);
 			const p = resolveCircle(obstacles, px, pz, radius);
 			if (Math.hypot(p.x - px, p.z - pz) > 1e-3) return d;
 		}
@@ -409,11 +512,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	function remove(enemy: Enemy, hit: HitInfo | null): void {
 		enemy.unregister();
 		enemies.delete(enemy.id);
+		enemy.thief?.dispose();
 		if (enemy.solid) ctx.physics.world.removeCollider(enemy.solid, false);
 		enemy.solid = null;
 		if (hit) {
 			const heavy = hit.knockback > THROW.heavyFrom;
-			enemy.view.die(blowOf(hit), roomToFall(enemy.view, hit, enemy.brain.tuning.radius, enemy.tank ? THROW.tank : heavy ? THROW.heavy : THROW.light));
+			enemy.view.die(blowOf(hit), floorAlong(enemy.view.group.position, hit.direction, enemy.brain.tuning.radius, enemy.tank ? THROW.tank : heavy ? THROW.heavy : THROW.light));
 			dying.push({ view: enemy.view, puffed: false, size: 1 });
 		} else {
 			enemy.view.group.removeFromParent();
@@ -436,6 +540,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		for (const e of [...enemies.values()]) remove(e, null);
 		for (const g of [...swarms.values()]) removeSwarm(g);
 		for (const id of [...shots.keys()]) removeShot(id);
+		loose?.dispose();
+		loose = null;
 		alarm.clear();
 		marks?.clear();
 		raised = false;
@@ -519,9 +625,18 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return { x: player.position.x, z: player.position.z, r: body?.radius ?? 0.45 };
 	}
 
+	/** Whether anything here has noticed the heir. */
+	function anyAwake(): boolean {
+		if (shots.size > 0) return true;
+		for (const { brain: b } of enemies.values()) if (b.state !== 'idle' && b.state !== 'dead' && !(b.state === 'spawning' && !b.roused)) return true;
+		for (const { swarm: s } of swarms.values()) if (s.alarmed !== null || (s.state !== 'idle' && s.state !== 'dead' && s.state !== 'spawning')) return true;
+		return false;
+	}
+
 	return {
 		id: 'enemies',
 		init(c) {
+			registerStrings(THIEF_STRINGS);
 			prepareEnemyModels();
 			prepareTankModel();
 			warmUp = createWarmUp(...tankWarmUp());
@@ -551,12 +666,14 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				alarmOn = hearsAlarm(roomId, room?.area, seals);
 				const danger = metLevel(roomId, (state?.spawns.length ?? 0) > 0);
 				watchful = seals === 0 || danger < ALARM.joinsFrom;
-				for (const s of [...(state?.spawns ?? []), ...(room ? dangerSpawns(room, stateId, danger, save.seed) : [])]) {
+				const spawns = room ? spawnsIn(room, stateId, danger, save.seed) : [];
+				const thief = thiefHere(roomId, spawns);
+				for (const s of spawns) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
 					else if (!killed.has(`${roomId}:${s.id}`)) {
 						const perch = s.perch === true && s.kind === 'caster';
-						spawn(s.kind, roomId, s.x, s.z, s.id, calm, perch ? { perch, firstShot: perchedFirstShot(perched++) } : {});
+						spawn(s.kind, roomId, s.x, s.z, s.id, calm, { ...(s.id === thief && { thief: save.grudge }), ...(perch && { perch, firstShot: perchedFirstShot(perched++) + (s.holdFire ?? 0) }) });
 					}
 				}
 			});
@@ -596,6 +713,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 
 			// A swing swats enemy shots out of the air, or, timed to a bolt about to land, sends it back.
 			c.bus.on('player:attack', (a) => {
+				pressGap = a.pressGap ?? Infinity;
 				lastSwing = { at: now, direction: { x: a.direction.x, z: a.direction.z } };
 				const heir = target();
 				for (const { p } of [...shots.values()]) {
@@ -621,6 +739,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					x: e.brain.x,
 					z: e.brain.z,
 					perch: e.brain.perch !== null,
+					...(e.thief && { thief: true }),
 					...(e.tank && { armoured: e.brain.armoured, braced: e.brain.steady > 0, breaks: e.brain.breaks }),
 				})),
 				...[...swarms.values()].flatMap((g) =>
@@ -654,6 +773,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				return spawn(kind, room, x, z, `debug-${++debugSeq}`).id;
 			}) as never);
 			c.debug.action('clearEnemies', (() => clear()) as never);
+			// One in an heir's cape, for captures.
+			c.debug.action('spawnThief', ((kind: 'rusher' | 'caster', x: number, z: number) => {
+				const room = c.entities.currentRoomId;
+				if (!room) throw new Error('spawnThief: no room');
+				return spawn(kind, room, x, z, `debug-${++debugSeq}`, 0, { thief: { name: 'Bramblejaw', heirName: 'Aldric', kind, roomId: room, spawnId: '', generation: 0, relicId: null } }).id;
+			}) as never);
 			// A perched caster where the room has none, for tests and the deflect capture.
 			c.debug.action('spawnPerched', ((x: number, z: number) => {
 				const room = c.entities.currentRoomId;
@@ -666,7 +791,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			now += dt;
 			const heir = target();
 			hush = Math.max(0, hush - dt);
-			const seenBy = (id: string) => (hush > 0 && !isAmbusher(id) ? null : heir);
+			const seenBy = (id: string) => (held(id) ? null : heir);
 			// A cry dies with the heir: a mark must not come up over their fall.
 			if (heirFallen()) alarm.clear();
 			for (const id of alarm.step(dt)) hear(id, heir);
@@ -680,6 +805,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				for (const action of stepBrain(b, dt, seenBy(e.id), !raised || isAmbusher(e.id) || myTurn())) {
 					if (action.type === 'telegraph') {
 						lastTell = now;
+						e.thief?.hide();
 						ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
 					} else if (action.type === 'attack') {
 						ctx.bus.emit('enemy:attack', {
@@ -704,8 +830,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					e.woken = true;
 					ctx.bus.emit('enemy:woke', { id: e.id, kind: b.kind, roomId: e.roomId, position: { x: b.x, y: BODY_Y, z: b.z } });
 				}
-				// Pushing through a bramble is slow going (#147); a lunge, once launched, isn't.
-				if (obstacles && b.state !== 'lunge' && inBramble(obstacles, b.x, b.z, b.tuning.radius)) {
+				// Pushing through a bramble is slow going (#147); a lunge or a leap, once launched, isn't.
+				if (obstacles && b.state !== 'lunge' && b.state !== 'spring' && inBramble(obstacles, b.x, b.z, b.tuning.radius)) {
 					b.x = from.x + (b.x - from.x) * BRAMBLE_SLOW;
 					b.z = from.z + (b.z - from.z) * BRAMBLE_SLOW;
 				}
@@ -840,6 +966,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					knockback: tuning.knockback,
 				});
 			}
+			ctx.entities.foesAwake = anyAwake();
 		},
 		frame(_alpha, frameDt) {
 			const realDt = frameDt * ctx.time.slow;
@@ -847,6 +974,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			const { colourSafe } = ctx.settings.get();
 			const behind = (at: { x: number; z: number }) => boats.some((b) => behindBoat(at, b, ctx.camera.position));
 			const frozen = ctx.time.inHitStop;
+			const heir = target();
 			if (warmUp) warmUp.visible = warm > 0;
 			warm = Math.max(0, warm - 1);
 			for (const e of enemies.values()) {
@@ -855,10 +983,11 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				standAt(e.view.group, b.x, b.z, e.from, arrived);
 				e.view.group.rotation.y = Math.atan2(b.fx, b.fz);
 				e.tank?.follow(b);
-				e.view.lift?.(hopHeight(marks!.since(e.id)));
-				e.view.setTelegraph(b.state === 'telegraph' ? 1 - b.timer / b.tuning.telegraph : null);
+				e.view.lift?.(b.state === 'spring' ? leapHeight(1 - b.timer / SPRING.time) : hopHeight(marks!.since(e.id)));
+				e.view.setTelegraph(telling(b));
 				e.view.hidden?.(behind(b), colourSafe);
 				e.view.animate(realDt, e.from ? Math.min(1, arrived * 4) : arrived, frozen);
+				e.thief?.frame(realDt, heir, heir ? Math.hypot(b.x - heir.x, b.z - heir.z) : Infinity, ctx.camera, ctx.overlay);
 			}
 			for (const g of swarms.values()) {
 				const sw = g.swarm;
@@ -891,6 +1020,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				if (!live?.length) return null;
 				return { x: live.reduce((a, m) => a + m.x, 0) / live.length, y: HEAD_Y, z: live.reduce((a, m) => a + m.z, 0) / live.length };
 			});
+			if (loose && !loose.frame(frozen ? 0 : realDt, heir && ctx.entities.player, ctx.camera)) {
+				loose.dispose();
+				loose = null;
+			}
 			for (let i = dying.length - 1; i >= 0; i--) {
 				const body = dying[i]!;
 				const { view } = body;

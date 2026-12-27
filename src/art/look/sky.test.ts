@@ -30,4 +30,12 @@ describe('toneOf (#668)', () => {
 		const bridge = toneOf(moodFor('river', 1), 'village');
 		expect(bridge.r * 0.3 + bridge.g * 0.59 + bridge.b * 0.11).toBeGreaterThan(0.5);
 	});
+
+	it('lays pale mist over the river, and none over the village or the forest', () => {
+		// The stag's glade keeps the light it was cleared with.
+		for (const mood of [moodFor('village', 0), moodFor('forest', 0.6), moodFor('indoors', 0.5)]) expect(mood.mistFlat).toBe(0);
+		// Paler by day than under the moon at the far end.
+		expect(moodFor('river', 0.8).mistFlat).toBeGreaterThan(moodFor('river', 1).mistFlat);
+		expect(moodFor('river', 1).mistFlat).toBeGreaterThan(0);
+	});
 });

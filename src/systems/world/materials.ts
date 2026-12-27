@@ -1,5 +1,6 @@
 import { vertexColourMaterial } from '@art/materials';
 import { PALETTE, paletteColour } from '@art/palette';
+import { withThorns } from '@art/thorns';
 import { streamMaterial } from '@art/kit/living/stream';
 import { Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 import { applyExitPalette, createExitMaterials } from './exit-markers';
@@ -58,9 +59,9 @@ export function createMaterials() {
 		rottenLog: m(0x8a7357),
 		shrine: m(0xa8a294, { emissive: 0x2a2818 }),
 		// Kit brambles draw with this, so the colour-safe setting can darken them all live.
-		brambleKit: vertexColourMaterial().clone(),
+		brambleKit: withThorns(vertexColourMaterial().clone()),
 		// Brambles left standing in a scorched room: still green so they read as breakable, but singed.
-		brambleSinged: vertexColourMaterial().clone(),
+		brambleSinged: withThorns(vertexColourMaterial().clone(), 0.3),
 		/** A door held by a seal: a dressed stone slab with the seal's rune ring, not a barricade of planks. */
 		sealSlab: m(PALETTE.stoneDark, { flatShading: true }),
 		sealRune: m(0x9fe8d0, { emissive: 0x3fb89a, emissiveIntensity: 0.9 }),

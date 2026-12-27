@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CINEMATIC_PITCH_DEG, Cinematic, gamePose, posePosition } from './cinematic';
+import { CINEMATIC_PITCH_DEG, Cinematic, gamePose, pathPose, posePosition } from './cinematic';
 import { RIG, rigOffset } from './framing';
 
 const request = { id: 'test', focus: { x: 2, y: 1, z: -3 }, distance: 2.5, pushMs: 1000, holdMs: 2000 };
@@ -35,6 +35,13 @@ describe('cinematic push-in', () => {
 		const mid = RIG.distance - cine.pose(start).distance;
 		expect(early / (RIG.distance - 2.5)).toBeLessThan(0.05);
 		expect(mid / (RIG.distance - 2.5)).toBeCloseTo(0.5);
+	});
+
+	it('looks down as steeply as a request asks', () => {
+		const start = gamePose({ x: 0, y: 0, z: 0 });
+		const cine = new Cinematic({ ...request, pitchDeg: 36 }, start);
+		cine.advance(1500);
+		expect(cine.pose(start).pitchDeg).toBe(36);
 	});
 
 	it('places the game pose where the follow camera puts it', () => {
@@ -85,6 +92,12 @@ describe('cinematic push-in', () => {
 			cine.advance(1499);
 			expect(cine.done).toBe(true);
 			expect(cine.pose(start)).toEqual(start);
+		});
+
+		it('keeps its turn a hair before a key, where the easing rounds to all of the way', () => {
+			const turned = [key(0, 9, 40), key(1150, 7, 40), key(4400, 6, 40)];
+			expect(pathPose(turned, 1149.9999999999995).yawDeg).toBe(40);
+			expect(pathPose([key(0, 9, 40), { ...key(1150, 7), yawDeg: undefined }], 1149.9999999999995)).not.toHaveProperty('yawDeg');
 		});
 
 		it('a skip sets off from where it has got to', () => {

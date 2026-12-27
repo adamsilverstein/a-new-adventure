@@ -8,7 +8,9 @@ import { blendPose, type CameraPose, Cinematic, gamePose, posePosition } from '.
 import { ClearArea } from './clear';
 import { Cutaway } from './cutaway';
 import { FOE_SIZE, type Foe, frameDuel, holdHeir } from './duel';
-import { clampToRoom, groundHalfExtents, lookAhead, RIG } from './framing';
+import { clampToRoom, groundHalfExtents, lensClear, RIG } from './framing';
+import { FOLLOW_RATE, Lead } from './lead';
+import { Viewing } from './view';
 
 /** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
 const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
@@ -21,11 +23,10 @@ const FALL_VIEW = { distance: 6, below: 0.6, pitchDeg: 52 } as const;
 /** From a fallen heir's feet to the middle of them and to their head, metres. */
 const FALLEN_AT = [0.8, 1.5] as const;
 
-/** Metres round the camera a flown shot keeps clear of the heir. */
+/** Metres round the camera a flown shot keeps clear of the heir. They stay in the picture of a guardian's fall, beside it. */
 const LENS_CLEAR = 5;
+const FALL_CLEAR = 2.2;
 
-/** Follow smoothing rate; higher is tighter. */
-const FOLLOW_RATE = 7;
 /** The see-through copies are drawn at no size for the last two of a room's first four frames: the first is the longest without them. */
 const WARM_FRAMES = 4;
 const WARM_DRAWN = 2;
@@ -46,12 +47,15 @@ export function createCameraSystem(): GameSystem {
 	const shown = new Vector3();
 	const desired = new Vector3();
 	const cutaway = new Cutaway();
+	const lead = new Lead();
 	const targets = [new Vector3(), new Vector3()];
 	let warmUp: Group | null = null;
 	/** Frames left to draw it for. */
 	let warm = 0;
 	/** `KNEELING` in the world while a guardian waits for the heir's choice, else empty. */
 	let beheld: Vector3[] = [];
+	/** The same, kept for the shot of it falling if it is slain. */
+	let falling: Vector3[] = [];
 	let roomSize: { width: number; depth: number } | null = null;
 	let snap = true;
 	/** Metres from the focus: the rig's, or wider while a guardian has to fit in the picture. */
@@ -62,7 +66,12 @@ export function createCameraSystem(): GameSystem {
 	/** What the HUD leaves of the screen to the heir in a fight. */
 	const clear = new ClearArea();
 	let cinematic: Cinematic | null = null;
+	const viewing = new Viewing();
+	/** Where the camera would be with no cinematic running. */
+	let follow = gamePose(focus);
 	const lookAt = new Vector3();
+	/** Where drawing starts, metres from the lens, but in a guardian's fall. */
+	let lens = 0;
 	/** The heir is out of sight, too close to the camera on its way past. */
 	let lensCleared = false;
 	/** Where a shot had the camera when the heir died in it: the fall sets off from there. */
@@ -86,12 +95,20 @@ export function createCameraSystem(): GameSystem {
 	}
 
 	/** The focus to follow to, with the distance to hold in `y`. */
-	function desiredFocus(): Vector3 | null {
+	function desiredFocus(realDt: number): Vector3 | null {
 		const player = ctx.entities.player;
 		if (!player) return null;
-		const lead = player.dashing ? { x: 0, z: 0 } : lookAhead({ x: player.velocity.x, z: player.velocity.z });
-		let x = player.position.x + lead.x;
-		let z = player.position.z + lead.z;
+		if (snap) lead.reset();
+		const ahead = lead.step(realDt, {
+			position: player.position,
+			velocity: player.velocity,
+			dashing: player.dashing,
+			stride: prefersReducedMotion() ? 0 : (player.stride ?? 0),
+			focus,
+			alarmed: ctx.entities.foesAwake || ctx.entities.hurried || !!foeId,
+		});
+		let x = player.position.x + ahead.x;
+		let z = player.position.z + ahead.z;
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));
 		const against = opponent();
 		if (!against) return desired.set(x, RIG.distance, z);
@@ -109,6 +126,7 @@ export function createCameraSystem(): GameSystem {
 		init(c) {
 			ctx = c;
 			c.camera.fov = RIG.fovDeg;
+			lens = c.camera.near;
 			c.camera.updateProjectionMatrix();
 			c.bus.on('room:entered', ({ roomId }) => {
 				roomSize = ROOMS[roomId]?.size ?? null;
@@ -118,20 +136,23 @@ export function createCameraSystem(): GameSystem {
 				warm = WARM_FRAMES;
 				beheld = [];
 				snap = true;
+				viewing.clear();
 			});
 			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => void (foeId = disposition === 'friendly' ? null : `${roomId}:${guardianId}`));
 			c.bus.on('guardian:yielded', ({ position, facing: f = { x: 0, y: 0, z: 1 } }) => {
 				beheld = KNEELING.map(([side, up, ahead]) => new Vector3(position.x + f.z * side + f.x * ahead, up, position.z - f.x * side + f.z * ahead));
 			});
-			c.bus.on('guardian:resolved', () => {
+			c.bus.on('guardian:resolved', ({ outcome }) => {
+				falling = outcome === 'slain' ? beheld : [];
 				beheld = [];
 				foeId = foe = null;
 			});
 			c.bus.on('cinematic:request', (request) => {
 				// A new request cuts the running one short; it starts from wherever the camera is now.
 				if (cinematic) c.bus.emit('cinematic:ended', { id: cinematic.request.id });
-				const from = cinematic ? cinematic.pose(gamePose(shown, distance)) : gamePose(shown, distance);
+				const from = cinematic ? cinematic.pose(follow) : follow;
 				cinematic = new Cinematic(request, from);
+				if (request.id === 'guardian-fall') beheld = falling;
 				c.bus.emit('cinematic:started', { id: request.id });
 			});
 			// A shot belongs to its room: leaving mid-shot ends it, rather than playing it out over the next one.
@@ -147,7 +168,7 @@ export function createCameraSystem(): GameSystem {
 			c.bus.on('player:died', () => {
 				if (!cinematic) return;
 				const { id } = cinematic.request;
-				fallFrom = cinematic.pose(gamePose(shown, distance));
+				fallFrom = cinematic.pose(follow);
 				cinematic = null;
 				c.bus.emit('cinematic:ended', { id });
 			});
@@ -157,6 +178,7 @@ export function createCameraSystem(): GameSystem {
 				position: { x: c.camera.position.x, y: c.camera.position.y, z: c.camera.position.z },
 				focus: { x: shown.x, y: shown.y, z: shown.z },
 				distance,
+				follow,
 				cutaway: cutaway.count,
 				cut: cutaway.names(),
 			}));
@@ -173,6 +195,7 @@ export function createCameraSystem(): GameSystem {
 			if (cinematic.done) {
 				const { id } = cinematic.request;
 				cinematic = null;
+				if (id === 'guardian-fall') beheld = [];
 				ctx.bus.emit('cinematic:ended', { id });
 			}
 		},
@@ -180,7 +203,7 @@ export function createCameraSystem(): GameSystem {
 			if (foeId) clear.follow(ctx.overlay, realDt, snap);
 			// A fight that has just ended leaves the picture where it was eased to.
 			if (!foe) focus.copy(shown);
-			const want = desiredFocus();
+			const want = desiredFocus(realDt);
 			if (!want) return;
 			const wide = want.y;
 			want.y = 0;
@@ -206,17 +229,25 @@ export function createCameraSystem(): GameSystem {
 			}
 			const calm = prefersReducedMotion();
 			if (!on) fallFrom = null;
-			const game = gamePose(shown, distance);
-			let pose = cinematic ? cinematic.pose(game) : game;
+			follow = viewing.blend(gamePose(shown, distance), ctx.entities.view, player.position, ctx.camera.aspect, realDt, roomSize?.width);
+			// For what is drawn to suit the usual picture: the arrows to the doors would loom in this one.
+			ctx.camera.userData.viewing = viewing.on;
+			let pose = cinematic ? cinematic.pose(follow) : follow;
 			// Last, so it wins over a guardian's framing and over any shot.
 			if (near > 0 && !calm) pose = blendPose(fallFrom ?? pose, fallenPose(player), near);
 			else if (fallFrom && !calm) pose = fallFrom;
 			const at = posePosition(pose);
 			ctx.camera.position.set(at.x, at.y, at.z);
 			ctx.camera.lookAt(lookAt.set(pose.focus.x, pose.focus.y, pose.focus.z));
+			const inFall = cinematic?.request.id === 'guardian-fall';
+			const from = inFall ? Math.max(lens, lensClear(at.y, pose.pitchDeg)) : lens;
+			if (from !== ctx.camera.near) {
+				ctx.camera.near = from;
+				ctx.camera.updateProjectionMatrix();
+			}
 
 			// A shot that flies past the heir would fill the picture with the back of their head.
-			const inLens = !on && !!cinematic?.request.path && Math.hypot(at.x - player.position.x, at.y - 1, at.z - player.position.z) < LENS_CLEAR;
+			const inLens = !on && !!cinematic?.request.path && Math.hypot(at.x - player.position.x, at.y - 1, at.z - player.position.z) < (inFall ? FALL_CLEAR : LENS_CLEAR);
 			if (inLens !== lensCleared) player.object.visible = !(lensCleared = inLens);
 			const p = player.object.getWorldPosition(targets[0]!);
 			const { facing: f } = player;
@@ -231,12 +262,15 @@ export function createCameraSystem(): GameSystem {
 				warmUp.removeFromParent();
 				warmUp = null;
 			}
-			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt, beheld);
+			const sight = cinematic?.request.sight?.map((s) => new Vector3(s.x, s.y, s.z)) ?? [];
+			cutaway.update(ctx.scene, ctx.camera, sight.length ? [...targets, ...sight] : targets, player.object, realDt, beheld, inFall);
 			player.behindFigure = cutaway.figureCut;
 
 			// juice/ writes a shake offset here each frame, before this runs.
 			const shake = ctx.camera.userData.shake as { x: number; y: number; z: number } | undefined;
-			if (shake) ctx.camera.position.add(shake);
+			// A slain guardian's one still picture (reduced motion) holds quite still.
+			const still = inFall && cinematic?.request.path?.length === 1;
+			if (shake && !still) ctx.camera.position.add(shake);
 		},
 		dispose() {
 			warmUp?.removeFromParent();

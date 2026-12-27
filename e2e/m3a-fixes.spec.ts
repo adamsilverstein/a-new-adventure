@@ -25,7 +25,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('on the painted card the chronicle line sits under the heir name at 100% and 200% text', async ({ page }) => {
-	await gotoGame(page, '/?seed=1&fresh=1&kingdom=m3a-fixes-card');
+	// Where the words stand on the painted card is measured, not the picture, so it is drawn at the lowest quality unless it is shot.
+	await gotoGame(page, `/?seed=1&fresh=1&kingdom=m3a-fixes-card${process.env.PR_MEDIA ? '' : '&quality=5'}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));
 	// The card is up for a few seconds, so each text size gets a card of its own, measured in the page as it opens.
@@ -45,7 +46,7 @@ test('on the painted card the chronicle line sits under the heir name at 100% an
 				const e = document.querySelector<HTMLElement>(sel)!;
 				return { top: e.offsetTop, bottom: e.offsetTop + e.offsetHeight, shown: !e.hidden };
 			};
-			return { name: at('.hud-card-heir'), gen: at('.hud-card-gen'), line: at('.hud-chronicle'), turn: at('.hud-turn'), screen: document.querySelector<HTMLElement>('.hud-veil')!.offsetHeight };
+			return { name: at('.hud-card-heir'), gen: at('.hud-card-gen'), line: at('.hud-chronicle'), turn: at('.hud-turn'), button: at('.hud-continue'), screen: document.querySelector<HTMLElement>('.hud-veil')!.offsetHeight };
 		}, textScale);
 	};
 	const onCard = () => page.evaluate(() => document.querySelector('.hud-veil')?.getAttribute('data-mode') === 'card');
@@ -63,11 +64,9 @@ test('on the painted card the chronicle line sits under the heir name at 100% an
 		for (const part of [at.name, at.gen, at.line, at.turn]) expect(part.shown).toBe(true);
 		expect(at.name.bottom, `name above the line at ${textScale}`).toBeLessThanOrEqual(at.line.top);
 		expect(at.turn.bottom, `the river's turn above the card at ${textScale}`).toBeLessThanOrEqual(at.gen.top);
-		// The line ends 4% of the screen off the bottom, where it always has.
-		expect(Math.abs(720 - at.line.bottom - 720 * 0.04), `line's foot at ${textScale}`).toBeLessThanOrEqual(1.5);
-		// At 100% two lines fit under the name where it stood (13% up); at 200% the name has moved up to make room.
-		if (textScale === 1) expect(Math.abs(720 - at.name.bottom - 720 * 0.13)).toBeLessThanOrEqual(1.5);
-		else expect(720 - at.name.bottom).toBeGreaterThan(720 * 0.13 + 20);
+		// The place kept for Continue, with its ring, ends at least 4% of the screen off the bottom, under the line (#667).
+		expect(720 - at.button.bottom, `Continue's foot at ${textScale}`).toBeGreaterThanOrEqual(720 * 0.04 - 1.5);
+		expect(at.line.bottom, `line above Continue at ${textScale}`).toBeLessThanOrEqual(at.button.top);
 	}
 	await scale(page, 1);
 });

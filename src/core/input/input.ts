@@ -27,7 +27,7 @@ export function bootDevice(matches: (query: string) => boolean): InputDevice {
  *
  * Call it from a control's own pointer events; nothing here listens for them:
  *
- *     button.addEventListener('pointerdown', (e) => ctx.input.touch.press('attack', e.pointerId));
+ *     button.addEventListener('pointerdown', (e) => ctx.input.touch.press('attack', e.pointerId, e.timeStamp));
  *     button.addEventListener('pointerup', (e) => ctx.input.touch.release('attack', e.pointerId));
  *     button.addEventListener('pointercancel', (e) => ctx.input.touch.release('attack', e.pointerId));
  *
@@ -43,11 +43,12 @@ export interface TouchSource {
 	/**
 	 * Holds `action` until `release`. `id` tells apart two fingers holding one action (pass the pointer id):
 	 * the action stays held until each has let go, and a second finger landing on a held action is not a new press.
+	 * `at` is the event's `timeStamp`, for `pressGap`; without it the press counts from the frame that reads it.
 	 */
-	press(action: Action, id?: number): void;
+	press(action: Action, id?: number, at?: number): void;
 	release(action: Action, id?: number): void;
 	/** A press and release at once, for a control with nothing to hold (tap to skip a card). */
-	tap(action: Action): void;
+	tap(action: Action, at?: number): void;
 	/** Lets go of the stick and every action touch holds; each reports `released`. */
 	releaseAll(): void;
 }
@@ -66,19 +67,26 @@ export interface TouchSource {
 export class Input {
 	/** Codes down as of the last poll. */
 	private down = new Set<string>();
-	/** Key and mouse button changes since the last poll, oldest first. */
-	private changes: { code: string; isDown: boolean }[] = [];
+	/** Key and mouse button changes since the last poll, oldest first; `at` is a press's `Event.timeStamp`. */
+	private changes: { code: string; isDown: boolean; at?: number }[] = [];
 	/** Presses not yet consumed by a step, oldest first; true when the press came from a mouse button. */
 	private presses = new Map<Action, boolean[]>();
 	/** Actions newly pressed between the last two polls. */
 	private fresh = new Set<Action>();
 	private releasedLatch = new Set<Action>();
+	/** Real seconds polled so far, and the frame time of the last poll that had one, in ms. */
+	private clock = 0;
+	private lastNow: number | null = null;
+	/** Per action: when its last press came, how much sooner it may have come, and how long after the one before. */
+	private rhythm = new Map<Action, { at: number; early: number; gap: number }>();
 	private injected = new Set<Action>();
 	private injectedMove: Axis | null = null;
 	private prevPadButtons: boolean[] = [];
 	/** Actions held by a gamepad button or an injected press at the last poll. */
 	private prevPolled = new Set<Action>();
 	private prevHeld = new Set<Action>();
+	/** Actions still down at the last poll: `prevHeld` without the taps that ended before it. */
+	private stillDown = new Set<Action>();
 	private stick: Axis = { x: 0, y: 0 };
 	private touchStick: Axis = { x: 0, y: 0 };
 	/** Fingers on the screen as of the last touch event, and when that was (`Event.timeStamp`). */
@@ -95,15 +103,15 @@ export class Input {
 			this.touchStick = { x, y };
 			if (x !== 0 || y !== 0) this.setDevice('touch');
 		},
-		press: (action, id = 0) => {
+		press: (action, id = 0, at) => {
 			this.setDevice('touch');
-			this.changes.push({ code: touchCode(action, id), isDown: true });
+			this.changes.push({ code: touchCode(action, id), isDown: true, at });
 		},
 		release: (action, id = 0) => {
 			this.changes.push({ code: touchCode(action, id), isDown: false });
 		},
-		tap: (action) => {
-			this.touch.press(action, TAP_ID);
+		tap: (action, at) => {
+			this.touch.press(action, TAP_ID, at);
 			this.touch.release(action, TAP_ID);
 		},
 		releaseAll: () => {
@@ -138,7 +146,7 @@ export class Input {
 			if (e.code === 'Tab' && this.keepsTab && this.boundKey('Tab') && inGame(canvas)) e.preventDefault();
 			if (e.repeat) return;
 			this.setDevice('keyboard');
-			this.changes.push({ code: e.code, isDown });
+			this.changes.push({ code: e.code, isDown, at: e.timeStamp });
 		};
 		const kd = (e: KeyboardEvent) => key(e, true);
 		const ku = (e: KeyboardEvent) => key(e, false);
@@ -147,7 +155,7 @@ export class Input {
 			// A bound middle click (cast) must not start the browser's autoscroll.
 			if (e.button === 1 && this.boundKey('Mouse1')) e.preventDefault();
 			this.setDevice('keyboard');
-			this.changes.push({ code: `Mouse${e.button}`, isDown: true });
+			this.changes.push({ code: `Mouse${e.button}`, isDown: true, at: e.timeStamp });
 		};
 		const mu = (e: MouseEvent) => this.changes.push({ code: `Mouse${e.button}`, isDown: false });
 		const mm = (e: MouseEvent) => {
@@ -239,8 +247,21 @@ export class Input {
 		return this.touching || e.timeStamp - this.lastTouchAt < TOUCH_MOUSE_MS;
 	}
 
-	/** Polls gamepads and counts the presses since the last poll. Called by core once per animation frame. */
-	poll(): void {
+	/**
+	 * Polls gamepads and counts the presses since the last poll, `realSeconds` ago. Called by core once per animation
+	 * frame, with the frame's own time `now` in ms, on the same clock as `Event.timeStamp`. Hand-stepped frames have none.
+	 */
+	poll(realSeconds = 0, now?: number): void {
+		// The game caps a long frame. A player's rhythm runs on through it.
+		const frame = now !== undefined && this.lastNow !== null ? Math.max(0, now - this.lastNow) / 1000 : realSeconds;
+		this.clock += frame;
+		if (now !== undefined) this.lastNow = now;
+		/** When a press came, on `clock`, or null for a time that can't be right: made up by a test, or from another clock. */
+		const dated = (at: number | undefined): number | null => {
+			if (now === undefined || !at) return null;
+			const ago = (now - at) / 1000;
+			return ago > -STRAY_SECONDS && ago < frame + STRAY_SECONDS ? this.clock - ago : null;
+		};
 		const pad = this.firstPad();
 		const padButtons = pad ? pad.buttons.map((b) => b.pressed) : [];
 		if (pad) {
@@ -264,19 +285,23 @@ export class Input {
 			const polledBefore = this.prevPolled.has(action);
 			let on = polledBefore || keys.size > 0;
 			let pressed = false;
-			const press = (byMouse: boolean) => {
+			const press = (byMouse: boolean, stamp?: number) => {
 				pressed = true;
 				this.fresh.add(action);
+				const known = dated(stamp);
+				const at = known ?? this.clock;
+				const last = this.rhythm.get(action);
+				this.rhythm.set(action, { at, early: known === null ? frame : 0, gap: last ? Math.max(0, at - last.at + last.early) : Infinity });
 				const queue = this.presses.get(action);
 				if (!queue) this.presses.set(action, [byMouse]);
 				else if (queue.length < MAX_WAITING_PRESSES) queue.push(byMouse);
 			};
-			for (const { code, isDown } of this.changes) {
+			for (const { code, isDown, at } of this.changes) {
 				if (!mine(code)) continue;
 				if (isDown) keys.add(code);
 				else keys.delete(code);
 				const next = polledBefore || keys.size > 0;
-				if (next && !on) press(code.startsWith('Mouse'));
+				if (next && !on) press(code.startsWith('Mouse'), at);
 				on = next;
 			}
 			const polled = this.injected.has(action) || this.bindings.gamepad[action].some((i) => padButtons[i]);
@@ -287,6 +312,8 @@ export class Input {
 			if (end && !on) press(false);
 
 			// A tap that ended before this poll still reads as held until the next one.
+			if (end) this.stillDown.add(action);
+			else this.stillDown.delete(action);
 			const held = end || pressed;
 			if (!held && this.prevHeld.has(action)) this.releasedLatch.add(action);
 			if (held) this.prevHeld.add(action);
@@ -325,6 +352,19 @@ export class Input {
 		return this.prevHeld.has(action);
 	}
 
+	/**
+	 * Real seconds `action` has been down without a break, as of the last poll; 0 when it is up, or once its release has
+	 * come, read or not. By the press's own time, as `pressGap`; a gamepad's counts from the frame that read it.
+	 */
+	heldSeconds(action: Action): number {
+		const last = this.rhythm.get(action);
+		if (!last || !this.stillDown.has(action)) return 0;
+		const codes = this.bindings.keyboard[action];
+		const touch = touchCode(action, '');
+		if (this.changes.some(({ code, isDown }) => !isDown && (codes.includes(code) || code.startsWith(touch)))) return 0;
+		return this.clock - last.at;
+	}
+
 	pressed(action: Action): boolean {
 		return this.presses.has(action);
 	}
@@ -335,6 +375,20 @@ export class Input {
 	 */
 	pressedThisFrame(action: Action): boolean {
 		return this.fresh.has(action);
+	}
+
+	/**
+	 * Real seconds between the last two presses of `action`: how fast the player is pressing, through pauses and at any
+	 * game speed. Keys, mouse and touch go by their events' own times, so a slow frame doesn't bring two presses closer.
+	 * A gamepad button is only seen when a frame reads it, so this is the longest the gap can have been: a frame more.
+	 */
+	pressGap(action: Action): number {
+		return this.rhythm.get(action)?.gap ?? Infinity;
+	}
+
+	/** Whether a mouse button is among what holds `action`, as of the last poll. */
+	heldByMouse(action: Action): boolean {
+		return this.bindings.keyboard[action].some((code) => code.startsWith('Mouse') && this.down.has(code));
 	}
 
 	/** True when this step's press of `action` came from a mouse button, e.g. a click attack that should aim at the cursor. */
@@ -403,6 +457,9 @@ export class Input {
  * one step apart, after a hit-stop or a long frame.
  */
 const MAX_WAITING_PRESSES = 2;
+
+/** How far outside its frame an event's time may lie and still be believed. A late frame's own time can be behind its events'. */
+const STRAY_SECONDS = 1;
 
 const TOUCH_EVENTS = ['touchstart', 'touchend', 'touchcancel'] as const;
 const FINGER_EVENTS = ['pointerdown', 'pointerup', 'pointercancel'] as const;

@@ -110,7 +110,7 @@ export function createTouchSystem(): GameSystem {
 		// No focus from a press: the menu would hand focus back here on closing, and Enter would open it again.
 		button.addEventListener('pointerdown', (e) => e.preventDefault());
 		// settings/ reads the press as it reads Esc or M: the menu opens on Settings, or on Map.
-		button.addEventListener('click', () => ctx.input.touch.tap(action));
+		button.addEventListener('click', (e) => ctx.input.touch.tap(action, e.timeStamp));
 		button.addEventListener('contextmenu', (e) => e.preventDefault());
 		return button;
 	}
@@ -137,7 +137,7 @@ export function createTouchSystem(): GameSystem {
 			} catch {
 				// The pointer is already gone: its pointerup follows.
 			}
-			holds.press(action, e.pointerId);
+			holds.press(action, e.pointerId, e.timeStamp);
 			drawHeld();
 		});
 		// Each on its own: a mouse or pen has no last-finger release in core to fall back on.
@@ -151,7 +151,7 @@ export function createTouchSystem(): GameSystem {
 		button.addEventListener('lostpointercapture', up);
 		// A screen reader's activation is a click with no pointer under it.
 		button.addEventListener('click', (e) => {
-			if (clickWithoutPointer(e.timeStamp, lastPointerAt)) ctx.input.touch.tap(action);
+			if (clickWithoutPointer(e.timeStamp, lastPointerAt)) ctx.input.touch.tap(action, e.timeStamp);
 		});
 		button.addEventListener('contextmenu', (e) => e.preventDefault());
 		return button;
@@ -290,7 +290,7 @@ export function createTouchSystem(): GameSystem {
 			}
 			if (!shown) return;
 			const player = ctx.entities.player;
-			const reach = !!player && inReach(ctx.entities.interactables.all(), player.position);
+			const reach = !!player && !ctx.entities.hurried && inReach(ctx.entities.interactables.all(), player.position);
 			if (buttons.interact.hidden === reach) {
 				buttons.interact.hidden = !reach;
 				if (!reach) {

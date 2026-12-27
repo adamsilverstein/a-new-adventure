@@ -1,7 +1,9 @@
 import { withAir } from '@art/look/atmosphere';
 import { Group, Mesh, type MeshStandardMaterial } from 'three';
 import type * as RiverKit from '@art/kit/river/index';
+import { type Side, trollFallAt } from './fall';
 import type { TrollState } from './troll';
+import { createLids, lidGeometry, type LidShape } from './lids';
 import { OUTLINE, ease, type TrollBody } from './troll-body';
 
 // The river kit's troll as guardian/ wears it. Loaded with the kit's chunk (troll-body.ts
@@ -41,6 +43,12 @@ export function kitPose(state: TrollState, tell: number | null): { name: RiverKi
 	}
 }
 
+/** Its head once it lies: rolled to one side, and sunk back between the shoulders it stooped out of. */
+const HEAD_LIES = { turn: [-0.2, 1.05, 0.1], at: [0.12, 1.62, 0.02] } as const;
+
+/** Over the whole socket. */
+const LIDS: LidShape = { at: [0.189, 0.328, 0.362], size: [0.112, 0.095, 0.092], color: 0x3e4a34, top: 0x6e7e5c };
+
 export function kitBody(module: Module): TrollBody {
 	const piece = module.riverKit.troll();
 	const root = new Group();
@@ -69,14 +77,49 @@ export function kitBody(module: Module): TrollBody {
 	stone.visible = false;
 	piece.rig.armL.add(stone);
 
+	const lidGeo = lidGeometry(LIDS);
+	const lids = createLids(piece.rig.head, lidGeo, LIDS, skin);
+
 	type Joint = keyof typeof piece.rig;
 	const joints = Object.keys(piece.rig) as Joint[];
 	const now = new Map<Joint, [number, number, number]>(joints.map((j) => [j, [piece.rig[j].rotation.x, piece.rig[j].rotation.y, piece.rig[j].rotation.z]]));
 	let lift = 0;
 
+	const stoops = piece.rig.head.position.clone();
+	const lies = stoops.clone().set(...HEAD_LIES.at);
+
+	/** Over from sitting: timed to the fall, and not eased. */
+	function goDown(t: number, side: Side): void {
+		const { slump, over, arms, head, lids: shut } = trollFallAt(t);
+		lids.shut(shut);
+		piece.pose('sit');
+		const sat = new Map(joints.map((j) => [j, piece.rig[j].rotation.toArray().slice(0, 3) as number[]]));
+		const low = piece.rig.body.position.y;
+		piece.pose('fall');
+		for (const j of joints) {
+			const r = piece.rig[j].rotation;
+			const u = j === 'armL' || j === 'armR' ? arms : j === 'head' ? head : over;
+			if (j === 'club') continue;
+			const a = sat.get(j)!;
+			if (j === 'head') r.set(HEAD_LIES.turn[0], HEAD_LIES.turn[1] * side, HEAD_LIES.turn[2] * side);
+			r.set(a[0]! + (r.x - a[0]!) * u, a[1]! + (r.y - a[1]!) * u, a[2]! + (r.z - a[2]!) * u);
+		}
+		piece.rig.body.position.y = low + (piece.rig.body.position.y - low) * over;
+		lies.x = HEAD_LIES.at[0] * side;
+		piece.rig.head.position.copy(stoops).lerp(lies, 0.35 * Math.max(0, over) + 0.65 * head);
+		piece.rig.torso.rotation.x += 0.35 * slump;
+		piece.rig.head.rotation.x += 0.45 * slump;
+		// They trail behind as it goes, then drop.
+		const trail = Math.max(0, over) * (1 - arms);
+		piece.rig.armL.rotation.x -= 1.5 * trail;
+		piece.rig.armR.rotation.x -= 1.5 * trail;
+		stone.visible = false;
+	}
+
 	return {
 		root,
-		pose({ realDt, clock, state, tell, speed, reach }) {
+		pose({ realDt, clock, state, tell, speed, reach, fallen, side = 1 }) {
+			if (fallen !== undefined) return goDown(fallen, side);
 			const { name, t, rate } = kitPose(state, tell);
 			// The kit writes the pose's target; the rig then eases towards it from where it was.
 			piece.pose(name, t);
@@ -127,6 +170,7 @@ export function kitBody(module: Module): TrollBody {
 		boulder: () => module.riverKit.boulder(),
 		dispose() {
 			skin.dispose();
+			lidGeo.dispose();
 			for (const o of hulls) o.geometry.dispose();
 			// The troll is built fresh each call (not cached), so its geometry is ours; the boulder's is the cache's.
 			for (const m of meshes) m.geometry.dispose();

@@ -1028,6 +1028,10 @@ export function createHudSystem(): GameSystem {
 				guardian.yielded();
 				announce(byForm('hud.announce.yielded', guardianForm, { guardian: guardianName(guardianId, guardianRoom) }), 'lesson', 'yielded');
 			});
+			c.bus.on('cinematic:started', () => void (guardian.held = true));
+			c.bus.on('cinematic:ended', () => void (guardian.held = false));
+			// "The way to the seal is open" has nothing left to say.
+			c.bus.on('seal:broken', () => void (guardian.state === 'resolved' && guardian.hide()));
 			c.bus.on('guardian:resolved', (resolved) => {
 				const { guardianId, outcome } = resolved;
 				if (guardianId !== guardian.guardianId) return;
@@ -1046,6 +1050,9 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
 				if (sourceId !== 'pouch' || !bossFight) return;
 				spilledEl.textContent = t('hud.spilled', { coins: value });
+				// Off and on again, so a second hit while it is up plays the rise too.
+				spilledEl.hidden = true;
+				void spilledEl.offsetWidth;
 				spilledEl.hidden = false;
 				spilledLeft = SPILLED_SECONDS;
 				announce(t(value === 1 ? 'hud.announce.spilled.one' : 'hud.announce.spilled', { coins: value }));

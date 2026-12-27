@@ -341,6 +341,22 @@ export function alarmFrames(): BufferGeometry[] {
 	];
 }
 
+/** Something precious come home: a small four-pointed gleam that opens and is gone. */
+export function glintFrames(): BufferGeometry[] {
+	const gleam = (d: Drawing, r: number, w: number) => {
+		for (const [x, y, long] of [[0, 1, 1], [0, -1, 1], [1, 0, 0.75], [-1, 0, 0.75]] as const) {
+			d.spindle([0, 0], [x * r * long, y * r * long], w, GOLD);
+			d.spindle([0, 0], [x * r * long * 0.7, y * r * long * 0.7], w * 0.5, WHITE);
+		}
+	};
+	return [
+		draw(SCREEN, (d) => gleam(d, 0.32, 0.16)),
+		draw(SCREEN, (d) => gleam(d, 0.6, 0.18)),
+		draw(SCREEN, (d) => gleam(d, 0.45, 0.1)),
+		draw(SCREEN, (d) => rays(d, 4, 0.35, 0.55, 0.05, GOLD, 1, Math.PI / 4)),
+	];
+}
+
 /** Where a heavy blow lands: spikes of light along the ground, out from the point of the blade. */
 export function groundFrames(): BufferGeometry[] {
 	const spikes = (d: Drawing, r0: number, r1: number, w: number, inner: boolean) => {

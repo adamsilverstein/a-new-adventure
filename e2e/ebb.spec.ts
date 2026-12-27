@@ -19,9 +19,9 @@ type Hook = GameHook & {
 const game = <T>(page: Page, f: (g: Hook) => T): Promise<T> => page.evaluate(`(${f.toString()})(window.__game)`) as Promise<T>;
 
 /** In the room with the event armed, the heir on the bank, everything drawn once. */
-async function boot(page: Page, kingdom: string): Promise<void> {
+async function boot(page: Page, kingdom: string, query = ''): Promise<void> {
 	await page.setViewportSize({ width: 320, height: 180 });
-	await bootGame(page, kingdom, 'room=willow-gate');
+	await bootGame(page, kingdom, `room=willow-gate${query}`);
 	await game(page, (g) => {
 		g.do('clearEnemies');
 		g.do('armEbb');
@@ -170,6 +170,52 @@ test('the chase: nothing else to use, gold ahead of the crest, and a close escap
 	});
 	expect(got).toEqual({ used: 0, flung: expect.any(Number), before: false, close: true, hurt: false, hearts: 3 });
 	expect(got.flung).toBeGreaterThanOrEqual(3);
+});
+
+test('the bed, the fish and the wave are drawn in the painted light', async ({ page }) => {
+	test.slow();
+	const errors: string[] = [];
+	page.on('console', (m) => void (/WebGL|GL_INVALID|shader/i.test(m.text()) && ['error', 'warning'].includes(m.type()) && errors.push(m.text().slice(0, 300))));
+	// CI has no GPU, where the game would keep the plain light.
+	await boot(page, 'ebb-light', '&air=1');
+	const shares = async (names: string[]) =>
+		page.evaluate((names) => {
+			const { ctx } = window.__game as Hook;
+			const renderer = ctx.renderer as never as { render(s: unknown, c: unknown): void; setRenderTarget(t: null): void; getContext(): WebGL2RenderingContext };
+			const camera = (ctx as never as { camera: unknown }).camera;
+			const gl = renderer.getContext();
+			const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+			const draw = () => {
+				renderer.setRenderTarget(null);
+				renderer.render(ctx.scene, camera);
+				const px = new Uint8Array(w * h * 4);
+				gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+				return px;
+			};
+			// The share of the picture that changes when it isn't drawn.
+			return names.map((name) => {
+				const { material } = ctx.scene.getObjectByName(name) as { material: { visible: boolean } };
+				const [on, off] = [true, false].map((visible) => ((material.visible = visible), draw()));
+				material.visible = true;
+				let n = 0;
+				for (let i = 0; i < on!.length; i += 4) if (Math.abs(on![i]! - off![i]!) + Math.abs(on![i + 1]! - off![i + 1]!) + Math.abs(on![i + 2]! - off![i + 2]!) > 24) n++;
+				return n / (w * h);
+			});
+		}, names);
+	const frames = () => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+	await playTo(page, 'open');
+	await frames();
+	const [bed, fish] = await shares(['ebb:bed', 'ebb:fish']);
+	await playTo(page, 'wave');
+	await game(page, (g) => {
+		while (g.ebb.head! > 2) g.step(1);
+	});
+	await frames();
+	const [wave] = await shares(['ebb:wave']);
+	expect(errors).toEqual([]);
+	expect(bed).toBeGreaterThan(0.05);
+	expect(fish).toBeGreaterThan(0.0005);
+	expect(wave).toBeGreaterThan(0.08);
 });
 
 test('an heir who keeps running by the west door as the wave comes stays to see it, and goes when they mean to', async ({ page }) => {

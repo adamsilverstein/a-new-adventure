@@ -1,3 +1,4 @@
+import { atmosphereKey, joinAtmosphere } from '../../../look/atmosphere';
 import type { Rng } from '@core/rng';
 import { type BufferGeometry, Color, DynamicDrawUsage, Euler, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { Parts } from '../../parts';
@@ -72,6 +73,7 @@ export function createShoal(rng: Rng): Shoal {
 	const time = { value: 0 };
 	const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.3, emissive: 0x20282a });
 	material.onBeforeCompile = (shader) => {
+		joinAtmosphere(material, shader);
 		shader.uniforms.flopTime = time;
 		shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float flopTime;\nattribute float flop;').replace(
 			'#include <begin_vertex>',
@@ -82,7 +84,7 @@ export function createShoal(rng: Rng): Shoal {
 			transformed.x += position.z * position.z * 1.5 * sin(flopTime * 17.0 + flop * 20.0 + 0.8) * fract(flop * 7.0);`,
 		);
 	};
-	material.customProgramCacheKey = () => 'ana-fish';
+	material.customProgramCacheKey = () => `ana-fish:${atmosphereKey(material)}`;
 	const mesh = new InstancedMesh(fishShape(), material, FISH);
 	mesh.name = 'ebb:fish';
 	mesh.instanceMatrix.setUsage(DynamicDrawUsage);

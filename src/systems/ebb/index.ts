@@ -1,3 +1,4 @@
+import { ATMOSPHERE } from '@art/look/atmosphere';
 import { RIM } from '@art/rim';
 import type * as EbbArt from '@art/kit/river/ebb/index';
 import type { GameContext, GameSystem } from '@core/context';
@@ -43,6 +44,8 @@ interface Ebb {
 
 const WAVE_ID = 'ebb:wave';
 const CHEST_ID = 'ebb-wreck';
+/** The share of the room's mist left while the bed is bare: it lies low, and would grey over the wreck, the gold and the way out. */
+const MIST = 0.3;
 /** The least edge light that parts the heir from the mud. A room whose light gives them more keeps its own. */
 const EDGE = { strength: 2.9, power: 1.8 };
 
@@ -73,8 +76,8 @@ export function createEbbSystem(): GameSystem {
 	let offChest: (() => void) | null = null;
 	/** What the wave left on the bank, for the rest of this life. */
 	let left: Group | null = null;
-	/** The heir's edge light as the room has it, while the event turns it up. */
-	let rim: { strength: number; power: number } | null = null;
+	/** The heir's edge light and the mist as the room has them, while the event turns the one up and the other down. */
+	let rim: { strength: number; power: number; mist: number; haze: number } | null = null;
 	let lit = 0;
 
 	const slice = () => ctx.kingdom.slice<EbbSlice>('ebb', () => ({ last: null, seen: {} }));
@@ -380,21 +383,27 @@ export function createEbbSystem(): GameSystem {
 		ctx.bus.emit('fx:hitstop', { frames: 2 });
 	}
 
-	/** Turn up the heir's edge light while they are down on the mud. */
+	/** Turn up the heir's edge light and thin the mist while the bed is bare. */
 	function light(dt: number): void {
 		const on = !!ebb && !!ctx.entities.ground;
 		if (!on && !rim) return;
-		rim ??= { strength: RIM.rimStrength.value, power: RIM.rimPower.value };
+		rim ??= { strength: RIM.rimStrength.value, power: RIM.rimPower.value, mist: ATMOSPHERE.atmMist.value.x, haze: ATMOSPHERE.atmMist.value.z };
 		lit = Math.min(1, Math.max(0, lit + (on ? dt : -dt) / 0.8));
 		RIM.rimStrength.value = rim.strength + Math.max(0, EDGE.strength - rim.strength) * lit;
 		RIM.rimPower.value = rim.power + Math.min(0, EDGE.power - rim.power) * lit;
+		thin(1 - (1 - MIST) * lit);
 		if (!on && lit === 0) rim = null;
+	}
+	function thin(share: number): void {
+		ATMOSPHERE.atmMist.value.x = rim!.mist * share;
+		ATMOSPHERE.atmMist.value.z = rim!.haze * share;
 	}
 	/** Before the next room lights itself. */
 	function unlight(): void {
 		if (!rim) return;
 		RIM.rimStrength.value = rim.strength;
 		RIM.rimPower.value = rim.power;
+		thin(1);
 		rim = null;
 		lit = 0;
 	}

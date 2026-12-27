@@ -1,3 +1,4 @@
+import { atmosphereKey, joinAtmosphere, withAir } from '../../../look/atmosphere';
 import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshStandardMaterial } from 'three';
 import { patches } from '../../parts';
 import type { StreamLayout } from '../../living/stream';
@@ -118,16 +119,22 @@ function bedMaterial(): MeshStandardMaterial {
 	if (material) return material;
 	material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.42, metalness: 0 });
 	material.name = 'art:river-bed';
+	const own = withAir(material, 'ground');
 	material.onBeforeCompile = (shader) => {
+		joinAtmosphere(own, shader);
 		Object.assign(shader.uniforms, WIND, WET);
 		shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 bedAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nbedAt = (modelMatrix * vec4(position, 1.0)).xyz;');
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', `#include <common>\n${FRAGMENT}`)
 			.replace('#include <color_fragment>', `#include <color_fragment>\n${PAINT}`)
 			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, pool);')
-			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(0.95, 0.92, 0.78) * fleck;');
+			.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += vec3(0.95, 0.92, 0.78) * fleck;
+			#ifdef USE_FOG
+				// Cool light off the open sky: on the pools, and along the ripples of the wet mud between them.
+				totalEmissiveRadiance += atmOn * mix(vec3(0.02, 0.034, 0.042) + vec3(0.045, 0.08, 0.095) * wet * bedCrisp(-rib - 0.3 - broken * 0.6), sky * 0.36, pool);
+			#endif`);
 	};
-	material.customProgramCacheKey = () => 'ana-river-bed';
+	material.customProgramCacheKey = () => `ana-river-bed:${atmosphereKey(own)}`;
 	return material;
 }
 

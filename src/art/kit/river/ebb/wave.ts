@@ -1,3 +1,4 @@
+import { atmosphereKey, joinAtmosphere } from '../../../look/atmosphere';
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { WIND, WIND_GLSL } from '../../../wind';
 import { RIVER } from '../common';
@@ -175,6 +176,7 @@ export function riverWave(reach: EbbReach): Wave {
 	const material = new MeshStandardMaterial({ flatShading: true, roughness: 0.22, side: DoubleSide });
 	material.name = 'art:river-wave';
 	material.onBeforeCompile = (shader) => {
+		joinAtmosphere(material, shader);
 		Object.assign(shader.uniforms, WIND, {
 			waveDeep: { value: new Color(RIVER.deep).lerp(new Color(RIVER.shallow), 0.35) },
 			waveMid: { value: new Color(0x2a7f8a) },
@@ -189,9 +191,9 @@ export function riverWave(reach: EbbReach): Wave {
 			.replace('#include <common>', `#include <common>\n${FRAGMENT}`)
 			.replace('#include <color_fragment>', PAINT)
 			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, clamp(foam, 0.0, 1.0));')
-			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (waveGlow * 0.6 * through + waveMid * 0.35 * face * (1.0 - foam) + vec3(0.05, 0.11, 0.13) * foam);');
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (waveGlow * 0.6 * through + waveMid * 0.35 * face * (1.0 - foam) + vec3(0.05, 0.11, 0.13) * foam);\n#ifdef USE_FOG\ntotalEmissiveRadiance += atmOn * (waveGlow * 0.22 * face * (1.0 - foam) + vec3(0.30, 0.34, 0.33) * foam);\n#endif');
 	};
-	material.customProgramCacheKey = () => 'ana-river-wave';
+	material.customProgramCacheKey = () => `ana-river-wave:${atmosphereKey(material)}`;
 	const mesh = new Mesh(geometry, material);
 	mesh.name = 'ebb:wave';
 	mesh.castShadow = true;

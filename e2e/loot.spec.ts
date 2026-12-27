@@ -92,7 +92,8 @@ test('banking at the family house keeps the coins across a reload', async ({ pag
 });
 
 test('death leaves a relic the next heir recovers and must carry home', async ({ page }) => {
-	await bootGame(page, 'loot-relic');
+	// Drawn in software on CI, this one took 28 to 66 s of its 60, and nothing in it looks at the picture.
+	await bootGame(page, 'loot-relic', 'renderer=none');
 	await teleport(page, 1, 4);
 	await fillPouch(page, 9);
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));

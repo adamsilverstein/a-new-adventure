@@ -1,5 +1,5 @@
 import { type Neighbour, crackShape, isShared, kit, runeShape, speciesNamed, wellWater } from '@art/kit/index';
-import type { Habitat, Landmark } from '@art/kit/index';
+import type { Habitat, HouseLights, Landmark, Mended } from '@art/kit/index';
 import type { Clippings } from '@art/kit/living/clippings';
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -9,6 +9,7 @@ import { nameplateBox, screenBoxOf } from '@core/nameplate';
 import type { GameEvents } from '@core/events';
 import { groups, Layer } from '@core/physics';
 import type { RoomId } from '@core/types';
+import { nextProject, projectStep, type VillageProjectId } from '@core/village';
 import {
 	AdditiveBlending,
 	type BufferGeometry,
@@ -41,13 +42,14 @@ import {
 } from './geometry';
 import { framesDoor, namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
-import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { doorBlocked, RIVER_OPEN, ROOMS, signSpot, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
 import { floorPlan, groundInput, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin, exitPinSize } from './exit-markers';
 import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
 import { INDOOR_ROOMS } from './indoors';
+import { homeLights } from './lamps';
 import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
@@ -175,6 +177,8 @@ export interface BuiltRoom {
 	shutDoors(shut: boolean, still?: boolean): void;
 	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
 	point(target: GoalTarget | null): void;
+	/** Show the family house mended this far, with this many of its lights lit (#700), and the sign where the next coins go. */
+	mendHouse(step: number, lit: number, next: VillageProjectId | null): void;
 	/** Mark the guardian the heir fights while it is out of the picture (#651), or stop. */
 	oppose(foe: (() => Opponent | null) | null): void;
 	/** Shake the trees round a point for a while. */
@@ -319,6 +323,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		world.removeCollider(c, false);
 	};
 
+	let mendHouse: BuiltRoom['mendHouse'] = () => {};
 	const area = def.area === 'forest' ? 'forest' : 'village';
 	/** A scorched state burns the whole room: ash floor, bare black trees, charred brush and stumps (QA P5). */
 	const burnt = state.tell?.kind === 'scorched';
@@ -1406,7 +1411,31 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	/** The family house: plaster and timber under a terracotta roof, its door facing south onto the yard. */
 	function buildHouse(prop: PropDef): void {
 		const f = { w: 9, d: 6, h: 3.2, seed: seedOf(prop.id) };
-		solidPiece({ x: prop.x, z: prop.z, w: f.w, d: f.d }, f.h, kit.house(f), 'interior', 'house');
+		const holder = solidPiece({ x: prop.x, z: prop.z, w: f.w, d: f.d }, f.h, new Group(), null, 'house');
+		const sign = kit.coinSign();
+		group.add(sign);
+		mendHouse = (step, lit, next) => {
+			sign.visible = next !== null;
+			if (next) sign.position.set(signSpot(next).x, 0, signSpot(next).z);
+			holder.clear();
+			const piece = kit.house(f, step as Mended);
+			piece.traverse((o) => {
+				if (!(o instanceof Mesh)) return;
+				o.name = 'house';
+				o.userData.cutaway = { side: 'interior' };
+			});
+			holder.add(piece);
+			const lights = piece.userData.lights as HouseLights;
+			holder.add(homeLights(lights, lit));
+			// An heir who came home for good left them on the step (#618).
+			if (!ctx.kingdom.get().history.some((h) => h.cause === 'banked')) return;
+			const pair = kit.boots();
+			pair.position.set(lights.lantern[0] - 0.48, 0.32, f.d / 2 + 0.14);
+			pair.rotation.y = 0.2;
+			holder.add(pair);
+		};
+		const given = ctx.kingdom.get().given ?? 0;
+		mendHouse(projectStep(given, 'house'), projectStep(given, 'house') === 3 ? 4 : 0, nextProject(given)?.id ?? null);
 		// Left for the last heir while the family's latest loss is a death, as story/'s `place.home` line says (#666).
 		if (ctx.kingdom.get().history.at(-1)?.cause !== 'died') return;
 		const flowers = kit.doorstepFlowers();
@@ -1625,6 +1654,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			group.add(goal.pin.group);
 			goalBoxesAt = -Infinity;
 		},
+		mendHouse: (step, lit, next) => mendHouse(step, lit, next),
 		oppose(now) {
 			foe?.pin.dispose();
 			foe = foeAt = null;

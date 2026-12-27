@@ -1,7 +1,7 @@
 import { Box3, type Mesh, PerspectiveCamera, type PlaneGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DOOR_TRIGGER_DEPTH } from './geometry';
-import { EXIT_GLOW, applyExitPalette, buildBarredMarker, buildExitMarker, buildExitPin, createExitMaterials } from './exit-markers';
+import { EXIT_GLOW, applyExitPalette, buildBarredMarker, buildExitMarker, buildExitPin, createExitMaterials, exitPinSize } from './exit-markers';
 
 describe('exit markers', () => {
 	it('glow warm, and go white under the colour-safe setting', () => {
@@ -96,7 +96,7 @@ describe('exit markers', () => {
 		camera.updateMatrixWorld();
 		const mats = createExitMaterials();
 		const target = new Vector3(0, 0.5, 0);
-		const pin = buildExitPin(mats, () => target, { x: 0, z: 0 });
+		const pin = buildExitPin(mats, () => target);
 		expect(pin.aim(camera)).toBeNull();
 		// Just inside the bottom edge too little of the threshold shows, so the arrow still comes up (#196 review).
 		let z = 0;
@@ -109,5 +109,29 @@ describe('exit markers', () => {
 		pin.place(at, camera);
 		expect(pin.group.visible).toBe(true);
 		expect(pin.group.getObjectByProperty('type', 'Sprite')).toBeUndefined();
+	});
+
+	it('pin the same arrow towards every side: as long, as wide, and pointing at the door as the screen shows it (#702)', () => {
+		for (const [width, height] of [[844, 390], [568, 320], [1280, 720]] as const) {
+			const camera = new PerspectiveCamera(40, width / height, 0.1, 100);
+			camera.position.set(0, 14, 11);
+			camera.lookAt(0, 0, 0);
+			camera.updateMatrixWorld();
+			const px = (v: Vector3) => ({ x: ((v.x + 1) / 2) * width, y: ((1 - v.y) / 2) * height });
+			for (const [side, door] of Object.entries({ north: [0, -30], south: [0, 30], east: [30, 0], west: [-30, 0] })) {
+				const target = new Vector3(door[0], 0.5, door[1]);
+				const pin = buildExitPin(createExitMaterials(), () => target);
+				pin.place(pin.aim(camera), camera, height);
+				pin.group.updateMatrixWorld(true);
+				const at = (x: number, y: number) => px(pin.group.localToWorld(new Vector3(x, y, 0)).project(camera));
+				const [tip, tail, left, right] = [at(0, 0.5), at(0, -0.5), at(-0.42, 0), at(0.42, 0)];
+				const name = `${side} at ${width}x${height}`;
+				expect(Math.hypot(tip.x - tail.x, tip.y - tail.y) / exitPinSize(height), name).toBeCloseTo(1, 1);
+				expect(Math.hypot(right.x - left.x, right.y - left.y) / exitPinSize(height), name).toBeCloseTo(0.84, 1);
+				const way = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] }[side]!;
+				const [dx, dy] = [tip.x - tail.x, tip.y - tail.y].map((d) => d / exitPinSize(height)) as [number, number];
+				expect(dx * way[0]! + dy * way[1]!, name).toBeGreaterThan(0.9);
+			}
+		}
 	});
 });

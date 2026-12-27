@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace, showsPrompt } from './model';
+import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, steadyCap, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace, showsPrompt } from './model';
 
 describe('leanedOn', () => {
 	const bramble = (id: string, x: number, z: number) => ({ id, radius: 0.5, position: () => ({ x, z }) });
@@ -42,6 +42,61 @@ describe('capOffHeir (#665)', () => {
 		expect(at(capOffHeir(cap, heir, [hearts], screen, 4, 8))!.top).toBeGreaterThanOrEqual(hearts.bottom);
 		const walls = [hearts, { left: 0, right: 424, top: 100, bottom: 232 }, { left: 456, right: 844, top: 100, bottom: 232 }];
 		expect(at(capOffHeir(cap, heir, walls, screen, 4, 8))!.top).toBe(heir.bottom + 4);
+	});
+});
+
+describe('steadyCap (#741)', () => {
+	const screen = { width: 1280, height: 720 };
+	const STEP = 5;
+	const cap = { left: 600, right: 630, top: 300, bottom: 330 };
+	const heirAt = (x: number, y: number) => ({ left: x - 15, right: x + 15, top: y - 70, bottom: y });
+	type Way = [number, number][];
+	/** Walks the heir's feet along `way`, `pace` px a frame, then lets the cap settle: its longest hop, whether it was ever on the heir or `avoid`, and where it ends. */
+	function walk(way: Way, avoid: { left: number; right: number; top: number; bottom: number }[] = [], pace = 5) {
+		let at: { x: number; y: number } | null = null;
+		const out = { hop: 0, on: 0, end: { x: 0, y: 0 } };
+		const step = (x: number, y: number) => {
+			const next = steadyCap(at, cap, heirAt(x, y), avoid, screen, 4, 8, STEP);
+			if (at) out.hop = Math.max(out.hop, Math.hypot(next.x - at.x, next.y - at.y));
+			const box = { left: next.x - 15, right: next.x + 15, top: next.y - 30, bottom: next.y };
+			if ([heirAt(x, y), ...avoid].some((r) => box.left < r.right && r.left < box.right && box.top < r.bottom && r.top < box.bottom)) out.on++;
+			at = next;
+			out.end = next;
+		};
+		way.slice(1).forEach(([x, y], i) => {
+			const [fromX, fromY] = way[i]!;
+			const frames = Math.ceil(Math.hypot(x - fromX, y - fromY) / pace);
+			for (let f = 0; f <= frames; f++) step(fromX + ((x - fromX) * f) / frames, fromY + ((y - fromY) * f) / frames);
+		});
+		for (let f = 0; f < 120; f++) step(...way.at(-1)!);
+		return out;
+	}
+
+	it('never hops or sits on an heir who walks by, and is back over its target after', () => {
+		for (const y of [310, 335, 350, 365, 380, 395]) {
+			for (const way of [[[450, y], [800, y]], [[800, y], [450, y]], [[500, y - 90], [730, y + 90]], [[615, y - 200], [615, y + 200]], [[615, y + 200], [615, y - 200]]] as Way[]) {
+				const out = walk(way);
+				expect(out.hop, `${way}`).toBeLessThanOrEqual(STEP + 5);
+				expect(out.on, `${way}`).toBe(0);
+				expect(out.end, `${way}`).toEqual({ x: 615, y: 330 });
+			}
+		}
+	});
+
+	it('stays put while the heir stands there', () => {
+		const heir = heirAt(615, 350);
+		const first = steadyCap(null, cap, heir, [], screen, 4, 8, STEP);
+		expect(steadyCap(first, cap, heir, [], screen, 4, 8, STEP)).toEqual(first);
+	});
+
+	it('goes round the side the minimap leaves free, and never over it', () => {
+		const map = { left: 560, right: 720, top: 200, bottom: 262 };
+		for (const way of [[[450, 350], [800, 350]], [[800, 350], [450, 350]]] as Way[]) {
+			const out = walk(way, [map]);
+			expect(out.on).toBe(0);
+			expect(out.hop).toBeLessThanOrEqual(STEP + 5);
+			expect(out.end).toEqual({ x: 615, y: 330 });
+		}
 	});
 });
 

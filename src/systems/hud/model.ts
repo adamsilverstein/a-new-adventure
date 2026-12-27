@@ -423,6 +423,70 @@ export function capOffHeir(cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[
 	return spots.filter(fits).sort((a, b) => far(a) - far(b))[0] ?? null;
 }
 
+interface Point {
+	x: number;
+	y: number;
+}
+
+/** The way from `a` to `b` round the box `m`: the points to go by, `b` last, or null when no way by corners that are `free` is open. */
+function wayRound(a: Point, b: Point, m: ScreenRect, free: (p: Point) => boolean): Point[] | null {
+	const crossed = (from: Point, to: Point) => {
+		let [enter, leave] = [0, 1];
+		for (const [start, run, low, high] of [[from.x, to.x - from.x, m.left, m.right], [from.y, to.y - from.y, m.top, m.bottom]] as const) {
+			// Along an edge is not across.
+			const ends = [low + 0.01 - start, high - 0.01 - start] as const;
+			if (Math.abs(run) < 1e-6) {
+				if (ends[0] >= 0 || ends[1] <= 0) return false;
+				continue;
+			}
+			enter = Math.max(enter, Math.min(ends[0] / run, ends[1] / run));
+			leave = Math.min(leave, Math.max(ends[0] / run, ends[1] / run));
+		}
+		return enter < leave;
+	};
+	const long = (way: Point[]) => way.reduce((sum, p, i) => sum + Math.hypot(p.x - (way[i - 1] ?? a).x, p.y - (way[i - 1] ?? a).y), 0);
+	const ways = (from: Point, corners: Point[]): Point[][] =>
+		crossed(from, b) ? corners.filter((c) => !crossed(from, c)).flatMap((c) => ways(c, corners.filter((o) => o !== c)).map((way) => [c, ...way])) : [[b]];
+	const corners = [m.left, m.right].flatMap((x) => [m.top, m.bottom].map((y) => ({ x, y }))).filter(free);
+	return ways(a, corners).sort((p, q) => long(p) - long(q))[0] ?? null;
+}
+
+/**
+ * Where the key cap goes this frame (#741): its foot centre was at `was`, and it would hang at `cap`. While the heir is
+ * there it stays put, pushed along if they walk into it, and it slides back round them, `step` px at most, once they
+ * are not. Picking the nearest free place anew (`capOffHeir`) hopped up to 156 px as the heir walked by. That place is
+ * still where it starts, and where it goes at once when its own is no longer free of `avoid` and `screen`'s edge.
+ */
+export function steadyCap(was: Point | null, cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[], screen: { width: number; height: number }, gap: number, edge: number, step: number): Point {
+	const [w, h] = [cap.right - cap.left, cap.bottom - cap.top];
+	const place = { x: (cap.left + cap.right) / 2, y: cap.bottom };
+	const start = capOffHeir(cap, heir, avoid, screen, gap, edge) ?? place;
+	if (!was) return start;
+	// Its foot is off the heir anywhere outside this.
+	const m = { left: heir.left - gap - w / 2, right: heir.right + gap + w / 2, top: heir.top - gap, bottom: heir.bottom + gap + h };
+	const on = (p: Point) => p.x > m.left && p.x < m.right && p.y > m.top && p.y < m.bottom;
+	const free = (p: Point) => {
+		const box = { left: p.x - w / 2, right: p.x + w / 2, top: p.y - h, bottom: p.y };
+		return box.left >= edge && box.right <= screen.width - edge && box.top >= edge && box.bottom <= screen.height - edge && !avoid.some((r) => crosses(box, r));
+	};
+	const far = (p: Point) => Math.hypot(p.x - was.x, p.y - was.y);
+	const pushed = on(was) ? [{ ...was, x: m.left }, { ...was, x: m.right }, { ...was, y: m.top }, { ...was, y: m.bottom }].filter(free).sort((a, b) => far(a) - far(b))[0] : was;
+	if (!pushed || !free(pushed)) return start;
+	if (on(place)) return pushed;
+	let at = pushed;
+	let left = step;
+	for (const next of wayRound(at, place, m, free) ?? [place]) {
+		const length = Math.hypot(next.x - at.x, next.y - at.y);
+		if (length > left) {
+			at = { x: at.x + ((next.x - at.x) * left) / length, y: at.y + ((next.y - at.y) * left) / length };
+			break;
+		}
+		at = next;
+		left -= length;
+	}
+	return !on(at) && free(at) ? at : start;
+}
+
 /** How much of the river's turn the card has room for: the mark with its name, the name alone, or neither on screen. */
 export const TURN_FITS = ['full', 'name', 'heard'] as const;
 

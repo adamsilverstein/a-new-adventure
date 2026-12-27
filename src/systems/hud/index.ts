@@ -3,13 +3,13 @@ import { weaveInterface } from '@art/ui/stitch';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable } from '@core/entities';
 import { Vector3 } from 'three';
-import { keepOnScreen } from '@core/screen';
+import { KEEP_CLEAR, keepOnScreen } from '@core/screen';
 import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, showsPrompt, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
+import { actionCap, capBeside, steadyCap, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, showsPrompt, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -53,6 +53,8 @@ const PAD_CONFIRM_LOCK_SECONDS = 0.3;
 const PROMPT_HEIGHT = 1.4;
 /** Pixels the prompt keeps under the guardian's name and bar. */
 const PROMPT_CLEAR = 4;
+/** How fast the key cap slides back over its target once the heir is out of the way, in px a second (#741). */
+const PROMPT_SLIDE = 300;
 /** Card length when it carries a chronicle line, so the line can be read before it goes. */
 const CHRONICLE_CARD_SECONDS = 3.5;
 /** Guardian health share where it yields (guardian/ #65); the bar marks it with a notch. */
@@ -244,6 +246,8 @@ export function createHudSystem(): GameSystem {
 	let fitted = '';
 	/** The prompt's size, measured once per new target (and text size), to keep it on screen by a wall. */
 	let promptSize: { width: number; height: number } | null = null;
+	/** The key cap's foot from its target's point on screen, last frame. */
+	let promptOff: { x: number; y: number } | null = null;
 
 	const spoken = new SpokenLines((text) => (live.textContent = text));
 	const announce = (text: string, kind?: SpokenKind, topic?: string): void => spoken.say(text, kind, topic);
@@ -650,6 +654,7 @@ export function createHudSystem(): GameSystem {
 		if (key !== lastInteract) {
 			lastInteract = key;
 			promptSize = null;
+			promptOff = null;
 			// On touch the cap is the Use button's hand, with no key to name (#426).
 			fillCap(interactKey, cap);
 			interactKey.dataset.device = device;
@@ -663,7 +668,10 @@ export function createHudSystem(): GameSystem {
 		}
 		// The line for screen readers has gone out either way.
 		interactEl.hidden = !showsPrompt({ fight: fight(), touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
-		if (interactEl.hidden) return;
+		if (interactEl.hidden) {
+			promptOff = null;
+			return;
+		}
 		const p = target.position();
 		projected.set(p.x, (p as { y?: number }).y ?? 0, p.z);
 		projected.y += PROMPT_HEIGHT;
@@ -672,10 +680,11 @@ export function createHudSystem(): GameSystem {
 		// It hangs above its point; by a wall it slides in so the key cap and any price stay on screen (#339).
 		promptSize ??= { width: interactEl.offsetWidth, height: interactEl.offsetHeight };
 		const targetX = ((projected.x + 1) / 2) * rect.width;
-		const at = keepOnScreen({ x: targetX, y: ((1 - projected.y) / 2) * rect.height }, promptSize, rect, 8, { x: 0.5, y: 1 });
-		// Clear of the hearts, the coins and the generation: at 200% text on a phone they reach down to it (#477).
+		const targetY = ((1 - projected.y) / 2) * rect.height;
+		const at = keepOnScreen({ x: targetX, y: targetY }, promptSize, rect, 8, { x: 0.5, y: 1 });
+		// Clear of the hearts, the coins, the generation and the minimap: at 200% text on a phone they reach down to it (#477).
 		// Slid aside while it still hangs over its target, else under them: pushed down, the toll's sat on the heir (#515).
-		const cornerRects = cornerBoxes(rect, '.hud-tl > *, .hud-tr');
+		const cornerRects = cornerBoxes(rect, KEEP_CLEAR);
 		at.x = slideClear({ left: at.x - promptSize.width / 2, right: at.x + promptSize.width / 2, top: at.y - promptSize.height, bottom: at.y }, cornerRects, targetX, rect.width, PROMPT_CLEAR, 8) ?? at.x;
 		const span = [at.x - promptSize.width / 2, at.x + promptSize.width / 2] as const;
 		const y = Math.max(at.y, clearBelow(...span, cornerRects, 0, PROMPT_CLEAR) + promptSize.height);
@@ -688,8 +697,10 @@ export function createHudSystem(): GameSystem {
 		const { width, height } = promptSize;
 		const box = { left: place.x - width / 2, right: place.x + width / 2, top: place.y - height, bottom: place.y };
 		const [heir] = bodyBoxes(rect);
-		const { x: footX, y: footY } = capOffHeir(box, heir!, [...cornerRects, ...named], rect, PROMPT_CLEAR, 8) ?? place;
-		interactEl.style.translate = `${footX}px ${footY}px`;
+		const was = promptOff && keepOnScreen({ x: targetX + promptOff.x, y: targetY + promptOff.y }, promptSize, rect, 8, { x: 0.5, y: 1 });
+		const foot = steadyCap(was, box, heir!, [...cornerRects, ...named], rect, PROMPT_CLEAR, 8, PROMPT_SLIDE * realDt);
+		promptOff = { x: foot.x - targetX, y: foot.y - targetY };
+		interactEl.style.translate = `${foot.x}px ${foot.y}px`;
 	}
 
 	/**

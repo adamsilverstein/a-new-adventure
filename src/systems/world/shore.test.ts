@@ -1,4 +1,5 @@
-import { layShore, type Shore } from '@art/kit/living/shore';
+import { bankSteps, layShore, type Shore } from '@art/kit/living/shore';
+import { BRIDGE_WATER_DEPTH } from '@art/kit/river/index';
 import { describe, expect, it } from 'vitest';
 import { floorPlan, groundInput } from './floor-plan';
 import type { Rect } from './geometry';
@@ -49,6 +50,31 @@ describe('drawn edges of water and pits (#639)', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
+	});
+
+	it('takes every bank of deep water down past the lowest water, under the bridge', () => {
+		for (const over of ['ground', 'ford'] as const) expect(bankSteps({ kind: 'deep', over }).at(-1)!.y).toBeLessThan(-BRIDGE_WATER_DEPTH);
+	});
+
+	it('draws the edge of a drop within 0.2 m of where the heir falls, but for the odd inner corner', () => {
+		const off: number[] = [];
+		for (const { def, state, input } of rooms) {
+			// Rails and walls keep the heir from the river under the bridge.
+			if (def.id === 'ruined-bridge') continue;
+			const gaps = state.blocks.filter((b) => b.kind === 'gap' || b.kind === 'plank');
+			for (const [n, s] of input.shores.entries()) {
+				if (s.kind === 'ford') continue;
+				for (const l of lay(s, def, input.seed + n * 101).lines) {
+					// Boards lie over the edge here, and it runs straight under them.
+					if (l.over !== 'ground' || s.decks?.some((r) => within(r, l.x0, l.z0) >= -0.3)) continue;
+					off.push(FALL_MARGIN - Math.max(...gaps.map((g) => within(g, l.x0, l.z0))));
+				}
+			}
+		}
+		expect(off.length).toBeGreaterThan(1000);
+		expect(Math.min(...off)).toBeGreaterThan(0);
+		expect(Math.max(...off)).toBeLessThan(0.301);
+		expect(off.filter((o) => o <= 0.201).length / off.length).toBeGreaterThan(0.97);
 	});
 
 	it('keeps the edge straight under the ends of boards', () => {

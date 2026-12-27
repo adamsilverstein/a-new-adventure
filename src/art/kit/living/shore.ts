@@ -38,8 +38,10 @@ export interface ShoreLine {
 
 /** Furthest the drawn ground reaches over a drop, metres: short of world/'s FALL_MARGIN, where the heir falls (tested). */
 export const OVERHANG = 0.27;
-/** Least it reaches, so the edge never falls back on to solid ground. */
-const LEAST = 0.03;
+/** Least it reaches: within 0.2 m of where the heir falls, so the drop is where it looks to be. */
+const LEAST = 0.1;
+/** The same under the ends of boards, which hide the edge. */
+const UNDER_BOARDS = 0.03;
 /** Furthest a bank wanders into shallows, which hold the heir either way. */
 const WADE = 0.62;
 /** How round corners are worn, metres. */
@@ -114,13 +116,14 @@ export function shoreAt(s: Shore, w: number, d: number, seed: number): (x: numbe
 		const straight = s.decks?.some((r) => inside(r, x, z, CELL + 0.02));
 		const here = s.area.find((r) => inside(r, x, z, EPS)) ?? s.area[0]!;
 		// A narrow stretch keeps most of its width.
-		const wide = straight ? LEAST : Math.min(most, Math.min(here.w, here.d) * (s.kind === 'ford' ? 0.32 : 0.18));
+		const wide = straight ? UNDER_BOARDS : Math.min(most, Math.min(here.w, here.d) * (s.kind === 'ford' ? 0.32 : 0.18));
 		// Long lazy bends with a ragged edge on them.
 		const n = noise2(x, z, 1.9, seed + 71) * 0.72 + noise2(x, z, 0.55, seed + 72) * 0.36 - 0.04;
-		const reach = LEAST + Math.max(0, wide - LEAST) * Math.min(1, Math.max(0, n * 1.5 - 0.25));
+		const least = straight ? UNDER_BOARDS : LEAST;
+		const reach = least + Math.max(0, wide - least) * Math.min(1, Math.max(0, n * 1.5 - 0.25));
 		let depth = near;
 		if (!straight && dx < round && dz < round) depth = Math.min(depth, round - Math.hypot(round - dx, round - dz));
-		return { reach: Math.min(reach - depth, straight ? LEAST - near : most - near), over };
+		return { reach: Math.min(reach - depth, straight ? UNDER_BOARDS - near : most - near), over };
 	};
 }
 
@@ -226,6 +229,8 @@ const BANK = {
 			{ out: 0.025, y: -0.07, colour: 0x8a7050 },
 			{ out: 0.06, y: -0.17, colour: 0x4a3a34 },
 			{ out: 0.12, y: -0.6, colour: 0x1c1c26 },
+			// On down past the water under the bridge, which lies lowest, or the backdrop shows between them.
+			{ out: 0.14, y: -1.9, colour: 0x0c0c14 },
 		],
 		ford: [
 			{ out: 0, y: 0, colour: 0xc0ab80 },
@@ -248,6 +253,7 @@ const BANK = {
 			{ out: 0, y: FORD_LEVEL, colour: 0xa8d0b8 },
 			{ out: 0.03, y: -0.1, colour: 0x4f8a86 },
 			{ out: 0.1, y: -0.6, colour: 0x12303c },
+			{ out: 0.12, y: -1.9, colour: 0x0a1a22 },
 		],
 	},
 } as const satisfies Record<string, Partial<Record<Shore['kind'], readonly Step[]>>>;

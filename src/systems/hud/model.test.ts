@@ -1,6 +1,24 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast } from './model';
+import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast } from './model';
+
+describe('leanedOn', () => {
+	const bramble = (id: string, x: number, z: number) => ({ id, radius: 0.5, position: () => ({ x, z }) });
+	// Ember hollow's north way out, and where its two brambles stop an heir.
+	const gate = [bramble('gate-bramble-1', -0.5, -6.3), bramble('gate-bramble-2', 0.5, -6.3)];
+	const stopped = { x: 0.1, z: -5.58 };
+
+	it('is the nearest bramble in touch, whether the heir pushes at it or stands still', () => {
+		expect(leanedOn(gate, stopped, { x: 0, y: -1 })?.id).toBe('gate-bramble-2');
+		expect(leanedOn(gate, stopped, { x: 0, y: 0 })?.id).toBe('gate-bramble-2');
+	});
+
+	it('is none for an heir who walks away or along, or stands a step off', () => {
+		expect(leanedOn(gate, stopped, { x: 0, y: 1 })).toBeNull();
+		expect(leanedOn([bramble('hedge', 0, -6.3)], { x: 0, z: -5.5 }, { x: 1, y: 0 })).toBeNull();
+		expect(leanedOn(gate, { x: 0, z: -4.9 }, { x: 0, y: -1 })).toBeNull();
+	});
+});
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {

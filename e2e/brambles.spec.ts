@@ -71,3 +71,33 @@ test('a hedge broken earlier in the run no longer slows anyone after the heir co
 	expect(out.crossed).toBe(true);
 	expect(out.inHedge).toBeLessThan(40);
 });
+
+test('an heir held up by a bramble is told to cut it, until the family has cut one (#665)', async ({ page }) => {
+	await bootGame(page, 'brambles-cut');
+	type Hud = Hook & { hud: { interact: string | null }; move(x: number, y: number): void };
+	const hint = () => page.evaluate(() => (window.__game as unknown as Hud).hud.interact);
+	/** Walk up the lane to Ember hollow's north way out, as far as the brambles let the heir. */
+	const upTheLane = () =>
+		page.evaluate(() => {
+			const g = window.__game as unknown as Hud;
+			g.do('enterRoom', 'ember-hollow');
+			g.do('clearEnemies');
+			g.ctx.entities.player.teleport({ x: 0.1, y: 0, z: -4.8 });
+			g.move(0, -1);
+		});
+	await upTheLane();
+	expect(await hint()).toBeNull();
+	await expect.poll(hint).toBe('J Cut');
+	await expect(page.locator('.hud-interact-verb')).toHaveText('Cut');
+	await page.keyboard.press('KeyJ');
+	await expect.poll(() => page.evaluate(() => window.__game!.events.includes('breakable:smashed'))).toBe(true);
+	await expect.poll(hint).toBeNull();
+
+	// The next heir meets fresh brambles, and the family knows.
+	await page.evaluate(() => window.__game!.do('nextGeneration'));
+	await page.waitForFunction(() => window.__game!.generation === 2 && window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('run:ended'));
+	await upTheLane();
+	await page.waitForFunction(() => window.__game!.playerPosition!.z < -5.4);
+	await page.waitForTimeout(1200);
+	expect(await hint()).toBeNull();
+});

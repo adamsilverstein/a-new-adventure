@@ -503,6 +503,20 @@ describe('plants', () => {
 		expect(pine.filter(({ n }) => n.y > 0).length / pine.length).toBeGreaterThan(0.9);
 	});
 
+	it('shows a bramble\'s thorns in the shade: red points far lighter than its leaves (#665)', () => {
+		for (const seed of seeds) {
+			const colour = meshes(kit.bramble({ seed }))[0]!.geometry.getAttribute('color');
+			const light = (i: number) => 0.2126 * colour.getX(i) + 0.7152 * colour.getY(i) + 0.0722 * colour.getZ(i);
+			const all = Array.from({ length: colour.count }, (_, i) => i);
+			// Red over green by half or more: canes, thorns and berries. The rest is leaf.
+			const thorny = all.filter((i) => colour.getX(i) > 1.4 * colour.getY(i));
+			const leafy = all.filter((i) => colour.getY(i) >= colour.getX(i));
+			const mean = (of: number[]) => of.reduce((sum, i) => sum + light(i), 0) / of.length;
+			expect(thorny.length / all.length, `seed ${seed}`).toBeGreaterThan(0.3);
+			expect(mean(thorny) / mean(leafy), `seed ${seed}`).toBeGreaterThan(2);
+		}
+	});
+
 	it('keeps a bramble too small for the camera cutaway to fade', () => {
 		// Cutaway skips anything under 0.75 m: a hedge row must stay solid while the heir stands behind it.
 		for (const seed of seeds) {

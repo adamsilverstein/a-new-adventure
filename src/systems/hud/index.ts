@@ -9,7 +9,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -70,6 +70,8 @@ interface HudSlice {
 	armour?: ArmourLessons;
 	/** The latest generation whose heir has dashed. Optional: older saves lack it. */
 	dashedIn?: number;
+	/** An heir has cut a bramble (#665): the family knows. Optional: older saves lack it. */
+	cutBramble?: boolean;
 }
 
 /**
@@ -218,6 +220,8 @@ export function createHudSystem(): GameSystem {
 	let handoff = false;
 	/** id|device|glyph of the prompt bubble last drawn, so text and announcements change only when it does. */
 	let lastInteract = '';
+	/** Seconds the heir has stood against a bramble. */
+	let leaning = 0;
 	/** The prompt's size, measured once per new target (and text size), to keep it on screen by a wall. */
 	let promptSize: { width: number; height: number } | null = null;
 
@@ -517,12 +521,27 @@ export function createHudSystem(): GameSystem {
 	}
 
 	/**
+	 * The bramble to say "Cut" over (#665): one the heir has stood against for a moment, until the family has cut its first.
+	 * Nothing else says the sword opens them, and a dark one across a way out looked like any bush.
+	 */
+	function toCut(at: { x: number; z: number }, realDt: number) {
+		if (slice().cutBramble) return null;
+		const found = leanedOn(ctx.entities.damageables.all().filter((d) => d.subkind === 'bramble'), at, ctx.input.move());
+		leaning = found ? leaning + realDt : 0;
+		if (!found || leaning < LEAN_SECONDS) return null;
+		return { id: found.id, position: () => found.position(), prompt: 'hud.cut', labelled: true };
+	}
+
+	/**
 	 * Interact prompt: a key glyph and verb over the interactable player/ would
 	 * use, so a stranger learns that chests and the bank need Interact.
 	 */
-	function drawInteract(): void {
+	function drawInteract(realDt: number): void {
 		const player = ctx.entities.player;
-		const target = player?.controllable && veil.hidden ? nearestInteractable(ctx.entities.interactables.all(), player.position) : null;
+		const free = player?.controllable && veil.hidden ? player : null;
+		const use = free ? nearestInteractable(ctx.entities.interactables.all(), free.position) : null;
+		const bramble = free && !use && !paused ? toCut(free.position, realDt) : null;
+		const target = use ?? bramble;
 		if (!target) {
 			if (lastInteract) {
 				lastInteract = '';
@@ -532,7 +551,8 @@ export function createHudSystem(): GameSystem {
 		}
 		const bindings = ctx.settings.get().bindings;
 		const device = ctx.input.device;
-		const cap = actionCap(bindings, device, 'interact');
+		const action = bramble ? 'attack' : 'interact';
+		const cap = actionCap(bindings, device, action);
 		const glyph = capId(cap);
 		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
 		const cost = target.id.includes(':toll:') ? promptCost(t(target.prompt)) : null;
@@ -550,7 +570,7 @@ export function createHudSystem(): GameSystem {
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
 			interactEl.hidden = false;
-			const say = t('hud.interact', { key: capName(cap, 'interact'), verb: t(target.prompt).toLowerCase() });
+			const say = t('hud.interact', { key: capName(cap, action), verb: t(target.prompt).toLowerCase() });
 			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		const p = target.position();
@@ -883,6 +903,11 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('loot:banked', ({ amount, bankTotal }) => {
 				if (amount > 0) announce(t('hud.announce.banked', { amount, total: bankTotal }));
 			});
+			c.bus.on('breakable:smashed', ({ kind }) => {
+				if (kind !== 'bramble' || slice().cutBramble) return;
+				slice().cutBramble = true;
+				c.kingdom.save();
+			});
 			c.bus.on('note:shown', ({ text, author }) => {
 				noteAuthor.textContent = t('hud.note.author', { author });
 				noteBy = author;
@@ -1117,7 +1142,7 @@ export function createHudSystem(): GameSystem {
 			drawPouch();
 			drawBank();
 			drawGeneration();
-			drawInteract();
+			drawInteract(realDt);
 			drawSpellKey();
 			drawCaptions();
 			drawTeach(realDt);

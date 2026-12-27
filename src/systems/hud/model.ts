@@ -89,12 +89,37 @@ export function keyboardGlyph(codes: readonly string[]): string {
 export type Cap = string | { control: TouchControl; spell?: string | null };
 
 /** The pad button a hint falls back on when the action has none bound. */
-const PAD_FALLBACK = { interact: 3, cast: 4 } as const;
+const PAD_FALLBACK = { interact: 3, cast: 4, attack: 2 } as const;
 
-/** The cap for Use or Cast on `device`: the first binding, so remaps show, or the on-screen button on touch, which has no bindings. */
-export function actionCap(bindings: Bindings, device: InputDevice, action: 'interact' | 'cast', spell?: string | null): Cap {
+/** The cap for Use, Cast or Attack on `device`: the first binding, so remaps show, or the on-screen button on touch, which has no bindings. */
+export function actionCap(bindings: Bindings, device: InputDevice, action: 'interact' | 'cast' | 'attack', spell?: string | null): Cap {
 	if (device === 'touch') return action === 'cast' ? { control: action, spell } : { control: action };
 	return device === 'gamepad' ? bindingGlyph(bindings.gamepad[action][0] ?? PAD_FALLBACK[action]) : keyboardGlyph(bindings.keyboard[action]);
+}
+
+/** How long the heir stands against a bramble before the hint says to cut it. */
+export const LEAN_SECONDS = 0.5;
+/** Past the bramble's own radius: the heir's, and a little for the gap between the two. */
+const LEAN_REACH = 0.5;
+
+/**
+ * The bramble the heir stands against, or null: the nearest in touch, unless they are walking off or along it.
+ * `move` is the way they are pressing, (0, 0) for standing still.
+ */
+export function leanedOn<T extends { radius: number; position(): { x: number; z: number } }>(brambles: readonly T[], heir: { x: number; z: number }, move: { x: number; y: number }): T | null {
+	let best: T | null = null;
+	let bestD = Infinity;
+	for (const b of brambles) {
+		const p = b.position();
+		const [dx, dz] = [p.x - heir.x, p.z - heir.z];
+		const d = Math.hypot(dx, dz);
+		if (d > b.radius + LEAN_REACH || d >= bestD) continue;
+		const speed = Math.hypot(move.x, move.y);
+		if (speed > 0 && d > 0 && (move.x * dx + move.y * dz) / (speed * d) < 0.5) continue;
+		best = b;
+		bestD = d;
+	}
+	return best;
 }
 
 /** Tells two caps apart, so a hint is redrawn only when what it shows changes. */

@@ -43,7 +43,7 @@ import { buildGlint } from './glint';
 import { floorPlan, groundInput, INDOOR_ROOMS, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
-import { buildGoalPin, clearSpot, covers, type GoalPin } from './goal-pin';
+import { buildGoalPin, clearSpot, covers, FOE_INSET, type GoalPin } from './goal-pin';
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
@@ -1413,7 +1413,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			foe.target.x = at.x;
 			foe.target.z = at.z;
 			const aim = foe.pin.aim(ctx.camera);
-			if (aim.edge) foeAt = clearSpot(aim, taken(), bottom);
+			if (aim.edge) foeAt = clearSpot(aim, taken(), bottom - FOE_INSET, PIN_EDGE.y - FOE_INSET);
 		}
 		foe.pin.place(foeAt, ctx.camera);
 	}

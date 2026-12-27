@@ -6,6 +6,8 @@ import { PIN_EDGE, pinPoint, type ScreenBox } from './tell-pins';
 const PIN_HEIGHT = 1.5;
 /** Half the star and its arrow on screen, normalised, for keeping off the HUD. */
 const HALF = { x: 0.07, y: 0.11 };
+/** How much further in than the star a guardian's mark rides, so its arrow stands clear of the boss bar and the hints. */
+export const FOE_INSET = 0.12;
 /** How finely the edge is searched for a clear spot, normalised. */
 const SEARCH_STEP = 0.04;
 
@@ -23,9 +25,9 @@ export const covers = (p: { x: number; y: number }, b: ScreenBox) => p.x + HALF.
  * The spot nearest `at` that no box covers: `at` itself, else the nearest clear spot along the edge the other
  * pins ride. With every spot covered it stays at `at`. A target in view but under the HUD goes to the edge too.
  */
-export function clearSpot(at: GoalAt, boxes: readonly ScreenBox[], bottom: number = PIN_EDGE.bottom): GoalAt {
+export function clearSpot(at: GoalAt, boxes: readonly ScreenBox[], bottom: number = PIN_EDGE.bottom, top: number = PIN_EDGE.y): GoalAt {
 	const clear = (p: { x: number; y: number }) => !boxes.some((b) => covers(p, b));
-	if (at.edge) at = { ...at, y: Math.max(at.y, -bottom) };
+	if (at.edge) at = { ...at, y: Math.min(top, Math.max(at.y, -bottom)) };
 	if (clear(at)) return at;
 	let best: GoalAt = at;
 	let distance = Infinity;
@@ -37,10 +39,10 @@ export function clearSpot(at: GoalAt, boxes: readonly ScreenBox[], bottom: numbe
 		}
 	};
 	for (let x = -PIN_EDGE.x; x <= PIN_EDGE.x; x += SEARCH_STEP) {
-		consider(x, PIN_EDGE.y);
+		consider(x, top);
 		consider(x, -bottom);
 	}
-	for (let y = -bottom; y <= PIN_EDGE.y; y += SEARCH_STEP) {
+	for (let y = -bottom; y <= top; y += SEARCH_STEP) {
 		consider(-PIN_EDGE.x, y);
 		consider(PIN_EDGE.x, y);
 	}

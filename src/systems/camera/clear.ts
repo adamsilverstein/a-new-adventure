@@ -17,15 +17,18 @@ const RIGHT = '.touch-button';
 /** The free part never shrinks past these, whatever text size makes of the HUD: the camera has to have somewhere to put the heir. */
 const LEAST: Clear = { top: 0.4, bottom: 0.3, left: 0.4, right: 0.4 };
 
+/** Kept between the heir and a box, as a share of the half-screen, so their feet don't stand on its edge. */
+export const GAP = 0.03;
+
 /** What the boxes leave free of a screen `width` by `height`, or `CLEAR` where that is less. */
 export function clearOf(width: number, height: number, bands: readonly Box[], left: Box | null, right: readonly Box[]): Clear {
 	const out = { ...CLEAR };
 	for (const b of bands) {
-		if ((b.top + b.bottom) / 2 < height / 2) out.top = Math.min(out.top, 1 - (2 * b.bottom) / height);
-		else out.bottom = Math.min(out.bottom, (2 * b.top) / height - 1);
+		if ((b.top + b.bottom) / 2 < height / 2) out.top = Math.min(out.top, 1 - (2 * b.bottom) / height - GAP);
+		else out.bottom = Math.min(out.bottom, (2 * b.top) / height - 1 - GAP);
 	}
-	if (left) out.left = Math.min(out.left, 1 - (2 * left.right) / width);
-	for (const b of right) out.right = Math.min(out.right, (2 * b.left) / width - 1);
+	if (left) out.left = Math.min(out.left, 1 - (2 * left.right) / width - GAP);
+	for (const b of right) out.right = Math.min(out.right, (2 * b.left) / width - 1 - GAP);
 	for (const side of ['top', 'bottom', 'left', 'right'] as const) out[side] = Math.max(out[side], LEAST[side]);
 	return out;
 }

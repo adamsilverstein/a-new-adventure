@@ -26,6 +26,14 @@ describe('clearSpot', () => {
 		expect(clearSpot({ x: 0, y: -0.74, edge: true }, [], 0.5).y).toBe(-0.5);
 	});
 
+	it('rides further in for a mark that needs the room, at the top and the bottom', () => {
+		expect(clearSpot({ x: 0, y: PIN_EDGE.y, edge: true }, [], 0.5, 0.6).y).toBe(0.6);
+		const bar = { x0: -0.3, x1: 0.3, y0: 0.55, y1: 1 };
+		const at = clearSpot({ x: 0, y: PIN_EDGE.y, edge: true }, [bar], 0.5, 0.6);
+		expect(at.y).toBe(0.6);
+		expect(Math.abs(at.x)).toBeGreaterThan(0.3);
+	});
+
 	it('stays put when nowhere is clear', () => {
 		const at = { x: 0.86, y: 0.2, edge: true };
 		expect(clearSpot(at, [{ x0: -1, x1: 1, y0: -1, y1: 1 }])).toEqual(at);

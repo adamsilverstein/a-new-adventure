@@ -20,7 +20,7 @@ type Hook = GameHook & {
 };
 declare global {
 	interface Window {
-		__run(frames: number): void;
+		__run(frames: number, ms?: number): void;
 		__manual(): void;
 	}
 }
@@ -47,9 +47,9 @@ async function fight(page: Page, room: string): Promise<void> {
 						cb(t);
 					});
 		window.__manual = () => (manual = true);
-		window.__run = (frames) => {
+		window.__run = (frames, ms = 1000 / 60) => {
 			for (let i = 0; i < frames; i++) {
-				now += 1000 / 60;
+				now += ms;
 				const due = queue;
 				queue = [];
 				for (const cb of due) cb(now);
@@ -76,6 +76,8 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 			test.use({ hasTouch: true, isMobile: true, viewport: { width, height } });
 
 			test('the heir is clear of the bar, hints and buttons, and a boss out of sight has its mark', async ({ page }) => {
+				// Two hundred places to stand, each with the camera come to rest.
+				test.setTimeout(150_000);
 				await fight(page, room);
 				await expect(page.locator('.hud-teach')).toBeVisible();
 				const seen = await page.evaluate(
@@ -109,7 +111,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 									const d = Math.hypot(x - fx!, z - fz!);
 									if (d < 2) continue;
 									ctx.entities.player.teleport({ x, y: 0, z });
-									window.__run(150);
+									window.__run(50, 50);
 									looks++;
 									const at = `heir ${x.toFixed(1)},${z.toFixed(1)}, boss ${fx},${fz}, ${d.toFixed(1)} m apart`;
 									const [feet, head] = [px(x, 0, z), px(x, 1.8, z)];
@@ -134,12 +136,27 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 								}
 							}
 						}
-						return { looks, away, hidden, unmarked, stray, boxes: boxes().map(({ name, b }) => `${name} ${[b.left, b.top, b.right, b.bottom].map(Math.round).join(' ')}`) };
+						// On the move the camera follows and pulls out behind them: south past the hints, at a run and at a dash.
+						const ran: string[] = [];
+						for (const speed of [7, 16]) {
+							body.position = () => ({ x: 0, y: 1, z: 0 });
+							ctx.entities.player.teleport({ x: 1, y: 0, z: 2 });
+							window.__run(50, 50);
+							for (let z = 2; z <= along; z += speed / 60) {
+								ctx.entities.player.teleport({ x: 1, y: 0, z });
+								window.__run(1);
+								const feet = px(1, 0, z);
+								const under = boxes().filter(({ b }) => feet.x > b.left && feet.x < b.right && feet.y > b.top);
+								if (under.length) ran.push(`${speed} m/s at ${z.toFixed(1)}: ${under.map((u) => u.name).join(' and ')}`);
+							}
+						}
+						return { looks, away, ran, hidden, unmarked, stray, boxes: boxes().map(({ name, b }) => `${name} ${[b.left, b.top, b.right, b.bottom].map(Math.round).join(' ')}`) };
 					},
 					{ foes: foes.map((f) => [...f]), across, along, tall, width, height },
 				);
 				expect(seen.boxes.join(' '), 'the hints were up throughout').toContain('hud-teach');
 				expect.soft(seen.hidden, `of ${seen.looks}`).toEqual([]);
+				expect.soft(seen.ran, 'running').toEqual([]);
 				expect.soft(seen.unmarked, `of ${seen.away}`).toEqual([]);
 				expect.soft(seen.stray).toEqual([]);
 				expect(seen.away, 'the test does see the boss out of the picture').toBeGreaterThan(0);

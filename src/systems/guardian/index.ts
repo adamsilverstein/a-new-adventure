@@ -249,6 +249,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				const at = isTroll(g.brain) ? landing(g.brain) : null;
 				return at && { ...at, r: at.r * LANDING_OPENS };
 			},
+			windingUp: () => tellProgress(g.brain) !== null,
 			maxHealth: t.health,
 			health: t.health,
 			position: () => ({ x: g.brain.x, y: BODY_Y, z: g.brain.z }),

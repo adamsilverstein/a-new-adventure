@@ -33,7 +33,9 @@ Over the first second of `ctx.time.fall` the camera comes in from wherever it is
 
 ## The duel framing (#635, [`duel.ts`](duel.ts))
 
-From `guardian:encountered` (unless it is friendly) until `guardian:resolved` or the room is left, the follow pose holds the heir and the whole guardian: it moves off the heir, and pulls out to 1.45 times the usual distance at most, by just enough. From 13 m apart that fades, and from 19 m on it follows the heir alone (`DUEL_RANGE`, `DUEL_FADE`), so no step swings the picture. `__game.camera.distance` is the live distance.
+From `guardian:encountered` (unless it is friendly) until `guardian:resolved` or the room is left, the follow pose holds the heir and the whole guardian: it moves off the heir, and pulls out to 1.45 times the usual distance at most, by just enough. From 13 m apart that fades, and from 19 m on it follows the heir alone (`DUEL_RANGE`, `DUEL_FADE`), so no step swings the picture. Where even the widest picture can't hold both, it holds on for 1.5 m with only the tips of the guardian cut off, and is back on the heir 5 m after that.
+
+The heir comes first (#651): all through a fight they stay in the part of the screen the HUD leaves free. `clear.ts` measures that four times a second from the real boxes of the guardian's bar, the control hints and the touch buttons, and eases into a change. The sides close in only for an heir as low on the screen as the thumbs' places or as high as the menu buttons, so on a tablet there is still room for the guardian. Lines spoken in the fight don't count; but on the smallest phone a place line sends the control hints away, and the picture eases into the room they leave. `holdHeir()` also corrects the pose as drawn, since following and pulling out both lag: it holds the heir where they are drawn (`heir-rig`), not where the last step left them, or the picture would shake on any screen that isn't at 60 Hz. The mark for a guardian out of the picture is world/'s (`foe-pin`). `__game.camera.distance` is the live distance.
 
 ## Cinematics
 

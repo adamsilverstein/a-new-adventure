@@ -21,7 +21,7 @@ const SHELVES = 1.9;
 /** Just under the shallows' water, so nothing of it shows until that falls. */
 const EDGE = 0.09;
 /** How far a bank may wander in from a straight line and still be the one along the river's end or its far side. */
-const WAVY = 0.4;
+const WAVY = 0.7;
 
 const smooth = (k: number) => k * k * (3 - 2 * k);
 
@@ -36,7 +36,12 @@ export interface RiverBed {
 
 /** The height of the bed at a spot, worked out from how far it is from dry ground. The river's own ends don't count, since it runs on past them, nor its far side, where `farBank` stands. */
 function heights({ water, banks, stones }: StreamLayout, { x0, x1, z0 }: EbbReach, seed: number): (x: number, z: number) => number {
-	const near = banks.filter((b) => !(Math.max(b.x0, b.x1) <= x0 + WAVY || Math.min(b.x0, b.x1) >= x1 - WAVY || Math.max(b.z0, b.z1) <= z0 + WAVY));
+	const near = banks.filter((b) => {
+		// Short pieces of the near bank reach into the corners too, so the way a piece runs counts as well.
+		const across = Math.abs(b.z1 - b.z0) > Math.abs(b.x1 - b.x0);
+		if (across) return Math.max(b.x0, b.x1) > x0 + WAVY && Math.min(b.x0, b.x1) < x1 - WAVY;
+		return Math.max(b.z0, b.z1) > z0 + WAVY;
+	});
 	return (along, z) => {
 		// Past the room's ends it runs on as it was.
 		const x = Math.min(x1, Math.max(x0, along));

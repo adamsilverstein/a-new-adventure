@@ -74,6 +74,7 @@ export function fallWay(facing: Vec2, open: (way: Vec2, from: Vec2) => number, o
 	};
 	lie(best.thrown);
 	if (overWater(best.way, best.thrown, dry, Infinity) < OVER) return best;
+	const stay = best;
 	/** Dry ground for the feet, clear of its edge. */
 	const firm = (x: number, z: number) => dry(x - EDGE, z) && dry(x + EDGE, z) && dry(x, z - EDGE) && dry(x, z + EDGE);
 	const spots: Vec2[] = [];
@@ -89,6 +90,8 @@ export function fallWay(facing: Vec2, open: (way: Vec2, from: Vec2) => number, o
 	// Nearest first, so the far ones are soon ruled out.
 	spots.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
 	for (const spot of spots) lie(spot);
+	// A strip too narrow for most of the body isn't worth a throw.
+	if (overWater(best.way, best.thrown, dry, Infinity) > FALLEN_LENGTH / 2) return stay;
 	return best;
 }
 

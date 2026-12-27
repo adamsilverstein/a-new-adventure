@@ -9,6 +9,8 @@ type Hook = GameHook & {
 	seal: { broken: boolean } | null;
 	sealShow: { ms: number } | null;
 	cinematic: string | null;
+	camera: { position: { y: number } };
+	player: { controllable: boolean };
 	world: { living: { grown: boolean } | null };
 	emit(type: string, payload: unknown): void;
 	ctx: {
@@ -31,8 +33,16 @@ const settle = (page: Page) =>
 		window.__frameMs = 0;
 	});
 
-/** Fights it down to its knees, then lands the last strike. The shot has begun by the time this returns. */
-async function slay(page: Page): Promise<void> {
+/** The last strike, on a guardian that kneels. */
+const strike = (page: Page) =>
+	page.evaluate(() => {
+		const g = window.__game as Hook;
+		const { x, z } = g.guardian!;
+		g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 1, knockback: 6 });
+	});
+
+/** Fights it down to its knees, until it can be struck. */
+async function bringLow(page: Page): Promise<void> {
 	await page.evaluate(() => window.__game!.do('enterRoom', 'guardian-glade'));
 	await settle(page);
 	await page.evaluate(async () => {
@@ -55,8 +65,13 @@ async function slay(page: Page): Promise<void> {
 		g.ctx.entities.player.teleport({ x: g.guardian!.x - 1.6, y: 0, z: g.guardian!.z + 2.4 });
 		for (let i = 0; i < 60 && !g.guardian!.hittable; i++) g.step(2);
 		for (let i = 0; i < 4; i++) await frame();
-		swing(1);
 	});
+}
+
+/** And lands the last strike. The shot has begun by the time this returns. */
+async function slay(page: Page): Promise<void> {
+	await bringLow(page);
+	await strike(page);
 	expect(await page.evaluate(() => (window.__game as Hook).guardian!.state)).toBe('fallen');
 }
 
@@ -121,6 +136,46 @@ test('leaving mid-fall gives the screen back', async ({ page }) => {
 	});
 	expect(await state(page)).toMatchObject({ cinematic: null, heir: true, hearts: true, bands: false });
 });
+
+for (const [when, order] of [
+	['the heir dies while it falls', ['strike', 'wait', 'die']],
+	['it is slain while the heir falls', ['die', 'wait', 'strike']],
+	['both fall at once', ['strike', 'die']],
+] as const) {
+	test(`${when}: the heir's death is the one shot, and the next heir plays on`, async ({ page }) => {
+		await bootHeld(page, `fall-both-${order.join('-')}`);
+		await bringLow(page);
+		for (const what of order) {
+			if (what === 'strike') await strike(page);
+			else if (what === 'die') await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+			else
+				await page.evaluate(async () => {
+					window.__frameMs = 33;
+					for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame);
+					window.__frameMs = 0;
+				});
+		}
+		expect(await page.evaluate(() => (window.__game as Hook).guardian!.state)).toBe('fallen');
+		expect(await state(page)).toMatchObject({ cinematic: null, heir: true, bands: false });
+		const next = await page.evaluate(async () => {
+			const g = window.__game as Hook;
+			const shots = new Set<string | null>();
+			window.__frameMs = 33;
+			for (let i = 0; i < 900 && !(g.generation === 2 && g.player.controllable); i++) {
+				if (g.generation === 1) shots.add(g.cinematic);
+				if (i % 20 < 2) g.press('interact', i % 20 === 0);
+				await new Promise(requestAnimationFrame);
+			}
+			g.press('interact', false);
+			for (let i = 0; i < 60; i++) await new Promise(requestAnimationFrame);
+			window.__frameMs = 0;
+			return { shots: [...shots], generation: g.generation, controllable: g.player.controllable, up: g.camera.position.y };
+		});
+		expect(next).toMatchObject({ shots: [null], generation: 2, controllable: true });
+		expect(Math.abs(next.up - 13)).toBeLessThan(0.3);
+		expect(await state(page)).toMatchObject({ cinematic: null, heir: true, hearts: true, bands: false });
+	});
+}
 
 test('the seal breaks without building a shader, and the hearts wait for it', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 180 });

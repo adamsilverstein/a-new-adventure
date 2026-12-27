@@ -30,6 +30,7 @@ try {
 	page.on('pageerror', (e) => errors.push(e.message));
 	// The test flags are in the URL on purpose: a release build must ignore them.
 	await page.goto(`http://localhost:${port}/?skipIntro=1&room=willow-gate&renderer=none`);
+	await page.getByRole('button', { name: /^Set out/ }).click({ timeout: 60000 });
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), undefined, { timeout: 60000 });
 	const start = await page.evaluate(() => ({ room: window.__game.currentRoom, renderer: window.__game.renderer }));
 	const out = await page.evaluate(() => {

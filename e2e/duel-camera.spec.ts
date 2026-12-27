@@ -47,9 +47,9 @@ async function fight(page: Page, room: string): Promise<void> {
 						cb(t);
 					});
 		window.__manual = () => (manual = true);
-		window.__run = (frames: number, ms = 1000 / 60) => {
+		window.__run = (frames: number, ms?: number) => {
 			for (let i = 0; i < frames; i++) {
-				now += ms;
+				now += ms ?? 1000 / 60;
 				const due = queue;
 				queue = [];
 				for (const cb of due) cb(now);

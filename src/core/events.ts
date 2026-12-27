@@ -37,7 +37,8 @@ export interface GameEvents {
 	// Player (owner: player/; damage events owner: combat/)
 	'player:spawned': { position: Vec3; roomId: RoomId };
 	/** `dashStrike`: an attack out of a dash, which breaks armour. */
-	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; dashStrike?: true };
+	/** `pressGap`: real seconds between the last two presses of attack, whatever the game's speed or pauses. */
+	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; pressGap?: number; dashStrike?: true };
 	'player:dash': { from: Vec3; direction: Vec3 };
 	'player:dash-ended': { position: Vec3 };
 	/** The heir walked into a gap and is back on its edge at `position` (owner: world/). */

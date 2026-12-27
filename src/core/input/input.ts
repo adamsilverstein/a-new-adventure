@@ -73,6 +73,9 @@ export class Input {
 	/** Actions newly pressed between the last two polls. */
 	private fresh = new Set<Action>();
 	private releasedLatch = new Set<Action>();
+	/** Real seconds polled so far, and per action when its last press came and how long after the one before. */
+	private clock = 0;
+	private rhythm = new Map<Action, { at: number; gap: number }>();
 	private injected = new Set<Action>();
 	private injectedMove: Axis | null = null;
 	private prevPadButtons: boolean[] = [];
@@ -239,8 +242,9 @@ export class Input {
 		return this.touching || e.timeStamp - this.lastTouchAt < TOUCH_MOUSE_MS;
 	}
 
-	/** Polls gamepads and counts the presses since the last poll. Called by core once per animation frame. */
-	poll(): void {
+	/** Polls gamepads and counts the presses since the last poll, `realSeconds` ago. Called by core once per animation frame. */
+	poll(realSeconds = 0): void {
+		this.clock += realSeconds;
 		const pad = this.firstPad();
 		const padButtons = pad ? pad.buttons.map((b) => b.pressed) : [];
 		if (pad) {
@@ -267,6 +271,7 @@ export class Input {
 			const press = (byMouse: boolean) => {
 				pressed = true;
 				this.fresh.add(action);
+				this.rhythm.set(action, { at: this.clock, gap: this.clock - (this.rhythm.get(action)?.at ?? -Infinity) });
 				const queue = this.presses.get(action);
 				if (!queue) this.presses.set(action, [byMouse]);
 				else if (queue.length < MAX_WAITING_PRESSES) queue.push(byMouse);
@@ -335,6 +340,11 @@ export class Input {
 	 */
 	pressedThisFrame(action: Action): boolean {
 		return this.fresh.has(action);
+	}
+
+	/** Real seconds between the last two presses of `action`: how fast the player is pressing, through pauses and at any game speed. */
+	pressGap(action: Action): number {
+		return this.rhythm.get(action)?.gap ?? Infinity;
 	}
 
 	/** True when this step's press of `action` came from a mouse button, e.g. a click attack that should aim at the cursor. */

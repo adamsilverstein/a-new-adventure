@@ -150,9 +150,9 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	let deflectWindow = DEFLECT.windowMs / 1000;
 	/** Simulated seconds, for the age of the last swing. */
 	let now = 0;
+	/** Real seconds between the presses behind the heir's last swing. This handler runs before combat/ settles the swing. */
+	let pressGap = Infinity;
 	/** The heir's last swing, so a bolt arriving just after it is still met (the swing came early). */
-	/** Seconds between the heir's last two swings, landed or not. This handler runs before combat/ settles the swing. */
-	let swingGap = Infinity;
 	let lastSwing: { at: number; direction: { x: number; z: number } } | null = null;
 
 	function areaOf(roomId: RoomId): RoomArea | undefined {
@@ -294,9 +294,9 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		for (const { swarm: s } of swarms.values()) if (s.alarmed !== null && Math.hypot(s.homeX - heir.x, s.homeZ - heir.z) > SWARM.aggro) s.alarmed = Math.max(s.alarmed, 0.1);
 	}
 
-	/** A blow thrown on the heels of the swing before, at a rusher, in a family that has broken a seal. */
+	/** A blow from a hammered button, at a rusher, in a family that has broken a seal. */
 	function mashed(b: Brain, hit: HitInfo): boolean {
-		if (b.kind !== 'rusher' || hit.attackerId !== 'player' || hit.dashStrike || swingGap > SPRING.quick) return false;
+		if (b.kind !== 'rusher' || hit.attackerId !== 'player' || hit.dashStrike || pressGap > SPRING.quick) return false;
 		return Object.values(ctx.kingdom.get().seals).some((s) => s.broken);
 	}
 
@@ -586,7 +586,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 
 			// A swing swats enemy shots out of the air, or, timed to a bolt about to land, sends it back.
 			c.bus.on('player:attack', (a) => {
-				swingGap = now - (lastSwing?.at ?? -Infinity);
+				pressGap = a.pressGap ?? Infinity;
 				lastSwing = { at: now, direction: { x: a.direction.x, z: a.direction.z } };
 				const heir = target();
 				for (const { p } of [...shots.values()]) {

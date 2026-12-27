@@ -44,6 +44,8 @@ export interface FightPlan {
 	room: string;
 	foes: { kind: 'rusher' | 'weak-rusher' | 'caster' | 'swarm' | 'tank'; x: number; z: number; count?: number; perch?: boolean }[];
 	seed: number;
+	/** Hold everything still for 5 steps on each blow that lands, as juice/ does. Presses keep their own time through it. */
+	pauses?: boolean;
 	/** The family has broken a seal, so rushers answer mashing (#645). */
 	sealBroken?: boolean;
 }
@@ -120,6 +122,10 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 	}
 
 	let nextPress = plan.firstPress;
+	let lastPress = -Infinity;
+	let pressGap = Infinity;
+	let held = 0;
+	if (plan.pauses) bus.on('combat:hit', () => (held = 5));
 	/** When the attack that turns a dash into a strike is pressed, a human moment after it. */
 	let strikeAt = Infinity;
 	let lastStrike = -Infinity;
@@ -129,6 +135,10 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 		if (!alive.length) {
 			out.seconds = time;
 			break;
+		}
+		if (held > 0) {
+			held--;
+			continue;
 		}
 		let near = alive[0]!;
 		const away = (e: { x: number; z: number }) => Math.hypot(e.x - position.x, e.z - position.z);
@@ -165,12 +175,16 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 		// An heir who times their strikes doesn't waste swings on the boat.
 		const swings = !(plan.strike === 'timed' && boatOn);
 		const attack = strike || (swings && !dash && !motor.dashing && d < 6 && time >= nextPress);
-		if (attack) nextPress = time + plan.swingEvery;
+		if (attack) {
+			pressGap = time - lastPress;
+			lastPress = time;
+			nextPress = time + plan.swingEvery;
+		}
 		const step = motor.step(DT, { move, dash, attack, aim: dash ? null : to });
 		if (step.dashStarted) bus.emit('player:dash', { from: heir.position(), direction: { x: step.dashStarted.x, y: 0, z: step.dashStarted.z } });
 		if (step.swing) {
 			const s = step.swing;
-			bus.emit('player:attack', { origin: { x: position.x + s.direction.x * s.reach, y: 0.5, z: position.z + s.direction.z * s.reach }, direction: { x: s.direction.x, y: 0, z: s.direction.z }, radius: s.radius, damage: s.damage, knockback: s.knockback, ...(s.combo === -1 && { dashStrike: true as const }) });
+			bus.emit('player:attack', { origin: { x: position.x + s.direction.x * s.reach, y: 0.5, z: position.z + s.direction.z * s.reach }, direction: { x: s.direction.x, y: 0, z: s.direction.z }, radius: s.radius, damage: s.damage, knockback: s.knockback, pressGap, ...(s.combo === -1 && { dashStrike: true as const }) });
 		}
 		position.x += step.delta.x;
 		position.z += step.delta.z;

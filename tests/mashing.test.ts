@@ -3,7 +3,7 @@ import { fight, type FightPlan } from './fight';
 
 const BARE = {};
 const BLADE = { 'ancestor-blade': 1 };
-type Style = Pick<FightPlan, 'feet' | 'swingEvery' | 'dodgeAfter' | 'items' | 'room' | 'sealBroken'>;
+type Style = Pick<FightPlan, 'feet' | 'swingEvery' | 'dodgeAfter' | 'items' | 'room' | 'sealBroken' | 'pauses'>;
 
 /** Hits taken from one rusher, with the first press at 24 points over a second, so it arrives at every point of the combo. */
 function hitsTaken(style: Style): number[] {
@@ -59,7 +59,7 @@ describe('a rusher answers mashing once a seal is broken (#645)', () => {
 	] as const;
 
 	it.each(RUSHERS)('costs one who runs in mashing at least a hit in two fights of three, and only one: %s', (_name, room, items) => {
-		const hits = hitsTaken({ ...runIn, room, items, sealBroken: true });
+		const hits = [false, true].flatMap((pauses) => hitsTaken({ ...runIn, room, items, pauses, sealBroken: true }));
 		expect(hits.filter((h) => h > 0).length / hits.length).toBeGreaterThanOrEqual(0.66);
 		expect(Math.max(...hits)).toBeLessThanOrEqual(1);
 	});
@@ -69,8 +69,9 @@ describe('a rusher answers mashing once a seal is broken (#645)', () => {
 	});
 
 	it.each(RUSHERS)('changes nothing for one who paces their blows: %s', (_name, room, items) => {
-		for (const swingEvery of [0.25, 0.4, 0.8]) {
-			const style = { feet: 'chase', swingEvery, dodgeAfter: null, room, items } as const;
+		// With the pause on each hit, a blow every 0.25 s leaves the sword as soon as a masher's does: only the presses differ.
+		for (const [swingEvery, pauses] of [[0.25, false], [0.25, true], [0.4, true], [0.8, true]] as const) {
+			const style = { feet: 'chase', swingEvery, dodgeAfter: null, room, items, pauses } as const;
 			expect(hitsTaken({ ...style, sealBroken: true }), `a swing every ${swingEvery} s`).toEqual(hitsTaken(style));
 		}
 	});

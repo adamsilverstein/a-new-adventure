@@ -29,6 +29,23 @@ describe('Input', () => {
 		expect(left.defaultPrevented).toBe(false);
 	});
 
+	it('times presses in real seconds, whether or not a step has read them', () => {
+		const { target, input } = setup();
+		expect(input.pressGap('attack')).toBe(Infinity);
+		const tap = () => {
+			key(target, 'keydown', 'KeyJ');
+			key(target, 'keyup', 'KeyJ');
+		};
+		tap();
+		input.poll(0.1);
+		expect(input.pressGap('attack')).toBe(Infinity);
+		for (let i = 0; i < 3; i++) input.poll(0.05);
+		tap();
+		input.poll(0.05);
+		expect(input.pressGap('attack')).toBeCloseTo(0.2);
+		expect(input.pressGap('dash')).toBe(Infinity);
+	});
+
 	it('reports a new press for one frame, even one let go and pressed again between two polls (#600)', () => {
 		const { target, input } = setup();
 		key(target, 'keydown', 'KeyE');

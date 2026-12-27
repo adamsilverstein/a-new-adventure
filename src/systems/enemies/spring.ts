@@ -2,13 +2,13 @@ import { prefersReducedMotion } from '@core/motion';
 import type { Vec2 } from '@core/types';
 
 /**
- * A rusher's answer to button mashing (#645), once the family has broken a seal. The blow that would fell it, swung
- * hard on the heels of the one before, meets air: it springs back, lands crouched and comes straight in. A blow
+ * A rusher's answer to button mashing (#645), once the family has broken a seal. The blow that would fell it, from
+ * a hammered button, meets air: it springs back, lands crouched and comes straight in. A blow
  * after half a beat's wait still lands. Seconds and metres.
  */
 export const SPRING = {
-	/** A swing no longer than this after the one before is mashing. The sword at full speed swings every 0.18 (0.3 after a finisher). */
-	quick: 0.195,
+	/** Two presses of attack no further apart than this, in real time, are mashing. Swings can't tell: a hit's pause makes one every 0.25 s as quick as the sword goes. */
+	quick: 0.2,
 	/** The leap. Most of the ground is covered at once, so the swing after it falls short too. */
 	time: 0.3,
 	distance: 3,

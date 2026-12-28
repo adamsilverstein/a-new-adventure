@@ -72,3 +72,39 @@ export function nameSprite(name: string, line: string): Sprite | null {
 	sprite.raycast = () => {};
 	return sprite;
 }
+
+/** A name by itself, small, edged with night so it needs no plate. Null outside a DOM (unit tests). */
+export function edgedName(name: string): Sprite | null {
+	if (typeof document === 'undefined') return null;
+	const canvas = document.createElement('canvas');
+	canvas.width = 384;
+	canvas.height = 72;
+	const g = canvas.getContext('2d');
+	if (!g) return null;
+	const map = new CanvasTexture(canvas);
+	map.colorSpace = SRGBColorSpace;
+	const draw = () => {
+		g.clearRect(0, 0, canvas.width, canvas.height);
+		g.textAlign = 'center';
+		g.textBaseline = 'middle';
+		g.lineJoin = 'round';
+		g.font = `700 44px ${TEXT}`;
+		const size = 44 * Math.min(1, (canvas.width - 24) / g.measureText(name).width);
+		g.font = `700 ${size}px ${TEXT}`;
+		g.lineWidth = size * 0.24;
+		g.strokeStyle = '#110d1a';
+		g.strokeText(name, canvas.width / 2, canvas.height / 2);
+		g.fillStyle = '#ffeedd';
+		g.fillText(name, canvas.width / 2, canvas.height / 2);
+		map.needsUpdate = true;
+	};
+	draw();
+	// A canvas doesn't redraw itself when a font arrives.
+	const font = "700 1em 'Family Text'";
+	if (document.fonts && !document.fonts.check(font)) void document.fonts.load(font).then(draw, () => {});
+	const sprite = new Sprite(new SpriteMaterial({ map, depthTest: false, transparent: true, toneMapped: false, fog: false }));
+	sprite.scale.set(1.9, 0.356, 1);
+	sprite.renderOrder = 10;
+	sprite.raycast = () => {};
+	return sprite;
+}

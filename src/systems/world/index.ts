@@ -11,11 +11,11 @@ import type { GameContext, GameSystem } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
 import { groups, Layer } from '@core/physics';
-import type { RoomId, RoomStateId } from '@core/types';
+import type { RoomId, RoomStateId, Vec2 } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { buildRoom, type BuiltRoom } from './build';
 import { createReveal, revealSpots } from './glint';
-import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway, stopAtDoor } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
@@ -411,11 +411,26 @@ export function createWorldSystem(): GameSystem {
 			if (!inDoorway(room, door.def, player.position)) continue;
 			// Only a push into it answers: a heir standing still on the threshold mustn't knock forever (#246 review).
 			if (door.blocked && headingInto(door.def)) barred(door.def.id);
-			if (disarmedDoor === door.def.id || door.blocked) continue;
+			if (disarmedDoor === door.def.id || door.blocked || carriedInto(door.def)) continue;
 			ctx.bus.emit('door:opened', { doorId: door.def.id, roomId: room.id, to: door.def.to });
 			enterRoom(door.def.to, door.def.toDoor);
 			return;
 		}
+	}
+
+	/** Thrown by a blow, and not dashing at `door`: whatever brings them to it isn't their choice. */
+	function carriedInto(door: DoorDef): boolean {
+		const player = ctx.entities.player;
+		if (!player?.thrown) return false;
+		const n = inward(door.side);
+		return !player.dashing || -(player.facing.x * n.x + player.facing.z * n.z) < 0.5;
+	}
+
+	/** A blow never carries the heir out of the room: that would end the fight. */
+	function stopAtDoors(from: Vec2, to: Vec2): Vec2 {
+		if (!room || !built || held) return to;
+		for (const door of built.doors) if (!door.blocked && carriedInto(door.def)) to = stopAtDoor(room, door.def, from, to);
+		return to;
 	}
 
 	/** The castle's gate answers a heir who pushes at it once its seal is broken: nothing past it is built yet (#571). */
@@ -468,6 +483,7 @@ export function createWorldSystem(): GameSystem {
 		id: 'world',
 		init(c) {
 			ctx = c;
+			c.entities.stopAtDoors = stopAtDoors;
 			registerStrings({
 				'room.village': 'Village square',
 				'room.pot-corridor': 'Pot corridor',

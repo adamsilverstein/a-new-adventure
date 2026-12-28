@@ -18,7 +18,7 @@ export interface PlayerHandle {
 	thrown?: boolean;
 	/** Metres the heir is drawn above the floor they stand on, or below it: down on a river bed, up on a wave. */
 	lift?: number;
-	/** Written by camera/: it has faded a guardian that stands in front of the heir, so player/ draws them over it. */
+	/** Written by camera/: a guardian may stand in front of some of the heir, so player/ shows their outline through it. */
 	behindFigure?: boolean;
 	/** Choose again how a fallen heir lies, for whoever has moved them. */
 	lieDown?(): void;

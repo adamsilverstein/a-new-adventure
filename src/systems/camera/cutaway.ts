@@ -1,19 +1,18 @@
-import { Box3, Group, InstancedMesh, Mesh, MeshStandardMaterial, Raycaster, Sphere, Vector3, type BufferGeometry, type Camera, type Material, type Object3D } from 'three';
+import { Box3, Group, InstancedMesh, Line3, Mesh, MeshStandardMaterial, Raycaster, Sphere, Vector3, type BufferGeometry, type Camera, type Material, type Object3D } from 'three';
 import { blocks } from './blocks';
 
 /** Opacity of a cut-away occluder. */
 const CUT_OPACITY = 0.22;
-/** A cut figure is a fighter, not scenery: with the heir drawn over it, it only has to show the ground behind. */
-const FIGURE_OPACITY = 0.6;
 /** Scenery over a kneeling guardian nearly goes: a tree's ghost still fogs a brown body on brown earth. */
 const BEHELD_OPACITY = 0.06;
-/** Keep scenery cut this long after it stops occluding, so walls don't flicker at edges, and figures, which move by themselves. */
+/** Keep scenery cut this long after it stops occluding, so walls don't flicker at edges. */
 const HOLD_SECONDS = 0.3;
-const FIGURE_HOLD_SECONDS = 0.2;
 /** How far the camera moves before a beheld point is looked at again. */
 const RECAST_METRES = 0.25;
 /** Ignore small things (debris, coins, pots): they never hide the heir for long. */
 const MIN_RADIUS = 0.75;
+/** A figure this near the line from the camera to the heir's middle may hide some of them, metres. */
+const HEIR_REACH = 1;
 /** Scenery no higher than this hides only legs: a chest or a crate stays solid as the heir comes up behind it. */
 const LEGS = 1.3;
 
@@ -24,33 +23,20 @@ export interface Edges {
 }
 
 /** `beheld`: scenery in front of a kneeling guardian. */
-type Kind = 'scenery' | 'figure' | 'rim' | 'beheld';
-
-/** Part of a figure, body or outline: the heir is drawn over it. */
-const ofFigure = (kind: Kind): boolean => kind === 'figure' || kind === 'rim';
-const holdOf = (kind: Kind): number => (ofFigure(kind) ? FIGURE_HOLD_SECONDS : HOLD_SECONDS);
+type Kind = 'scenery' | 'beheld';
 
 const isTransparent = ({ material }: Mesh): boolean => (Array.isArray(material) ? material.some((m) => m.transparent) : material.transparent);
-
-/** The root of the figure a mesh is part of, if it is part of one. */
-function figureOf(mesh: Mesh): Object3D | null {
-	let root: Object3D | null = mesh;
-	while (root && !root.userData.cutawayWhole) root = root.parent;
-	return root;
-}
 
 /**
  * Fades any mesh between the camera and the heir. Each cut mesh gets a
  * camera-owned translucent copy of its material, swapped back when it no
  * longer occludes, so shared world materials are never mutated.
  *
- * Set `userData.cutawayWhole = true` on the root of a figure made of several
- * meshes, and a hit on any of them fades every visible one, small ones too. An outline in
- * it with `userData.cutawayRim = true` keeps its full strength. While a figure is cut
- * (`figureCut`) player/ draws the heir over it, not through it.
+ * A figure, with `userData.figure = true` on its root, never fades: a guardian that went see-through as
+ * the two circled seemed to blink (#819). While one may hide the heir (`figureOver`) player/ shows their
+ * outline through it.
  *
- * `beheld` is a second thing to keep in sight, a kneeling guardian: scenery in front of it fades. The
- * guardian itself then stays solid unless it hides the heir head to foot, not for an antler across them.
+ * `beheld` is a second thing to keep in sight, a kneeling guardian: scenery in front of it fades.
  *
  * `userData.cutawayWithParent = true` on a mesh that stands on another, like a nest on a roof: it fades with the
  * one below, or by itself when only it is in the way.
@@ -62,8 +48,9 @@ export class Cutaway {
 	private readonly ray = new Raycaster();
 	private readonly dir = new Vector3();
 	private readonly sphere = new Sphere();
+	private readonly sight = new Line3();
 	private readonly box = new Box3();
-	private readonly faded: Record<Kind, Map<Material, Material>> = { scenery: new Map(), figure: new Map(), rim: new Map(), beheld: new Map() };
+	private readonly faded: Record<Kind, Map<Material, Material>> = { scenery: new Map(), beheld: new Map() };
 	/** Cut meshes, with their original material and seconds left to hold. */
 	private readonly cut = new Map<Mesh, { original: Material | Material[]; hold: number; kind: Kind }>();
 
@@ -76,10 +63,8 @@ export class Cutaway {
 		return this.cut.size;
 	}
 
-	/** Whether a figure is faded now. player/ then draws the heir over it. */
-	get figureCut(): boolean {
-		return [...this.cut.values()].some((c) => ofFigure(c.kind));
-	}
+	/** Whether a figure stands near enough to the line from the camera to the heir to hide some of them. */
+	figureOver = false;
 
 	names(): string[] {
 		return [...this.cut.keys()].map((m) => m.name || m.uuid);
@@ -87,8 +72,8 @@ export class Cutaway {
 
 	/**
 	 * Cast from the camera to each target point; fade what's in the way. `steady`, for a shot of a figure going
-	 * down: that figure stays solid, and scenery once cut stays cut, or a post would come back across the lens.
-	 * `edges` are the heir's shins and sides: only scenery fades for them, as an enemy beside the heir hides one often.
+	 * down: scenery once cut stays cut, or a post would come back across the lens.
+	 * `edges` are the heir's shins and sides: low scenery stays solid for them.
 	 */
 	update(scene: Object3D, camera: Camera, targets: Vector3[], exclude: Object3D | null, dt: number, beheld: readonly Vector3[] = [], steady = false, edges: Edges | null = null): void {
 		scene.updateMatrixWorld();
@@ -96,29 +81,27 @@ export class Cutaway {
 		this.ray.camera = camera;
 		// Only raycast meshes that could be cut, so particles and debris cost nothing.
 		const candidates: Mesh[] = [];
-		scene.traverseVisible((o) => {
-			if (o instanceof Mesh && this.eligible(o, exclude)) candidates.push(o);
-		});
+		const middle = targets.length ? targets.reduce((sum, t) => sum.add(t), new Vector3()).divideScalar(targets.length) : null;
+		if (middle) this.sight.set(camera.position, middle);
+		this.figureOver = false;
+		const gather = (o: Object3D, inFigure: boolean): void => {
+			if (!o.visible) return;
+			const figure = inFigure || o.userData.figure === true;
+			if (o instanceof Mesh && this.eligible(o, exclude)) {
+				if (!figure) candidates.push(o);
+				// eligible() has left its bounds in `sphere`.
+				else if (middle && this.sight.closestPointToPoint(this.sphere.center, true, this.dir).distanceTo(this.sphere.center) < this.sphere.radius + HEIR_REACH) this.figureOver = true;
+			}
+			for (const child of o.children) gather(child, figure);
+		};
+		gather(scene, false);
 		const hits = new Set<Mesh>();
 		/** Those in front of what is beheld. */
 		const over = new Set<Mesh>();
-		const across = new Map<Object3D, number>();
-		for (const target of targets) {
-			const seen = new Set<Object3D>();
-			for (const mesh of this.between(camera, target, candidates)) {
-				const figure = beheld.length || steady ? figureOf(mesh) : null;
-				if (figure && steady) continue;
-				if (!figure) this.addWhole(mesh, hits);
-				else if (!seen.has(figure)) {
-					seen.add(figure);
-					across.set(figure, (across.get(figure) ?? 0) + 1);
-					if (across.get(figure) === targets.length) this.addWhole(mesh, hits);
-				}
-			}
-		}
+		for (const target of targets) for (const mesh of this.between(camera, target, candidates)) this.addWhole(mesh, hits);
 		if (edges) {
 			// Whatever a line has found already needs no other.
-			const scenery = candidates.filter((m) => !hits.has(m) && !figureOf(m));
+			const scenery = candidates.filter((m) => !hits.has(m));
 			for (const target of edges.rim) for (const mesh of this.between(camera, target, scenery)) if (this.topOf(mesh) > LEGS) this.addWhole(mesh, hits);
 			const faded = scenery.filter((m) => this.cut.has(m) && !hits.has(m));
 			if (faded.length) for (const target of edges.past) for (const mesh of this.between(camera, target, faded)) this.addWhole(mesh, hits);
@@ -138,16 +121,16 @@ export class Cutaway {
 			const entry = this.cut.get(mesh);
 			// Already cut for the heir, and now in front of the guardian too: start again, fainter.
 			if (entry && over.has(mesh) && entry.kind !== 'beheld') this.restore(mesh);
-			else if (entry) entry.hold = holdOf(entry.kind);
+			else if (entry) entry.hold = HOLD_SECONDS;
 			if (!this.cut.has(mesh)) {
-				const kind: Kind = over.has(mesh) ? 'beheld' : figureOf(mesh) === null ? 'scenery' : mesh.userData.cutawayRim ? 'rim' : 'figure';
-				this.cut.set(mesh, { original: mesh.material as Material | Material[], hold: holdOf(kind), kind });
+				const kind: Kind = over.has(mesh) ? 'beheld' : 'scenery';
+				this.cut.set(mesh, { original: mesh.material as Material | Material[], hold: HOLD_SECONDS, kind });
 				mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => this.fade(m, kind)) : this.fade(mesh.material, kind);
 			}
 		}
 		for (const [mesh, entry] of this.cut) {
-			this.followGlow(entry.original, mesh.material, entry.kind === 'figure');
-			if (hits.has(mesh) || (steady && !ofFigure(entry.kind) && mesh.parent)) continue;
+			this.followGlow(entry.original, mesh.material);
+			if (hits.has(mesh) || (steady && mesh.parent)) continue;
 			entry.hold -= dt;
 			if (entry.hold <= 0 || !mesh.parent) this.restore(mesh);
 		}
@@ -168,7 +151,7 @@ export class Cutaway {
 			const view = this.views[i]!;
 			if (view.from && view.from.distanceTo(camera.position) < RECAST_METRES) continue;
 			view.from = camera.position.clone();
-			view.found = this.between(camera, beheld[i]!, candidates.filter((m) => !figureOf(m)));
+			view.found = this.between(camera, beheld[i]!, candidates);
 			this.next = i + 1;
 			return;
 		}
@@ -192,7 +175,7 @@ export class Cutaway {
 		group.name = 'camera:warm-up';
 		const done = new Set<string>();
 		const add = (o: Object3D) => {
-			if (o === exclude) return;
+			if (o === exclude || o.userData.figure) return;
 			for (const child of o.children) add(child);
 			if (!(o instanceof Mesh) || o instanceof InstancedMesh || o.userData.noCutaway || isTransparent(o)) return;
 			const materials = [o.material as Material | Material[]].flat();
@@ -201,9 +184,8 @@ export class Cutaway {
 			const key = [...materials.map((m) => m.uuid), ...shape].join();
 			if (done.has(key)) return;
 			done.add(key);
-			const kind: Kind = figureOf(o) === null ? 'scenery' : o.userData.cutawayRim ? 'rim' : 'figure';
 			const mesh = o.clone(false) as Mesh;
-			mesh.material = Array.isArray(o.material) ? materials.map((m) => this.fade(m, kind)) : this.fade(materials[0]!, kind);
+			mesh.material = Array.isArray(o.material) ? materials.map((m) => this.fade(m, 'scenery')) : this.fade(materials[0]!, 'scenery');
 			mesh.name = '';
 			mesh.visible = true;
 			mesh.castShadow = mesh.frustumCulled = false;
@@ -228,15 +210,12 @@ export class Cutaway {
 		}
 	}
 
-	/**
-	 * A cut copy keeps up with its original's glow, so a tell or a hit flash still shows on a faded guardian.
-	 * A figure's glow is raised by what the fade takes away, or the red tell is lost against the floor behind it.
-	 */
-	private followGlow(from: Material | Material[], to: Material | Material[], figure: boolean): void {
+	/** A cut copy keeps up with its original's glow, so a flash still shows on what has faded. */
+	private followGlow(from: Material | Material[], to: Material | Material[]): void {
 		if (Array.isArray(from) || Array.isArray(to)) return;
 		if (!(from instanceof MeshStandardMaterial && to instanceof MeshStandardMaterial)) return;
 		to.emissive.copy(from.emissive);
-		to.emissiveIntensity = figure ? from.emissiveIntensity / FIGURE_OPACITY : from.emissiveIntensity;
+		to.emissiveIntensity = from.emissiveIntensity;
 	}
 
 	private topOf(mesh: Mesh): number {
@@ -244,18 +223,11 @@ export class Cutaway {
 		return this.box.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld).max.y;
 	}
 
-	/** The hit mesh with what stands on it, or all of the figure it belongs to. */
+	/** The hit mesh with what stands on it. */
 	private addWhole(mesh: Mesh, hits: Set<Mesh>): void {
 		if (hits.has(mesh)) return;
-		const root = figureOf(mesh);
-		if (!root) {
-			hits.add(mesh);
-			for (const child of mesh.children) if (child instanceof Mesh && child.userData.cutawayWithParent) hits.add(child);
-			return;
-		}
-		root.traverseVisible((o) => {
-			if (o instanceof Mesh && !o.userData.noCutaway && (this.cut.has(o) || !isTransparent(o))) hits.add(o);
-		});
+		hits.add(mesh);
+		for (const child of mesh.children) if (child instanceof Mesh && child.userData.cutawayWithParent) hits.add(child);
 	}
 
 	private restore(mesh: Mesh): void {
@@ -282,9 +254,8 @@ export class Cutaway {
 		if (!f) {
 			f = material.clone();
 			f.transparent = true;
-			f.opacity = { scenery: CUT_OPACITY, figure: FIGURE_OPACITY, rim: 1, beheld: BEHELD_OPACITY }[kind];
-			// A figure's near side hides its far side, so it stays one clean shape inside its outline.
-			f.depthWrite = ofFigure(kind);
+			f.opacity = { scenery: CUT_OPACITY, beheld: BEHELD_OPACITY }[kind];
+			f.depthWrite = false;
 			cache.set(material, f);
 		}
 		return f;

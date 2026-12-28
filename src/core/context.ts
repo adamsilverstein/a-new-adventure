@@ -21,7 +21,7 @@ export interface GameContext {
 	camera: PerspectiveCamera;
 	/** Null with ?renderer=none. */
 	renderer: WebGLRenderer | null;
-	/** Queue things here in init that first show mid-game, and world/ builds their shaders while nothing is happening. */
+	/** Queue here whatever first shows mid-game, and world/ builds its shaders while nothing is happening. See src/art/README.md. */
 	shaders?: CompileAhead | null;
 	physics: { rapier: Rapier; world: RAPIER.World };
 	bus: EventBus<GameEvents>;

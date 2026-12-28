@@ -14,7 +14,7 @@ import { groups, Layer } from '@core/physics';
 import type { RoomId, RoomStateId, Vec2 } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { BOAT_STRINGS, boatIn, createBoat } from './boat';
-import { buildRoom, type BuiltRoom, riverFirsts } from './build';
+import { buildRoom, type BuiltRoom, forestFirsts, riverFirsts } from './build';
 import { createReveal, revealSpots } from './glint';
 import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway, stopAtDoor } from './geometry';
 import { applyPalette, createMaterials } from './materials';
@@ -127,7 +127,7 @@ export function createWorldSystem(): GameSystem {
 		riverLoading ??= import('@art/kit/river/index').then(
 			(m) => {
 				river = m;
-				ctx.shaders?.add(...riverFirsts(m, mats));
+				ctx.shaders?.add(() => riverFirsts(m, mats));
 			},
 			// Offline or a failed chunk: the river rooms build with the forest's kit instead.
 			() => undefined,
@@ -654,6 +654,7 @@ export function createWorldSystem(): GameSystem {
 				built?.oppose(null);
 			});
 			c.bus.on('waystone:travel', ({ from, to }) => travel(from, to));
+			c.shaders?.add(() => forestFirsts(mats));
 			c.bus.on('run:started', () => {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.
 				cinematics.clear();

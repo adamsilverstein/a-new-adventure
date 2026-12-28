@@ -102,6 +102,11 @@ function doorRune(h: number, mats: WorldMaterials): Mesh {
 	return rune;
 }
 
+/** What the forest shows first and the village doesn't, for its shaders to be built before the heir gets there. */
+export function forestFirsts(mats: WorldMaterials): Object3D[] {
+	return [kit.bramble({ seed: 1, material: mats.brambleKit })];
+}
+
 /** What the river shows first, for its shaders to be built before the heir gets there. */
 export function riverFirsts({ riverKit }: typeof RiverKit, mats: WorldMaterials): Object3D[] {
 	return [riverKit.water({ w: 2, d: 2 }).group, doorRune(2.9, mats)];

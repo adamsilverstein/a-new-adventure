@@ -643,7 +643,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			c.scene.add(warmUp);
 			marks = new AlarmMarks();
 			c.scene.add(marks.group);
-			c.shaders?.add(...enemyFirsts());
+			c.shaders?.add(enemyFirsts);
 			ctx = c;
 			rng = c.rng.fork('enemies');
 

@@ -13,7 +13,7 @@ import { type Group, Mesh } from 'three';
 import { arrival, ROOMS } from '../world/rooms';
 import { beyond, blocked, Climb, CLIMB } from './climb';
 import { caught, crestAt, due, EBB, EBB_ROOMS, EbbClock, type EbbSlice, onBed, type Phase, reachOf, strandedAt, toll, washedTo } from './rules';
-import { createStage, type Stage } from './stage';
+import { createStage, ebbFirsts, type Stage } from './stage';
 
 /** The river, out. */
 interface Ebb {
@@ -441,17 +441,24 @@ export function createEbbSystem(): GameSystem {
 		left = null;
 	}
 
+	/** Fetch what it is drawn with, and queue its shaders. */
+	function load(): Promise<typeof EbbArt | null> {
+		return (art ??= import('@art/kit/river/ebb/index').then(
+			(m) => {
+				ctx.shaders?.add(() => ebbFirsts(m));
+				return m;
+			},
+			// Offline: the river just runs.
+			() => ((art = null), null),
+		));
+	}
+
 	/** Put the stage up in this room, out of sight, so that nothing is built when the river goes. */
 	function prepare(roomId: RoomId, stateId: RoomStateId, over = false): void {
 		const reach = reachOf(roomId, stateId);
 		if (!reach || !ctx.renderer) return;
 		const mine = visit;
-		art ??= import('@art/kit/river/ebb/index').then(
-			(m) => m,
-			// Offline: the river just runs.
-			() => ((art = null), null),
-		);
-		void art.then((kit) => {
+		void load().then((kit) => {
 			if (!kit || mine !== visit || stage) return;
 			clearAway();
 			strew(kit, roomId, stateId, over);
@@ -486,6 +493,8 @@ export function createEbbSystem(): GameSystem {
 				s.seen[roomId] = (s.seen[roomId] ?? 0) + 1;
 				if (now) prepare(roomId, stateId);
 				else if (s.last === generation) prepare(roomId, stateId, true);
+				// The next visit may be the one.
+				else if (c.renderer) void load();
 			});
 			c.bus.on('room:exited', () => {
 				visit++;
@@ -510,7 +519,11 @@ export function createEbbSystem(): GameSystem {
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			// One cut short by a death never sends its end.
-			c.bus.on('run:started', () => cinematics.clear());
+			c.bus.on('run:started', () => {
+				cinematics.clear();
+				// A family that has seen this river run can meet it: have it ready long before the heir is there.
+				if (ctx.renderer && Object.values(slice().seen).some((n) => n >= 1)) void load();
+			});
 			c.bus.on('generation:started', () => (card = !c.options?.skipIntro));
 			c.bus.on('intro:finished', () => (card = false));
 			c.bus.on('quality:changed', (q) => {

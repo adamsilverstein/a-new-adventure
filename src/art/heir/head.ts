@@ -150,7 +150,7 @@ export function addHead(skin: Skin, p: Body): void {
 	} else if (p.hair === 'curls') {
 		// A thick head of curls, each its own size.
 		cap(1.38);
-		for (const [row, b, r] of [[1, 0.12, 0.34], [7, 0.46, 0.31], [11, 0.82, 0.29], [15, 1.16, 0.26], [13, 1.5, 0.27], [8, 1.84, 0.27]] as const) {
+		for (const [row, b, r] of [[1, 0.12, 0.34], [7, 0.46, 0.31], [10, 0.82, 0.31], [13, 1.16, 0.28], [12, 1.5, 0.28], [8, 1.84, 0.27]] as const) {
 			for (let i = 0; i < row; i++) {
 				const a = ((i + (row % 2) / 2) / row) * Math.PI * 2 + jitter(0.12);
 				// Off the brow, and only at the back further down.

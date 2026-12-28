@@ -54,7 +54,7 @@ function setup(storage = new MemoryStorage()) {
 			const met = () => ({ ambush: kingdom.get().generation - 1, traveller: kingdom.get().generation - 1, runaway: kingdom.get().generation - 1 });
 			kingdom.update((s) => void (s.generation = Math.max(2, s.generation)));
 			for (let i = 0; i < 100 && pickSurprise(1, kingdom.get().generation, last, met()) !== kind; i++) kingdom.update((s) => void s.generation++);
-			Object.assign(slice(), { generation: kingdom.get().generation, rooms: 99, done: false, last: last && { event: last, roomId: 'weir' }, met: met() });
+			Object.assign(slice(), { generation: kingdom.get().generation, rooms: 99, done: false, last: last && { event: last, roomId: 'weir' }, recent: undefined, met: met() });
 			this.enter();
 			if (armed) expect(debug.snapshot().surprise).toMatchObject({ armed: ROOM, kind });
 		},

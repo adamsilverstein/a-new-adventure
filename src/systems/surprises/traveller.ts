@@ -8,7 +8,7 @@ import { t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS, START_ROOM, stayedSpot } from '../world/rooms';
 import type { Spot } from '../world/rooms/danger';
-import type { SurprisesSlice, TravellerRecord } from './rules';
+import { remember, type SurprisesSlice, type TravellerRecord } from './rules';
 import { clearOf, searchRest, searchSeat } from './seat';
 import { atOnce, type Steps } from './steps';
 
@@ -127,8 +127,7 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 	/** They sit in the room the heir has just walked into: this life's surprise. */
 	function meet(roomId: RoomId, stateId: RoomStateId, at: Spot): void {
 		const s = slice();
-		s.done = true;
-		s.last = { event: 'traveller', roomId };
+		remember(s, 'traveller', roomId);
 		s.traveller = { generation: generation(), heir: ctx.kingdom.get().heir.name, roomId, x: at.x, z: at.z, helped: false, repaid: null, mourned: false, rest: { stateId, at: { x: at.x, z: at.z } } };
 		ctx.kingdom.save();
 		ctx.bus.emit('surprise:started', { event: 'traveller', roomId, generation: generation() });

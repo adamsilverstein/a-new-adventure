@@ -44,6 +44,7 @@ function setup(storage = new MemoryStorage()) {
 		bus,
 		time,
 		heir,
+		debug,
 		kingdom,
 		entities,
 		enter(roomId: string) {
@@ -424,6 +425,41 @@ describe('an ambush', () => {
 		const g = setup(storage);
 		walkTo(g);
 		upTo(g, 'shut');
+	});
+});
+
+describe('a surprise due where the family met one like it', () => {
+	/** An heir due an ambush, and what is armed as they walk into the mushroom ring. */
+	const armed = (recent: SurprisesSlice['recent'], met = { ambush: 1, traveller: 8, runaway: 8 }) => {
+		const g = setup();
+		g.kingdom.update((s) => void (s.generation = 9));
+		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: recent![0]!, recent, met }));
+		g.enter('mushroom-ring');
+		const { armed: roomId, kind } = g.debug.snapshot().surprise as { armed: string | null; kind: string };
+		return roomId && kind;
+	};
+	const ring = 'mushroom-ring';
+
+	it('is the other kind that may come there, or waits for the next room', () => {
+		expect(armed([{ event: 'traveller', roomId: 'weir' }, { event: 'ambush', roomId: 'weir' }])).toBe('ambush');
+		expect(armed([{ event: 'traveller', roomId: 'weir' }, { event: 'ambush', roomId: ring }])).toBe('runaway');
+		expect(armed([{ event: 'runaway', roomId: 'weir' }, { event: 'ambush', roomId: ring }])).toBe(null);
+		expect(armed([{ event: 'traveller', roomId: 'weir' }, { event: 'ambush', roomId: ring }, { event: 'runaway', roomId: ring }])).toBe(null);
+	});
+
+	it('says something else than the last time, at the doors too', () => {
+		const g = setup();
+		const said: string[] = [];
+		g.bus.on('bark:show', ({ text }) => said.push(text));
+		g.bus.on('doors:shut', ({ shut, line }) => shut && said.push(line!));
+		for (const roomId of ['mushroom-ring', 'woodcutter-camp']) {
+			g.kingdom.update((s) => void (s.generation += 8));
+			Object.assign(g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null })), { generation: g.kingdom.get().generation, rooms: 9, done: false, last: { event: 'traveller', roomId: 'weir' }, met: { runaway: g.kingdom.get().generation, traveller: g.kingdom.get().generation } });
+			g.enter(roomId);
+			g.run(SURPRISE.quiet + SURPRISE.dread + 0.2);
+		}
+		expect(said).toHaveLength(4);
+		expect(new Set(said).size).toBe(4);
 	});
 });
 

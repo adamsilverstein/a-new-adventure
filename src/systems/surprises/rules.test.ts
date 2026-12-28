@@ -5,7 +5,7 @@ import type { Grudge } from '@core/kingdom';
 import type { RoomStateId } from '@core/types';
 import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, SPAWN_CLEARANCE, ambushWave, arrival, bodiesOf, canReach, fitsAmbush, spawnsIn, stayedSpot, thiefSpawn } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
-import { SURPRISE, isTight, mayAmbush, pickSurprise, roomsBefore } from './rules';
+import { SURPRISE, isRepeat, isTight, mayAmbush, pickSurprise, remember, retell, roomsBefore, wording, type SurprisesSlice } from './rules';
 import { restFor, seatFor } from './seat';
 
 const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
@@ -202,6 +202,37 @@ describe('which surprise a life holds', () => {
 
 	it('is never a traveller while the last one still waits with a purse', () => {
 		for (let seed = 0; seed < 50; seed++) for (const last of [null, 'ambush', 'runaway', 'ebb'] as const) expect(pickSurprise(seed, 9, last, {}, true)).not.toBe('traveller');
+	});
+});
+
+describe('what a family has met', () => {
+	const empty = (): SurprisesSlice => ({ generation: 1, rooms: 0, done: false, last: null });
+
+	it('keeps a kind out of a room it came in until three others have come', () => {
+		const s = empty();
+		remember(s, 'ambush', 'weir');
+		expect(s).toMatchObject({ done: true, last: { event: 'ambush', roomId: 'weir' } });
+		expect(isRepeat(s, 'runaway', 'weir')).toBe(false);
+		expect(isRepeat(s, 'ambush', 'mill-race')).toBe(false);
+		for (const event of ['runaway', 'ambush'] as const) {
+			remember(s, event, 'mill-race');
+			expect(isRepeat(s, 'ambush', 'weir')).toBe(true);
+		}
+		remember(s, 'traveller', 'mill-race');
+		expect(isRepeat(s, 'ambush', 'weir')).toBe(false);
+	});
+
+	it('counts the last one on a save from before that was kept', () => {
+		const s: SurprisesSlice = { ...empty(), last: { event: 'ambush', roomId: 'weir' } };
+		remember(s, 'runaway', 'mill-race');
+		expect(isRepeat(s, 'ambush', 'weir')).toBe(true);
+	});
+
+	it('is told in other words each time, and in the same ones all through one surprise', () => {
+		const s = empty();
+		const told = Array.from({ length: 7 }, () => (retell(s, 'ambush'), wording(s, 'ambush', 'a', 3)));
+		expect(told).toEqual(['a', 'a.2', 'a.3', 'a', 'a.2', 'a.3', 'a']);
+		expect(wording(s, 'runaway', 'b', 2)).toBe('b');
 	});
 });
 

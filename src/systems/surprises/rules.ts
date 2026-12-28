@@ -41,13 +41,23 @@ export const SURPRISE = {
 	heal: 1,
 } as const;
 
+/** A surprise the family has met, and where. */
+export interface Met {
+	event: SurpriseKind;
+	roomId: RoomId;
+}
+
 /** What an heir's life has held, in `kingdom.systems.surprises`. `last` outlives them. */
 export interface SurprisesSlice {
 	generation: number;
 	/** Rooms walked into so far that could have held it. */
 	rooms: number;
 	done: boolean;
-	last: { event: SurpriseKind; roomId: RoomId } | null;
+	last: Met | null;
+	/** The last few, newest first, `last` among them. */
+	recent?: Met[];
+	/** The wording each kind was last told in. */
+	told?: Partial<Record<SurpriseKind, number>>;
 	/** The last traveller met. They outlive the heir who met them. */
 	traveller?: TravellerRecord | null;
 	/** The life each kind was last met in. */
@@ -114,6 +124,26 @@ export function roomsBefore(seed: number, generation: number): number {
 	const [least, most] = generation > 1 ? SURPRISE.rooms : SURPRISE.firstRooms;
 	return new Rng(seed).fork(`surprise:${generation}`).int(least, most);
 }
+
+/** Others a family meets before the same kind may come in the same room again. */
+const OTHERS = 3;
+
+/** This life's surprise has come. */
+export function remember(s: SurprisesSlice, event: SurpriseKind, roomId: RoomId): void {
+	s.recent = [{ event, roomId }, ...(s.recent ?? (s.last ? [s.last] : []))].slice(0, OTHERS);
+	s.last = { event, roomId };
+	s.done = true;
+}
+
+/** Whether the family met this kind in this room too short a while ago for it to come there again. */
+export const isRepeat = (s: SurprisesSlice, event: SurpriseKind, roomId: RoomId): boolean => (s.recent ?? []).some((m) => m.event === event && m.roomId === roomId);
+
+/** The next wording of a line, of `count`: `id` itself, then `id.2` and so on, and round again. Call `retell` once for each surprise. */
+export const wording = (s: SurprisesSlice, event: SurpriseKind, id: string, count: number): string => {
+	const n = (s.told?.[event] ?? 0) % count;
+	return n ? `${id}.${n + 1}` : id;
+};
+export const retell = (s: SurprisesSlice, event: SurpriseKind): void => void ((s.told ??= {})[event] = (s.told[event] ?? -1) + 1);
 
 /** How often each kind comes, by weight. */
 const WEIGHTS: readonly [SurpriseKind, number][] = [

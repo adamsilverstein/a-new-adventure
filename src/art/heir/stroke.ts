@@ -29,6 +29,8 @@ export function oarTurn({ swing, dip }: { swing: number; dip: number }): { sweep
 
 /** Metres on screen for each metre of the model: player/ draws the heir this much larger. */
 const DRAWN = 1.15;
+/** Metres from the wrist to the middle of a closed hand. */
+const PALM = 0.07;
 /** Where the hips are on the thwart, in the model's metres. Whoever has arms shorter than `arms` sits that much further forward. */
 const SEAT = { y: 0.35, z: -0.2, arms: 0.55 };
 
@@ -44,6 +46,7 @@ function reach(rest: Rig['rest'], hand: Vector3, lean: number, seat: number): { 
 	const chest = spine + pitch(rest.Chest.quaternion) + lean * 0.4;
 	const shoulder = new Vector3(0, SEAT.y, seat).add(rest.Spine.position).add(pitched(rest.Chest.position, spine)).add(pitched(rest['UpperArm.L'].position, chest));
 	const to = pitched(hand.clone().sub(shoulder), -chest);
+	to.setLength(to.length() - PALM);
 	const a = -rest['LowerArm.L'].position.y;
 	const b = -rest['Hand.L'].position.y;
 	const far = Math.min(to.length(), (a + b) * 0.995);
@@ -59,7 +62,7 @@ function reach(rest: Rig['rest'], hand: Vector3, lean: number, seat: number): { 
 /** The heir's pose at `u` of a stroke, for `clips.ts`: seated, feet braced, hands on the oars. */
 export function rowPose(u: number, { rest }: Pick<Rig, 'rest'>): { rot: Record<'Spine' | 'Chest' | 'Neck' | 'Head' | 'UpperArm.L' | 'LowerArm.L' | 'UpperArm.R' | 'LowerArm.R' | 'UpperLeg.L' | 'LowerLeg.L' | 'Foot.L' | 'UpperLeg.R' | 'LowerLeg.R' | 'Foot.R' | 'Cape', Turn>; hips: Turn } {
 	const s = stroke(u);
-	const lean = 0.14 - 0.3 * s.swing;
+	const lean = 0.08 - 0.4 * s.swing;
 	const { sweep, droop } = oarTurn(s);
 	const [px, py, pz] = OAR.at;
 	const seat = SEAT.z + Math.max(0, SEAT.arms + rest['LowerArm.L'].position.y + rest['Hand.L'].position.y);

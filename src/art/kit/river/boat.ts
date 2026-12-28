@@ -130,6 +130,8 @@ export function boat({ capsized = false, loose = false, seed = 1 }: { capsized?:
 		for (const [side, at, rot] of laid) {
 			const one = parts(seed + side);
 			addOar(one, [0, COLLAR, 0], [0, 0, 0]);
+			// The end that's held is worn pale, so it shows against the dark of the hull.
+			one.add(new CylinderGeometry(0.027, 0.03, 0.32, 6), { color: 0xc89a62, top: 0xf0cc90, at: [0, -0.3, 0] });
 			const oar = wrap(`oar:${side}`, one);
 			oar.rotation.set(rot[0], rot[1], rot[2], 'YXZ');
 			oar.position.set(0, -COLLAR, 0).applyEuler(oar.rotation).add({ x: at[0], y: at[1], z: at[2] });

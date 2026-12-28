@@ -57,8 +57,10 @@ const RIVER_ITEM_STRINGS: Record<string, string> = {
 
 /** How close the heir must stand to a shrine to use it. */
 const SHRINE_REACH = 2;
-/** Rooms whose shrine is the rest before a guardian (#806), and the hearts it gives each heir, once. */
-const RESTS: Readonly<Record<RoomId, number>> = { 'mushroom-ring': 1 };
+/** The rest before each guardian (#806), and the hearts it gives each heir, once: at the ring's shrine, and by the river at a cold fire. */
+const RESTS: Readonly<Record<RoomId, number>> = { 'mushroom-ring': 1, 'bridge-foot': 1 };
+/** The block an heir lights to rest, in a room of `RESTS` without a shrine. */
+const FIRE_RING = 'fire-ring';
 /** Frames the first cast's shapes are drawn at no size for, in a new room: as enemies/ and juice/ do. */
 const WARM_FRAMES = 4;
 
@@ -103,7 +105,9 @@ export function createMagicSystem(): GameSystem {
 	let casts = 0;
 	const bolts = new Map<string, LiveBolt>();
 	const bursts: BurstView[] = [];
-	/** Unregisters the current room's shrine interactables. */
+	/** An ambush is on in this room, or about to be. */
+	let ambushed = false;
+	/** Unregisters the current room's shrine and fire interactables. */
 	let shrines: (() => void)[] = [];
 	/** The willow band has paid out for this room visit. */
 	let clearHealed = false;
@@ -127,18 +131,53 @@ export function createMagicSystem(): GameSystem {
 	const poolOf = (room: RoomId): ShrinePool => shrinePoolFor(ROOMS[room]?.area);
 	const shrineTaken = (pool: ShrinePool = 'forest') => (shrineSlice(pool).taken ?? []).includes(ctx.kingdom.get().generation);
 
-	/** Whether a rest here would do the heir good, and is still theirs to take. */
+	const rested = (room: RoomId) => slice.rested?.[room] === ctx.kingdom.get().generation;
+
+	/** Whether anyone in this room still stands against the heir. */
+	function foesUp(room: RoomId): boolean {
+		for (const d of ctx.entities.damageables.all()) if (d.team === 'enemy' && d.health > 0 && d.roomId === room && !yielded.has(d.id)) return true;
+		return false;
+	}
+
+	/** Whether a rest here would do the heir good, and is still theirs to take. Nobody rests in a fight. */
 	function restWaits(room: RoomId): boolean {
 		const heir = ctx.entities.damageables.get('player');
-		return room in RESTS && !!heir && heir.health > 0 && heir.health < heir.maxHealth && slice.rested?.[room] !== ctx.kingdom.get().generation;
+		return room in RESTS && !!heir && heir.health > 0 && heir.health < heir.maxHealth && !rested(room) && !ambushed && !foesUp(room);
 	}
 
 	/** Kept for later by an heir with nothing to mend. */
 	function rest(room: RoomId): void {
 		if (!restWaits(room)) return;
 		(slice.rested ??= {})[room] = ctx.kingdom.get().generation;
-		ctx.bus.emit('heal:request', { amount: RESTS[room]!, sourceId: `shrine:${room}` });
+		ctx.bus.emit('heal:request', { amount: RESTS[room]!, sourceId: `rest:${room}` });
 		ctx.kingdom.save();
+	}
+
+	/** The cold fire by the river: lit and rested at in one press, and burning for the rest of this heir's life. */
+	function registerFire(room: RoomId, stateId: string): void {
+		if (!(room in RESTS)) return;
+		const def = ROOMS[room];
+		const ring = (def?.states[stateId] ?? def?.states.base)?.blocks.find((b) => b.id === FIRE_RING);
+		if (!ring) return;
+		const light = (fresh: boolean) => ctx.bus.emit('fire:light', { roomId: room, blockId: FIRE_RING, fresh });
+		if (rested(room)) light(false);
+		const position = { x: ring.x, y: 0, z: ring.z };
+		shrines.push(
+			ctx.entities.interactables.add({
+				id: `${room}:${FIRE_RING}`,
+				roomId: room,
+				position: () => position,
+				radius: SHRINE_REACH,
+				prompt: 'prompt.rest',
+				labelled: true,
+				enabled: () => restWaits(room),
+				interact: () => {
+					if (!restWaits(room)) return;
+					rest(room);
+					light(true);
+				},
+			}),
+		);
 	}
 
 	/** world/ builds the shrine's plinth; magic/ makes it usable, since it owns the offer. */
@@ -281,8 +320,7 @@ export function createMagicSystem(): GameSystem {
 	 * or has yielded (#322). Once per visit, so slaying a kneeling guardian pays nothing more.
 	 */
 	function healOnClear(room: RoomId): void {
-		if (mods.healOnClear <= 0 || clearHealed || room !== ctx.entities.currentRoomId) return;
-		for (const d of ctx.entities.damageables.all()) if (d.team === 'enemy' && d.health > 0 && d.roomId === room && !yielded.has(d.id)) return;
+		if (mods.healOnClear <= 0 || clearHealed || room !== ctx.entities.currentRoomId || foesUp(room)) return;
 		clearHealed = true;
 		ctx.bus.emit('heal:request', { amount: mods.healOnClear, sourceId: 'willow-band' });
 	}
@@ -352,11 +390,16 @@ export function createMagicSystem(): GameSystem {
 				warm = WARM_FRAMES;
 				clearHealed = false;
 				yielded.clear();
+				ambushed = false;
 				registerShrines(e.roomId, e.stateId);
+				registerFire(e.roomId, e.stateId);
 				const gift = roomGift(e.roomId, e.stateId, stacks());
 				if (gift) grant(gift, 'gift');
 			});
 			c.bus.on('room:exited', clearBolts);
+			c.bus.on('surprise:warned', ({ event }) => void (event === 'ambush' && (ambushed = true)));
+			c.bus.on('surprise:called-off', () => void (ambushed = false));
+			c.bus.on('surprise:ended', () => void (ambushed = false));
 			c.bus.on('enemy:died', ({ roomId: room }) => healOnClear(room));
 			// The fight is won at the kneel, before the spare-or-slay choice. guardian/'s body is `<roomId>:<guardianId>`.
 			c.bus.on('guardian:yielded', ({ guardianId, roomId: room }) => {

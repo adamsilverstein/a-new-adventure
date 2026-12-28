@@ -24,6 +24,7 @@ import { atCastleGate, barredLine } from './barred-lines';
 import { clearFade } from './fade';
 import { Footfalls } from './footfalls';
 import { INDOOR_ROOMS } from './indoors';
+import { createHeirLights, HEIR_LIGHTS_ROOM, heirGlows, heirLights, type HeirLightsView } from './heir-lights';
 import { lightRoom, type RoomLights } from './lamps';
 import { nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
 import { KEY_LIGHTS, wildness } from './wildness';
@@ -65,6 +66,8 @@ export function createWorldSystem(): GameSystem {
 	let built: BuiltRoom | null = null;
 	let boat: ReturnType<typeof createBoat> | null = null;
 	let lights: RoomLights | null = null;
+	/** The lights on the water for the family's fallen (#780). */
+	let mourned: HeirLightsView | null = null;
 	/** What the coins just given still have to change, and when, on `clock`. */
 	let works: { at: number; show(): void }[] = [];
 	/** Door the heir arrived through; it re-arms once they are clear of it or head back into it. */
@@ -186,6 +189,8 @@ export function createWorldSystem(): GameSystem {
 			ctx.bus.emit('room:exited', { roomId: room.id });
 			drain(room.id, false);
 		}
+		mourned?.dispose();
+		mourned = null;
 		built?.dispose();
 		boat?.leave();
 		works = [];
@@ -223,6 +228,12 @@ export function createWorldSystem(): GameSystem {
 		// Its own group in the room's, so the lights go when the room does.
 		lights = lightRoom(def, state, built.group, ctx.kingdom.get().given);
 		built.group.add(lights.group);
+		if (roomId === HEIR_LIGHTS_ROOM) {
+			const floating = heirLights(def, state, ctx.kingdom.get().history);
+			mourned = createHeirLights(floating);
+			built.group.add(mourned.group);
+			lights.glows.push(...heirGlows(floating));
+		}
 		waveGrass(def.spawn, 0, 0);
 		enterAir(
 			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)) },
@@ -684,6 +695,7 @@ export function createWorldSystem(): GameSystem {
 				enterRoom(room.id, null);
 			}) as never);
 			c.debug.expose('reveal', () => ({ radius: revealRadius, lit: reveal.lit() }));
+			c.debug.expose('heirLights', () => mourned?.stats() ?? null);
 			c.debug.expose('riverKitLoaded', () => river !== null);
 			c.debug.expose('roomState', () => (room ? c.kingdom.room(room.id).stateId : null));
 			c.debug.expose('world', () =>
@@ -721,6 +733,7 @@ export function createWorldSystem(): GameSystem {
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);
 			lights?.animate();
+			mourned?.frame(airTime(), airStill(), ctx.entities.player?.controllable ? ctx.entities.player.position : null);
 			while (works[0] && works[0].at <= clock) works.shift()!.show();
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
 			if (fade > 0) fade = clearFade(fade, realDt);

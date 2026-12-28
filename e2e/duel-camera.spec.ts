@@ -193,6 +193,10 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 							g.step(1);
 						}
 						const { state, x, z } = g.guardian!;
+						// The hints run out in time: here they stay, since the least room is what is measured.
+						const hints = document.querySelector('.hud-teach')!;
+						hints.removeAttribute('hidden');
+						Object.defineProperty(hints, 'hidden', { get: () => false, set: () => {} });
 						const boxes = () =>
 							[...document.querySelectorAll<HTMLElement>('.hud-hearts, .hud-coins, .hud-tr, .hud-guardian > *, .hud-teach, .hud-bark[data-anchor="world"], .touch-button, .touch-rest, .touch-menu-button')]
 								.filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))

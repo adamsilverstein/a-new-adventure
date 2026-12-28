@@ -125,6 +125,19 @@ describe('story system', () => {
 		expect(enter().filter((id) => id === 'place.waystone')).toHaveLength(1);
 	});
 
+	it('says the waystone leads to the mushroom ring, once, until it leads to the seal (#802)', () => {
+		const said = (sealed: boolean) => {
+			const s = setup(fixtureStorage());
+			s.kingdom.update((k) => {
+				for (const id of ['village-square', 'mushroom-ring', ...(sealed ? ['seal-stone'] : [])]) k.waystones[id] = { lit: true, generation: 2 };
+			});
+			for (let i = 0; i < 2; i++) s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			return s.of('storylet:fired').filter((e) => e.storyletId === 'place.waystone-ring').length;
+		};
+		expect(said(false)).toBe(1);
+		expect(said(true)).toBe(0);
+	});
+
 	it('says the danger has grown, once a level, on the doorstep (#569)', () => {
 		const s = setup();
 		const enter = () => {

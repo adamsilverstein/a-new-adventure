@@ -70,6 +70,7 @@ export function registerHudStrings(): void {
 		'hud.spilled.grab': 'Grab the coins!',
 		'hud.announce.spilled': '{coins} coins dropped.',
 		'hud.announce.spilled.one': '1 coin dropped.',
+		'hud.announce.waits': '{verb}: not while an enemy is near',
 		'hud.announce.toll-short': '{verb}. You carry {coins}.',
 		'hud.announce.spent': 'Paid {coins}. {pouch} coins carried.',
 		'hud.announce.refused': 'Not enough coins. {pouch} of {coins}.',

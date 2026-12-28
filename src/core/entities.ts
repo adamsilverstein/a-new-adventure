@@ -86,6 +86,8 @@ export interface Interactable {
 	labelled?: boolean;
 	/** Whether it can be used right now. */
 	enabled(): boolean;
+	/** Whether only the enemies here keep it from being used: hud/ shows its prompt dimmed, so it doesn't look broken. */
+	waits?(): boolean;
 	interact(): void;
 }
 

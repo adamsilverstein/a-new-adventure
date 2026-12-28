@@ -34,6 +34,8 @@ export const SURPRISE = {
 	limit: 90,
 	/** And after this long with no enemy near the heir or attacking them, counted the same way. */
 	idle: 20,
+	/** And sooner, counted the same way, when water lies between the heir and everyone left and none of them is shooting over it. */
+	apart: 5,
 	near: 4,
 	/** Hearts back for seeing it through. */
 	heal: 1,

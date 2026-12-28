@@ -29,7 +29,7 @@ import { nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
 import { KEY_LIGHTS, wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { BOAT_ID } from './rooms/boats';
-import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
+import { dueToLight, isLit, leadsTo, STAG_ROOM, WAYSTONES, type WaystoneDef } from './waystones';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
 const BARRED_REPEAT = 2.5;
@@ -218,7 +218,8 @@ export function createWorldSystem(): GameSystem {
 				hunted: () => hunted,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
-				onWaystone: (stone) => ctx.bus.emit('waystone:travel', { from: stone.id, to: stone.to }),
+				waystoneTo: (id) => leadsTo(ctx.kingdom.get(), id),
+				onWaystone: (from, to) => ctx.bus.emit('waystone:travel', { from, to }),
 			},
 			def,
 			state,
@@ -240,6 +241,7 @@ export function createWorldSystem(): GameSystem {
 		reveal.setRoom(revealSpots(state.props), (id) => ctx.kingdom.room(roomId).cleared.includes(id));
 		builtWithRiverKit = def.area === 'river' && river !== null;
 		ctx.kingdom.visit(roomId);
+		if (roomId === STAG_ROOM) lightWaystones();
 		ctx.entities.currentRoomId = roomId;
 		ctx.entities.dry = built.dry;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
@@ -388,25 +390,25 @@ export function createWorldSystem(): GameSystem {
 		});
 	}
 
-	/** Light every waystone whose seal is broken (D35). `generation`: the heir who lit them. */
-	function lightWaystones(generation: number): void {
+	/** Light every waystone the family has woken: by breaking the forest seal (D35), or by reaching the stag (#802). */
+	function lightWaystones(): void {
 		if (!RIVER_OPEN) return;
 		const due = dueToLight(ctx.kingdom.get());
 		if (!due.length) return;
 		ctx.kingdom.update((k) => {
-			for (const w of due) k.waystones[w.id] = { lit: true, generation };
+			for (const { stone, generation } of due) k.waystones[stone.id] = { lit: true, generation };
 		});
-		for (const w of due) ctx.bus.emit('waystone:lit', { waystoneId: w.id, roomId: w.roomId, generation });
+		for (const { stone, generation } of due) ctx.bus.emit('waystone:lit', { waystoneId: stone.id, roomId: stone.roomId, generation });
 		ctx.kingdom.save();
 	}
 
-	/** Move the heir from one lit waystone to its partner, as through a door. */
+	/** Move the heir from a lit waystone to the one it leads to, as through a door. */
 	function travel(from: string, to: string): void {
 		const player = ctx.entities.player;
 		const there: WaystoneDef | undefined = WAYSTONES[to];
 		if (!room || !there || !player?.controllable || WAYSTONES[from]?.roomId !== room.id) return;
 		if (held) return ctx.bus.emit('bark:show', { id: 'waystone-held', text: t('waystone.held'), speaker: null, position: { ...ctx.entities.player!.position, y: 2.2 }, durationMs: 2600, channel: 'bark' });
-		if (!canTravel(ctx.kingdom.get(), from, to)) return;
+		if (leadsTo(ctx.kingdom.get(), from) !== to) return;
 		ctx.bus.emit('fx:sound', { cue: 'door', position: { x: player.position.x, y: 1, z: player.position.z } });
 		enterRoom(there.roomId, null, false, there.arrive);
 	}
@@ -570,6 +572,7 @@ export function createWorldSystem(): GameSystem {
 				'prompt.barred': 'Try the door',
 				// Each stone's prompt names where it goes (#334), keyed by the stone it travels to.
 				'prompt.waystone.seal-stone': 'Travel to the seal',
+				'prompt.waystone.mushroom-ring': 'Travel to the mushroom ring',
 				'prompt.waystone.village-square': 'Travel to the village',
 			});
 			// "Fell at the bridge foot", not "in the" (#340).
@@ -607,8 +610,8 @@ export function createWorldSystem(): GameSystem {
 			c.bus.on('doorstep:stage', ({ stage }) => void (reading = stage === 'letter'));
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
-			c.bus.on('seal:broken', ({ sealId, generation }) => {
-				lightWaystones(generation);
+			c.bus.on('seal:broken', ({ sealId }) => {
+				lightWaystones();
 				if (!room || !built || !RIVER_OPEN) return;
 				for (const doorId of built.unseal(sealId)) c.bus.emit('door:unsealed', { roomId: room.id, doorId, sealId });
 			});
@@ -661,9 +664,8 @@ export function createWorldSystem(): GameSystem {
 				cinematics.clear();
 				smashedThisRun.clear();
 				inheritedOpenedThisRun = chestPassed = false;
-				// A seal broken before the waystones existed (or before the river opened) lights them now.
-				const seal = c.kingdom.get().seals[WAYSTONES['seal-stone']!.sealId];
-				lightWaystones(seal?.generation ?? c.kingdom.get().generation);
+				// A stag reached or a seal broken before the waystones existed lights them now.
+				lightWaystones();
 				runs++;
 				// The title card is behind us: fetch the river kit now, long before a heir can walk to the river.
 				if (RIVER_OPEN) void loadRiver();

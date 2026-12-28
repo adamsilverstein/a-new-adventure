@@ -5,7 +5,7 @@ import type { Grudge } from '@core/kingdom';
 import type { RoomStateId } from '@core/types';
 import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, SPAWN_CLEARANCE, ambushWave, arrival, bodiesOf, canReach, fitsAmbush, spawnsIn, stayedSpot, thiefSpawn } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
-import { SURPRISE, isRepeat, isTight, mayAmbush, pickSurprise, remember, retell, roomsBefore, wording, type SurprisesSlice } from './rules';
+import { SURPRISE, hasOwnFight, isRepeat, isTight, mayAmbush, pickSurprise, remember, retell, roomsBefore, wording, type SurprisesSlice } from './rules';
 import { restFor, seatFor } from './seat';
 
 // Where the floor is doesn't change with who asks, and these tests ask thousands of times. Each still gets a list of its own.
@@ -51,8 +51,10 @@ describe('where a runaway can hardly run', () => {
 });
 
 describe('the waves', () => {
+	const ambushed = places.filter((p) => !hasOwnFight(p.room.id));
+
 	it('fit whole in every such room, out of reach of the heir, wherever they stand by a door', () => {
-		for (const { room, s } of places) {
+		for (const { room, s } of ambushed) {
 			const heirs = [{ x: 0, z: 0 }, ...room.doors.map((d) => arrival(room, d))];
 			for (const heir of heirs) {
 				AMBUSH_WAVES.forEach((waves, level) =>
@@ -74,7 +76,7 @@ describe('the waves', () => {
 	}, 60_000);
 
 	it('comes over ground an enemy can walk to the heir on, wherever it may spring', () => {
-		for (const { room, s } of places) {
+		for (const { room, s } of ambushed) {
 			const state = room.states[s]!;
 			const stands = floorSpots(room, state).filter((_, i) => i % 150 === 0);
 			const sprung = stands.filter((heir) => fitsAmbush(room, s, heir));

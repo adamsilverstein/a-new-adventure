@@ -129,9 +129,6 @@ export function createGuardianView(form: StagForm): GuardianView {
 		body.castShadow = true;
 		const outline = new Mesh(limb.outline, OUTLINE);
 		outline.name = 'guardian:outline';
-		// After every body, so on a faded guardian it stays a rim and doesn't show through.
-		outline.renderOrder = 1;
-		outline.userData.cutawayRim = true;
 		outlines.push(outline);
 		pivot.add(outline, body);
 		parent.add(pivot);
@@ -143,8 +140,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 	const figure = new Group();
 	figure.scale.setScalar(s);
 	pose.add(figure);
-	// In front of the heir it fades as one: a faded torso inside a solid neck or outline would still hide them.
-	figure.userData.cutawayWhole = true;
+	// It never fades in front of the heir: their outline shows through it (camera/, player/).
+	figure.userData.figure = true;
 
 	// Body along +z (facing), on four legs hung from hip pivots, each with a knee.
 	const torso = joint(figure, [0, DEER.torso, 0], model.torso);

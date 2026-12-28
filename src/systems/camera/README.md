@@ -22,9 +22,9 @@ Every frame, rays from the camera to the heir's waist and head find meshes in th
 - `blocks.ts` answers whether a mesh is on a line as three's raycast does, but skips most of a large mesh's triangles: boxes round every 32 of them rule out the rest. Tested whole, the family's house took half of a frame's time on the processor (#740).
 - On a room's first frames every copy it could need is drawn once at no size, so the first wall to fade builds no shader (#604).
 - Ignored: invisible meshes, already-transparent materials, meshes with a bounding radius under 0.75 m (pots, debris, coins), and the heir.
-- **Figures.** `userData.cutawayWhole = true` on the root of a figure made of several meshes (guardian/'s) fades every visible mesh under it, small ones too, when any one is hit. A cut figure stays more solid than a wall (60% against 22%) and writes depth, so its pose reads as one shape. It can, because the heir is drawn over it: camera/ sets `PlayerHandle.behindFigure`, and player/ draws `heir-over` and `shield-over` as if 6 m nearer, which moves nothing on screen. An outline with `userData.cutawayRim = true` keeps its full strength (#610). Its glow is raised by as much as the fade takes away, so a red tell or a hit flash still reads.
+- **Figures.** A figure, with `userData.figure = true` on its root (guardian/'s), never fades, in a fight or on its knees: it used to go see-through and back as the two circled, and seemed to blink (#819). While one is near enough to the line from the camera to hide some of the heir, camera/ sets `PlayerHandle.behindFigure` and player/ shows the heir's outline through it.
 - A cut copy follows its original's emissive, so a tell or a hit flash still shows.
-- **A kneeling guardian** (`guardian:yielded` until `guardian:resolved`) is kept in sight like the heir: scenery in front of it nearly vanishes (6%). It stays solid itself, and thins only if it hides the heir head to foot.
+- **A kneeling guardian** (`guardian:yielded` until `guardian:resolved`) is kept in sight like the heir: scenery in front of it nearly vanishes (6%). It stays solid itself.
 - `userData.cutawayWithParent = true` on a mesh that stands on another (the stork's nest) fades it with the one below, or by itself when only it is in the way.
 - **Opt out** with `mesh.userData.noCutaway = true` (e.g. a floor, a ceiling you want solid).
 - If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
@@ -59,7 +59,7 @@ Any system may emit `cinematic:request { id, focus, distance, pushMs, holdMs }`.
 
 `sight` names more points that scenery in front of fades for, as it does for the heir.
 
-With a `path` (keys of `atMs`, `focus`, `distance`, `pitchDeg` and `yawDeg`) it cuts to the first key instead and flies along them for `pushMs + holdMs`, then returns as above; `pushMs: 0` cuts back. Two keys at one time are a cut. The heir is not drawn while the camera passes within 5 m of them (2.2 m in `guardian-fall`, where they belong in the picture; there a cut stays cut until the shot ends, the figure going down is never faded, and nothing nearer the lens than the ground at the foot of the picture is drawn: `lensClear`). A skip emits `cinematic:skipped { id }` and returns from wherever the camera is; leaving the room ends any shot at once.
+With a `path` (keys of `atMs`, `focus`, `distance`, `pitchDeg` and `yawDeg`) it cuts to the first key instead and flies along them for `pushMs + holdMs`, then returns as above; `pushMs: 0` cuts back. Two keys at one time are a cut. The heir is not drawn while the camera passes within 5 m of them (2.2 m in `guardian-fall`, where they belong in the picture; there a cut stays cut until the shot ends, and nothing nearer the lens than the ground at the foot of the picture is drawn: `lensClear`). A skip emits `cinematic:skipped { id }` and returns from wherever the camera is; leaving the room ends any shot at once.
 
 ```mermaid
 flowchart LR

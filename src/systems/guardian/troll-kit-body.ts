@@ -63,14 +63,11 @@ export function kitBody(module: Module): TrollBody {
 	for (const [joint, geometry] of Object.entries(piece.outlines)) {
 		const o = new Mesh(geometry, OUTLINE);
 		o.name = 'guardian:troll:outline';
-		// After every body, so on a faded guardian it stays a rim and doesn't show through.
-		o.renderOrder = 1;
-		o.userData.cutawayRim = true;
 		piece.rig[joint as keyof typeof piece.rig].add(o);
 		hulls.push(o);
 	}
-	// In front of the heir it fades as one: a faded torso inside a solid arm or outline would still hide them.
-	root.userData.cutawayWhole = true;
+	// It never fades in front of the heir: their outline shows through it (camera/, player/).
+	root.userData.figure = true;
 	const stone = module.riverKit.boulder();
 	stone.scale.setScalar(0.9);
 	stone.position.set(0, -1.85, 0.1);

@@ -36,6 +36,21 @@ describe('room lights (#573)', () => {
 		expect(lightRoom(camp, camp.states.scorched!).glows).toHaveLength(0);
 	});
 
+	it('leaves the fire ring at the bridge foot dark until an heir lights it (#806)', () => {
+		const foot = ROOMS['bridge-foot']!;
+		for (const state of Object.values(foot.states)) {
+			const flames = (fires?: Set<string>) => {
+				let n = 0;
+				const { group, glows } = lightRoom(foot, state, undefined, 0, fires);
+				group.traverse((o) => void (o.name === 'campfire-flame' && n++));
+				return { n, glows: glows.length };
+			};
+			const cold = flames();
+			expect(cold.n).toBe(0);
+			expect(flames(new Set(['fire-ring']))).toEqual({ n: 3, glows: cold.glows + 1 });
+		}
+	});
+
 	it('lights the windows by the river until fire or flood drives people out', () => {
 		const toll = ROOMS['toll-house']!;
 		const built = () => {
@@ -59,7 +74,7 @@ describe('room lights (#573)', () => {
 			house.userData.panes = [{ x: 0, y: 1.5, z: 2, w: 0.7, h: 0.7 }];
 			return house;
 		}));
-		const lit = (night: boolean, given = 0) => lightRoom(village, village.states.base, houses(), given, night);
+		const lit = (night: boolean, given = 0) => lightRoom(village, village.states.base, houses(), given, undefined, night);
 		const windows = (night: boolean) => lit(night).group.children.filter((o) => o.name === 'lit-window').length;
 		expect([windows(false), windows(true)]).toEqual([0, 3]);
 		for (const given of [0, 100, 250, 500, 750]) expect(lit(true, given).glows.length, `${given}`).toBeLessThanOrEqual(MAX_GLOWS);

@@ -121,6 +121,9 @@ export interface GameEvents {
 	/** Request: the doors of this room may be slammed later, so world/ makes the planks now, out of sight. Sent as the room is entered, where a load hides the work. */
 	'doors:ready': { roomId: RoomId };
 
+	/** Request: light a cold fire ring of the room the heir is in, until they leave it. `fresh`: it catches now, rather than having burnt since they were last here (#806). */
+	'fire:light': { roomId: RoomId; blockId: string; fresh: boolean };
+
 	// Surprises (owner: surprises/, ebb/)
 	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
 	'surprise:warned': { event: SurpriseKind; roomId: RoomId; seconds: number };
@@ -194,8 +197,8 @@ export interface GameEvents {
 
 	// Story (owner: story/)
 	'storylet:fired': { storyletId: string; channel: 'bark' | 'chronicle' | 'place'; roomId: RoomId | null };
-	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. `bothInSight`: at the head of the screen rather than over the heir or the speaker. */
-	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle'; bothInSight?: true };
+	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. `bothInSight`: at the head of the screen rather than over the heir or the speaker. `spare`: the end of `text`, which the card leaves out where there is no room (#800). */
+	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle'; bothInSight?: true; spare?: string };
 	/** hud/ puts the place line `id` by until the letter has gone (`waits`), or it is up after all. story/ counts it as said only then (#801). */
 	'bark:held': { id: string; waits: boolean };
 	/** The line `id` no longer fits what is on screen: hud/ fades it early. */

@@ -1396,7 +1396,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'troll-club':
 				return riverKit.trollClub();
 			case 'campfire':
-				return kit.campfire(f);
+				// Nobody's until an heir lights it (#806).
+				return kit.campfire({ ...f, cold: true });
 			case 'log':
 				return kit.log(f);
 			case 'post':

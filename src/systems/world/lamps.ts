@@ -73,8 +73,8 @@ export interface RoomLights {
 	animate(): void;
 }
 
-/** Everything in a room that gives light: its lanterns, lit windows by the river, a lit campfire, and what the shrine, seal and torches throw. `built` is the room as drawn, for its windows; by `night` the village's are lit too. */
-export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, given = 0, night = false): RoomLights {
+/** Everything in a room that gives light: its lanterns, lit windows by the river, a lit campfire, and what the shrine, seal and torches throw. `built` is the room as drawn, for its windows; `fires` are the cold fire rings an heir has lit, by block id; by `night` the village's windows are lit too. */
+export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, given = 0, fires: ReadonlySet<string> = new Set(), night = false): RoomLights {
 	const group = new Group();
 	group.name = 'room-lights';
 	const glows: Glow[] = [];
@@ -137,7 +137,7 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, g
 	// A camp that burnt down has nobody to feed its fire.
 	if (state.tell?.kind !== 'scorched') {
 		for (const b of state.blocks) {
-			if (!b.id || namedPiece(b.id) !== 'campfire') continue;
+			if (!b.id || (namedPiece(b.id) !== 'campfire' && !fires.has(b.id))) continue;
 			for (const [x, z, s] of [[0, 0, 1.5], [0.17, 0.1, 1], [-0.16, 0.08, 1.1]] as const) {
 				const flame = new Mesh(torchFlame(), FLAME_LIGHT);
 				flame.name = 'campfire-flame';

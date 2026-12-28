@@ -1091,6 +1091,11 @@ export function createSettingsSystem(): GameSystem {
 			c.bus.on('generation:started', () => minimap.block('card', !c.options.skipIntro));
 			c.bus.on('intro:finished', () => minimap.block('card', false));
 			c.bus.on('run:continue', () => minimap.block('card', false));
+			// A new life's map comes after the letter and the line, unless the player wants it always (#726).
+			c.bus.on('doorstep:stage', ({ stage }) => {
+				minimap.block('doorstep', stage !== null && !c.settings.get().minimap);
+				if (stage === null && c.entities.currentRoomId === START_ROOM) minimap.flash();
+			});
 			c.bus.on('player:died', () => minimap.block('dead', true));
 			c.bus.on('run:started', () => minimap.block('dead', false));
 			c.debug.expose('minimap', () => ({

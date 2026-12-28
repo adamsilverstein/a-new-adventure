@@ -57,6 +57,10 @@ export function createWorldSystem(): GameSystem {
 	const pits = new PitTracker();
 	const smashedThisRun = new Set<string>();
 	let inheritedOpenedThisRun = false;
+	/** This life has been shown the chest it left shut. */
+	let chestPassed = false;
+	/** The ancestor's letter is up. */
+	let reading = false;
 	let room: RoomDef | null = null;
 	let built: BuiltRoom | null = null;
 	let boat: ReturnType<typeof createBoat> | null = null;
@@ -194,6 +198,7 @@ export function createWorldSystem(): GameSystem {
 				viaDoor,
 				river,
 				clippings,
+				reading: () => reading,
 				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on || !!ctx.camera.userData.viewing,
 				choosing: () => choosing,
 				hunted: () => hunted,
@@ -233,6 +238,12 @@ export function createWorldSystem(): GameSystem {
 		});
 		if (transition) fade = 1;
 		ctx.bus.emit('room:entered', { roomId, stateId: record.stateId, fromRoomId, doorId: viaDoor, spawn });
+		// Walked out past the family's chest: its picture, once a life, over the way back (#726).
+		if (door?.to === START_ROOM && fromRoomId === START_ROOM && !chestPassed && !inheritedOpenedThisRun && !ctx.kingdom.get().inheritedChest.opened) {
+			chestPassed = true;
+			built.remind(door.id);
+			ctx.bus.emit('chest:passed', { roomId, doorId: door.id });
+		}
 		// Doors whose seal broke on an earlier visit, or in an earlier generation, are open now.
 		for (const d of built.doors) if (d.seal && !d.sealed && !d.blocked) ctx.bus.emit('door:unsealed', { roomId, doorId: d.def.id, sealId: d.seal });
 		ctx.kingdom.save();
@@ -575,6 +586,7 @@ export function createWorldSystem(): GameSystem {
 			// Door-tell edge pins are play UI: they hide while any cinematic runs.
 			// The village changes while the coins land.
 			c.bus.on('village:given', mend);
+			c.bus.on('doorstep:stage', ({ stage }) => void (reading = stage === 'letter'));
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			c.bus.on('seal:broken', ({ sealId, generation }) => {
@@ -630,7 +642,7 @@ export function createWorldSystem(): GameSystem {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.
 				cinematics.clear();
 				smashedThisRun.clear();
-				inheritedOpenedThisRun = false;
+				inheritedOpenedThisRun = chestPassed = false;
 				// A seal broken before the waystones existed (or before the river opened) lights them now.
 				const seal = c.kingdom.get().seals[WAYSTONES['seal-stone']!.sealId];
 				lightWaystones(seal?.generation ?? c.kingdom.get().generation);

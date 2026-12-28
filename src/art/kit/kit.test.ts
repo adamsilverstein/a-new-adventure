@@ -108,9 +108,11 @@ const triangles = (o: Object3D) => meshes(o).reduce((n, m) => n + m.geometry.get
 
 describe('kit', () => {
 	it.each(Object.keys(PIECES))('%s is one mesh, deterministic per seed', (name) => {
+		// The stork's nest fades without the cottage under it.
+		const apart = name === 'cottage' ? ['kit:stork'] : [];
 		const a = PIECES[name]!();
 		const b = PIECES[name]!();
-		expect(meshes(a)).toHaveLength(1);
+		expect(meshes(a).slice(1).map((m) => m.name)).toEqual(apart);
 		expect(positions(a)).toEqual(positions(b));
 		const tris = meshes(a)[0]!.geometry.getAttribute('position').count / 3;
 		expect(tris).toBeGreaterThan(0);

@@ -136,8 +136,8 @@ export interface GameEvents {
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
 	'loot:picked': { dropId: string; value: number; pouch: number; position: Vec3 };
 	'loot:banked': { amount: number; bankTotal: number };
-	/** The family gave coins from its bank to the village (#700). `given` is all it has given, `landMs` when the coins get there. */
-	'village:given': { amount: number; given: number; landMs: number };
+	/** The family gave coins from its bank to the village (#700). `given` is all it has given, `firstMs` and `landMs` when the first and the last coin get there. */
+	'village:given': { amount: number; given: number; firstMs: number; landMs: number };
 	/** Request: put the pouch and any loose coins in the bank, wherever the heir stands. loot/ answers with loot:banked if there were any. */
 	'bank:request': Record<string, never>;
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };
@@ -171,6 +171,8 @@ export interface GameEvents {
 	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };
 	/** A fight with a guardian starts or ends: from its first move against the heir until it is settled or the heir leaves. A troll on guard, or a friend, is no fight. */
 	'guardian:fighting': { guardianId: string; roomId: RoomId; on: boolean };
+	/** A hit hurt a guardian: in full while it lay `open`, or only a chip off its guard. One that glances off tells nothing. */
+	'guardian:struck': { guardianId: string; roomId: RoomId; open: boolean };
 	/** The Old Stag has gone into the trees to charge out of the dark, or its light is back: world/ puts the arrows to the doors away meanwhile. */
 	'guardian:hunting': { guardianId: string; roomId: RoomId; on: boolean };
 	/** Something is in the trees here. A request: world/ shakes those round the point. */

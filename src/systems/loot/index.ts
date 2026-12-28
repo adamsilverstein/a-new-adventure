@@ -178,6 +178,10 @@ export function createLootSystem(): GameSystem {
 					if (gaveTheirs(save)) return 'prompt.give.next';
 					return `prompt.give.${project}${save.bank > 0 ? '' : '.none'}`;
 				},
+				get statement() {
+					const save = ctx.kingdom.get();
+					return gaveTheirs(save) || save.bank <= 0;
+				},
 				get promptParams() {
 					return { coins: gift(ctx.kingdom.get()) };
 				},

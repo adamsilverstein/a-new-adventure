@@ -747,7 +747,7 @@ export function createHudSystem(): GameSystem {
 			interactEl.dataset.short = String(short);
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
-			const say = t('hud.interact', { key: capName(cap, action), verb: line.toLowerCase() });
+			const say = 'statement' in target && target.statement ? line : t('hud.interact', { key: capName(cap, action), verb: line.toLowerCase() });
 			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		// The line for screen readers has gone out either way.

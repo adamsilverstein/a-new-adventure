@@ -1498,3 +1498,30 @@
 		font-size: min(1em, 18px);
 	}
 }
+
+/*
+ * And too narrow for the plea beside the guardian and the panel under it: the picture of him kneeling gives way, as he
+ * is there to see, and the choices take a line each, as wide as the spell glyph's corner lets them be.
+ */
+@container hud (max-height: 16em) and (max-width: 24em) {
+	.hud-toasts > .hud-guardian .hud-guardian-kneel {
+		display: none;
+	}
+
+	.hud-toasts > .hud-guardian[data-state='yield'] {
+		font-size: min(1em, 16px);
+	}
+
+	.hud-toasts > .hud-guardian .hud-guardian-yield {
+		padding-inline: 0.4em;
+	}
+
+	.hud-toasts:has(> .hud-guardian[data-state='yield']:not([hidden])) {
+		inset-block-end: 0.25em;
+		padding-inline: 4.9em;
+	}
+
+	.hud-bark[data-anchor='world'] {
+		padding-block: 0.25em;
+	}
+}

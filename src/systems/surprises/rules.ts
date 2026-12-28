@@ -1,4 +1,5 @@
 import type { SurpriseKind } from '@core/events';
+import type { KingdomSave } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS } from '../world/rooms';
@@ -116,6 +117,10 @@ export const isTight = (roomId: RoomId, stateId: RoomStateId): boolean => TIGHT[
 const OWN_FIGHT: ReadonlySet<RoomId> = new Set(['heron-island']);
 
 export const hasOwnFight = (roomId: RoomId): boolean => OWN_FIGHT.has(roomId);
+
+/** Whether this heir has rested in this room, by the save of magic/. */
+export const restedAt = ({ generation, systems }: KingdomSave, roomId: RoomId): boolean =>
+	(systems.magic as { rested?: Record<RoomId, number> } | undefined)?.rested?.[roomId] === generation;
 
 /** Whether the doors of a room may slam: out in the wild, with nobody living there, no guardian, no tank and nothing being taught. */
 export function mayAmbush(roomId: RoomId, stateId: RoomStateId): boolean {

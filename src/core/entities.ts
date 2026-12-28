@@ -148,6 +148,8 @@ export class Entities {
 	washed: ((at: { x: number; z: number }) => { x: number; z: number }) | null = null;
 	/** What the follow camera frames beside the heir, and how, while something bigger than a fight goes on. camera/ eases to it, and back once it is null. */
 	view: View | null = null;
+	/** How a room with something great to see is framed instead of the usual way, from the first frame in it. Play goes on in it as in any other: `view` goes first. Written by world/. */
+	outlook: View | null = null;
 	/** Something in this room has noticed the heir, or a shot is still in the air. Written by enemies/ each step. */
 	foesAwake = false;
 	/** Something is more pressing than getting about: nothing can be used, no prompt shows, and the heir never hits their stride. Any system may set it. */

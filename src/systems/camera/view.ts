@@ -1,7 +1,7 @@
 import type { View } from '@core/entities';
 import type { Vec2 } from '@core/types';
 import { blendPose, type CameraPose } from './cinematic';
-import { DUEL_RANGE, frameDuel, WIDEST } from './duel';
+import { type Clear, DUEL_RANGE, frameDuel, WIDEST } from './duel';
 import { RIG } from './framing';
 
 /** Seconds to go over to a view, and to come back from it. */
@@ -17,12 +17,12 @@ const OUTSIDE = 1.2;
 const SEEN = 0.8;
 
 /** Where the camera should be for a `view`, with the heir and what is beside them both in the picture, and no more of what lies outside the room than it must. */
-export function viewPose(view: View, heir: Vec2, aspect: number, roomWidth = Infinity): CameraPose {
+export function viewPose(view: View, heir: Vec2, aspect: number, roomWidth = Infinity, clear?: Clear): CameraPose {
 	const { pitchDeg, distance, beside } = view;
 	// `frameDuel` lets go of a guardian that is far off. This is wanted from any distance, so it is given it no further away than that.
 	const reach = beside && Math.sqrt(Math.max(0, DUEL_RANGE ** 2 - (beside.z - heir.z) ** 2));
 	const near = beside && { ...beside, x: heir.x + Math.max(-reach!, Math.min(reach!, beside.x - heir.x)) };
-	const at = frameDuel({ x: heir.x + view.lead, z: view.z }, heir, near ?? { ...heir, height: 2, half: 1 }, { pitchDeg, distance, fovDeg: RIG.fovDeg }, aspect);
+	const at = frameDuel({ x: heir.x + view.lead, z: view.z }, heir, near ?? { ...heir, height: 2, half: 1 }, { pitchDeg, distance, fovDeg: RIG.fovDeg }, aspect, clear);
 	const wide = Math.tan((RIG.fovDeg * Math.PI) / 360) * aspect;
 	const ahead = beside && view.ahead;
 	// Pulled out until both fit with the heir no further out than that, if it can be.
@@ -41,10 +41,10 @@ export class Viewing {
 	private pose: CameraPose | null = null;
 	private k = 0;
 
-	/** The follow pose this frame, given the usual one. */
-	blend(usual: CameraPose, view: View | null, heir: Vec2, aspect: number, dt: number, roomWidth?: number): CameraPose {
+	/** The follow pose this frame, given the usual one. `outlook`: this is how the room is always seen, so nothing swings over to it, and the heir stays in this part of the screen. */
+	blend(usual: CameraPose, view: View | null, heir: Vec2, aspect: number, dt: number, roomWidth?: number, outlook?: Clear): CameraPose {
 		if (view) {
-			const want = viewPose(view, heir, aspect, roomWidth);
+			const want = viewPose(view, heir, aspect, roomWidth, outlook);
 			if (!this.pose) this.pose = want;
 			else {
 				const near = 1 - Math.exp(-FOCUS_RATE * dt);
@@ -54,7 +54,7 @@ export class Viewing {
 				this.pose = { focus, pitchDeg, distance };
 			}
 		}
-		this.k = Math.min(1, Math.max(0, this.k + (view ? dt / OVER : -dt / BACK)));
+		this.k = view && outlook ? 1 : Math.min(1, Math.max(0, this.k + (view ? dt / OVER : -dt / BACK)));
 		if (this.k === 0) this.pose = null;
 		return this.pose ? blendPose(usual, this.pose, this.k * this.k * (3 - 2 * this.k)) : usual;
 	}

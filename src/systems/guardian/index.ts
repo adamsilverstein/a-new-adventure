@@ -1,5 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Mesh, Vector3 } from 'three';
+import { lifeOf } from '@core/life';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, HitInfo } from '@core/entities';
 import type { GuardianMemory } from '@core/kingdom';
@@ -1146,6 +1147,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				void loadTrollKit();
 				heirDown = false;
 				smashed.clear();
+				for (const id of lifeOf(c.kingdom).smashed) smashed.add(id);
 			});
 			c.bus.on('breakable:smashed', ({ id, roomId }) => {
 				smashed.add(id);

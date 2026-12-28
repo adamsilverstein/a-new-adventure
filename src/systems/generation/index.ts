@@ -1,6 +1,7 @@
 import { atAge, lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAdded } from '@core/danger';
+import { forgetLife, lifeOf, mendLife, type Place } from '@core/life';
 import { FALL_SECONDS, FALL_SLOW } from '@core/fall';
 import { registerStrings, t } from '@core/strings';
 import type { Grudge, HeirGift, RegionEvent } from '@core/kingdom';
@@ -12,12 +13,15 @@ import { createHome, HOME_STRINGS } from './home';
 import { HEIRLOOM, STRINGS, guardianForms, heirNote, sealsBrokenBy, tellTurn } from './notes';
 import { SHORT_STRINGS, openingOf, shortNote } from './notes-short';
 import { planHandoff } from './region';
+import { resumePoint, type Resumed } from '../world/rooms/resume';
 import { familyTale, TALE_SEAL, TALE_STRINGS } from './tale';
 import { GUARDIAN_ROOMS, ageFor, emptyDeeds, guardianDeed, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
 import { STASH_STRINGS, createStashes } from './stashes';
 
 /** Game seconds from death to the handoff: 1.85 on the clock, as the fall plays in slow motion. The 3 s generation card follows, well under the 10 s budget. */
 export const HANDOFF_DELAY_S = FALL_SECONDS * FALL_SLOW;
+/** Seconds a room a closed tab came back to must hold before it counts as safe to come back to again (#830). */
+const HOLDS_S = 2;
 
 /** The next heir, decided the moment the last one dies so a reload can't reroll it. */
 interface Handoff {
@@ -120,6 +124,15 @@ export function createGenerationSystem(): GameSystem {
 	/** Generation waiting on the player's "Continue as <heir>" (`run:continue`), or null. */
 	let awaitingContinue: number | null = null;
 	let saveNextStep = false;
+	/** The room a closed tab was to come back to couldn't be shown: start in the village instead, at the next step. */
+	let astray = false;
+	/** The heir's card is up. */
+	let card = false;
+	/** When a room a closed tab came back to counts as holding, or null. */
+	let holdsAt: number | null = null;
+	/** Where the heir came into this room, and where a closed tab would have come back to before that (#830). */
+	let here: Place | null = null;
+	let before: Place | null = null;
 	let stashes: ReturnType<typeof createStashes>;
 	let home: ReturnType<typeof createHome>;
 
@@ -142,13 +155,19 @@ export function createGenerationSystem(): GameSystem {
 			.map(([id]) => id);
 	}
 
-	function startRun(): void {
+	function startRun(resumed: Resumed | null = null): void {
+		if (!resumed) forgetLife(ctx.kingdom);
+		const life = lifeOf(ctx.kingdom);
+		if (!card) life.begun = true;
+		ctx.kingdom.tries = resumed ? ctx.kingdom.tries + 1 : 0;
+		holdsAt = resumed ? ctx.time.elapsed + HOLDS_S : null;
+		here = before = null;
 		const save = ctx.kingdom.get();
 		swarmsFought.clear();
 		// A new heir's run is empty; after a reload it picks up where the save left it.
 		runStartS = ctx.time.elapsed - runSoFar().playedS;
 		started = true;
-		ctx.bus.emit('run:started', { runId: `g${save.generation}-r${++runSeq}`, generation: save.generation, heirName: save.heir.name });
+		ctx.bus.emit('run:started', { runId: `g${save.generation}-r${++runSeq}`, generation: save.generation, heirName: save.heir.name, ...(resumed && { resumed }) });
 	}
 
 	/** Coins this heir has brought home, with those in the pouch, and the seals they broke. */
@@ -399,6 +418,7 @@ export function createGenerationSystem(): GameSystem {
 			// A deed saved before a field was added still reads whole.
 			for (const [roomId, d] of Object.entries(deeds())) deeds()[roomId] = { ...emptyDeeds(), ...d };
 			if (slice.run !== undefined) slice.run = readRun(slice.run);
+			mendLife(c.kingdom);
 			c.bus.on('kingdom:saved', () => void (unsaved = false));
 			// Smashing and fighting don't save on their own, and a reload should keep them: save on the way out, as loot/ does.
 			// Only what this tab did since its last save. A tab left hidden doesn't step, so closing it
@@ -447,14 +467,18 @@ export function createGenerationSystem(): GameSystem {
 				// M1 saves and fresh kingdoms have no look yet; it's deterministic, so writing it late changes nothing.
 				if (!save.heir.look) c.kingdom.update((s) => void (s.heir.look = lookFor(s.seed, s.generation, ageFor(s.generation))));
 				const begin = () => {
-					announceGeneration();
-					announceChanges(applied);
+					// The same life goes on: no card, and nothing new to tell.
+					const back = slice.untold ? null : resumePoint(c);
+					if (!back) {
+						announceGeneration();
+						announceChanges(applied);
+					}
 					if (slice.untold) {
 						delete slice.untold;
 						c.kingdom.save();
 					}
 					stashes.resume();
-					startRun();
+					startRun(back);
 				};
 				// The title (#580) reads the save this has just brought up to date, and play waits for it.
 				if (c.options.title) c.bus.on('title:closed', begin);
@@ -462,8 +486,9 @@ export function createGenerationSystem(): GameSystem {
 			});
 
 			// A cracked wall also reports wall:broken; count it once. Brambles weigh less (see BRAMBLES_PER_SMASH).
-			c.bus.on('breakable:smashed', ({ roomId, kind }) => {
+			c.bus.on('breakable:smashed', ({ id, roomId, kind }) => {
 				if (behindCard()) return;
+				lifeOf(c.kingdom).smashed.push(id);
 				if (kind === 'bramble') deedsIn(roomId).brambles++;
 				else if (kind !== 'cracked-wall') deedsIn(roomId).smashed++;
 			});
@@ -484,11 +509,34 @@ export function createGenerationSystem(): GameSystem {
 				const roomId = c.entities.currentRoomId;
 				if (roomId && !behindCard()) deedsIn(roomId).burned++;
 			});
-			c.bus.on('room:entered', ({ roomId }) => {
+			c.bus.on('room:entered', ({ roomId, doorId, spawn }) => {
 				if (behindCard()) return;
+				const life = lifeOf(c.kingdom);
+				before = life.at;
+				life.at = here = { roomId, doorId, x: spawn.x, z: spawn.z };
+				if (!life.visited.includes(roomId)) life.visited.push(roomId);
 				deedsIn(roomId).visited = true;
 				if (ROOMS[roomId]?.area === 'river' && slice.riverReachedIn == null) slice.riverReachedIn = c.kingdom.get().generation;
 			});
+			c.bus.on('generation:started', () => void (card = true));
+			c.bus.on('intro:finished', () => {
+				card = false;
+				if (!started) return;
+				lifeOf(c.kingdom).begun = true;
+				c.kingdom.save();
+			});
+			c.bus.on('run:continue', () => void (card = false));
+			// A closed tab gets nobody out of a fight that holds them: they come back to the room before, and it starts over (#830).
+			const holdBack = (on: boolean) => {
+				if (behindCard()) return;
+				lifeOf(c.kingdom).at = on ? before : here;
+				c.kingdom.save();
+			};
+			c.bus.on('guardian:encountered', ({ disposition }) => void (disposition !== 'friendly' && holdBack(true)));
+			c.bus.on('guardian:resolved', ({ roomId }) => void (roomId === here?.roomId && holdBack(false)));
+			c.bus.on('surprise:started', ({ event }) => void (event === 'ambush' && holdBack(true)));
+			c.bus.on('surprise:ended', ({ event, roomId }) => void (event === 'ambush' && roomId === c.entities.currentRoomId && holdBack(false)));
+			c.bus.on('run:astray', () => void (astray = true));
 			// A guardian's outcome is a deed in its room and the rooms that answer it (GUARDIAN_ROOMS).
 			c.bus.on('guardian:resolved', ({ guardianId, roomId, outcome }) => {
 				const deed = guardianDeed(outcome);
@@ -567,6 +615,14 @@ export function createGenerationSystem(): GameSystem {
 			c.debug.expose('changeableRooms', () => changeableRooms().map((r) => r.id));
 		},
 		update() {
+			if (astray) {
+				astray = false;
+				startRun();
+			}
+			if (holdsAt !== null && ctx.time.elapsed >= holdsAt && ctx.entities.currentRoomId) {
+				holdsAt = null;
+				ctx.kingdom.tries = 0;
+			}
 			if (saveNextStep) {
 				saveNextStep = false;
 				ctx.kingdom.save();

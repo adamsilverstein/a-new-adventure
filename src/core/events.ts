@@ -15,7 +15,10 @@ export type SurpriseKind = 'ambush' | 'ebb' | 'traveller' | 'runaway';
  */
 export interface GameEvents {
 	// Run and generation lifecycle (owner: generation/)
-	'run:started': { runId: string; generation: number; heirName: string };
+	/** `resumed`: the same life goes on after a closed tab or a reload (#830), in this room, with these hearts. */
+	'run:started': { runId: string; generation: number; heirName: string; resumed?: { roomId: RoomId; doorId: string | null; at: { x: number; z: number }; hearts: number } };
+	/** The room a closed tab was to come back to can't be shown (owner: world/). generation/ then starts the heir in the village, and loot/ leaves their pouch where they were. */
+	'run:astray': { roomId: RoomId };
 	'run:ended': { runId: string; cause: 'died' | 'banked' | 'quit'; durationMs: number };
 	'generation:started': { generation: number; heirName: string; changedRooms: RoomId[] };
 	'intro:finished': { generation: number };
@@ -109,7 +112,8 @@ export interface GameEvents {
 	'waystone:lit': { waystoneId: string; roomId: RoomId; generation: number };
 
 	// Rooms (owner: world/)
-	'room:entered': { roomId: RoomId; stateId: RoomStateId; fromRoomId: RoomId | null; doorId: string | null; spawn: Vec3 };
+	/** `resumed`: a closed tab came back to it, so it is no new visit (#830). */
+	'room:entered': { roomId: RoomId; stateId: RoomStateId; fromRoomId: RoomId | null; doorId: string | null; spawn: Vec3; resumed?: true };
 	'room:exited': { roomId: RoomId };
 	/** Request (owner: settings/): lead the heir to this door, prop or guardian's spawn in the room they are in, or null to stop. world/ draws the star (#571). */
 	'goal:point': { target: { doorId: string } | { propId: string } | { spawnId: string } | null };

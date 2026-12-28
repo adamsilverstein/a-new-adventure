@@ -46,10 +46,10 @@ function setup(storage = new MemoryStorage()) {
 		heir,
 		kingdom,
 		entities,
-		enter(roomId: string) {
+		enter(roomId: string, resumed?: true) {
 			bus.emit('room:exited', { roomId: '' });
 			entities.currentRoomId = roomId;
-			bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 }, ...(resumed && { resumed }) });
 		},
 		run(seconds: number) {
 			for (let t = 0; t < seconds; t += 1 / 60) system.update!(1 / 60);
@@ -568,5 +568,51 @@ describe('a runaway due where it can hardly run', () => {
 		next();
 		g.enter('mossy-bridge');
 		expect(g.ready).toEqual(['mossy-bridge']);
+	});
+});
+
+describe('a closed tab (#830)', () => {
+	const state = (g: ReturnType<typeof setup>) => g.kingdom.slice<SurprisesSlice>('surprises', () => ({}) as SurprisesSlice);
+
+	it('in an ambush leaves it still to come, and not in the room they come back to', () => {
+		const storage = new MemoryStorage();
+		const g = setup(storage);
+		walkTo(g);
+		g.run(SURPRISE.quiet + SURPRISE.dread + 1);
+		expect(g.log).toContain('shut');
+		const again = setup(storage);
+		again.enter('thorn-maze', true);
+		again.run(SURPRISE.quiet + SURPRISE.dread + 1);
+		expect(again.log).toEqual([]);
+		again.enter('mushroom-ring');
+		again.run(SURPRISE.quiet + SURPRISE.dread + 1);
+		expect(again.log).toContain('shut');
+	});
+
+	it('after an ambush brings no second one', () => {
+		const storage = new MemoryStorage();
+		const g = setup(storage);
+		walkTo(g);
+		g.run(SURPRISE.quiet + SURPRISE.dread + 1);
+		g.enter('thorn-maze');
+		g.kingdom.save();
+		expect(state(g).sprung).toBeUndefined();
+		const again = setup(storage);
+		for (const [i, roomId] of ['thorn-maze', 'mushroom-ring', 'woodcutter-camp'].entries()) {
+			again.enter(roomId, i === 0 || undefined);
+			again.run(SURPRISE.quiet + SURPRISE.dread + 1);
+		}
+		expect(again.log).toEqual([]);
+	});
+
+	it('counts the room they come back to once', () => {
+		const storage = new MemoryStorage();
+		const g = setup(storage);
+		g.enter('thorn-maze');
+		g.kingdom.save();
+		const { rooms } = state(g);
+		const again = setup(storage);
+		again.enter('thorn-maze', true);
+		expect(state(again).rooms).toBe(rooms);
 	});
 });

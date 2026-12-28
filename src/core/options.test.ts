@@ -32,4 +32,11 @@ describe('parseOptions', () => {
 		// A release build ignores the flag and always steps.
 		expect(parseOptions('?quality=0', false, false).quality).toBe('auto');
 	});
+
+	it('comes back to a closed tab\'s room for every player, and in the Playwright build only when asked (#830)', () => {
+		expect(parseOptions('', true, false).resume).toBe(true);
+		expect(parseOptions('?resume=0', false, false).resume).toBe(true);
+		expect(parseOptions('', true, true).resume).toBe(false);
+		expect(parseOptions('?resume=1', true, true).resume).toBe(true);
+	});
 });

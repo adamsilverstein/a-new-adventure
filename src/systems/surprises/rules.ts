@@ -48,6 +48,8 @@ export interface SurprisesSlice {
 	rooms: number;
 	done: boolean;
 	last: { event: SurpriseKind; roomId: RoomId } | null;
+	/** An ambush is on, and this is what `last` and `met` held before it: after a closed tab it is still to come (#830). */
+	sprung?: { last: SurprisesSlice['last']; met: number | undefined };
 	/** The last traveller met. They outlive the heir who met them. */
 	traveller?: TravellerRecord | null;
 	/** The life each kind was last met in. */

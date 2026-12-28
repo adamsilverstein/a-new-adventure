@@ -1,4 +1,5 @@
 import type { Group, Mesh } from 'three';
+import { lifeOf } from '@core/life';
 import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAmbusher } from '@core/danger';
 import type { HitInfo } from '@core/entities';
@@ -134,6 +135,11 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	/** Spawn points killed this run, so walking back into a room doesn't refill it. */
 	const killed = new Set<string>();
 	let killedRunId = '';
+	/** An ambush's own aren't kept past a closed tab: it starts over (#830). */
+	const beaten = (spawnKey: string): void => {
+		killed.add(spawnKey);
+		if (!isAmbusher(spawnKey)) lifeOf(ctx.kingdom).beaten.push(spawnKey);
+	};
 	/**
 	 * Brambles broken this run, as `roomId:propId`. world/ keeps brambles per run, not in
 	 * `kingdom.rooms[room].cleared`, so enemies track them too: a hedge broken and left
@@ -236,7 +242,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				},
 				onDeath: (hit) => {
 					brain.state = 'dead';
-					killed.add(enemy.spawnKey);
+					beaten(enemy.spawnKey);
 					// Before the body is thrown, so the cape lifts off where it stood.
 					const home = comesHome(enemy);
 					const cape = home ? enemy.view.loosen?.() : null;
@@ -464,7 +470,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					},
 					onDeath: (hit) => {
 						killSwarmMember(swarm, i);
-						killed.add(memberId);
+						beaten(memberId);
 						removeCritter(group, i, hit);
 					},
 				}),
@@ -656,6 +662,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					killed.clear();
 					smashedBrambles.clear();
 					killedRunId = c.run.runId;
+					// What this heir did before a closed tab. Empty for a new one.
+					const life = lifeOf(c.kingdom);
+					for (const id of life.beaten) killed.add(id);
+					for (const id of life.smashed) smashedBrambles.add(id);
 				}
 				const room = ROOMS[roomId];
 				const state = room?.states[stateId] ?? room?.states.base;

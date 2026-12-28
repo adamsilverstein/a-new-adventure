@@ -478,9 +478,11 @@ export function createEbbSystem(): GameSystem {
 				'ebb.took': 'The river takes back its bed, but not its gold.',
 				'ebb.back': 'The river has come back.',
 			});
-			c.bus.on('room:entered', ({ roomId, stateId }) => {
+			c.bus.on('room:entered', ({ roomId, stateId, resumed }) => {
 				if (!EBB_ROOMS[roomId]) return;
 				const s = slice();
+				// This visit was counted before the tab closed (#830).
+				if (resumed && s.seen[roomId]) s.seen[roomId]--;
 				const { generation } = c.kingdom.get();
 				const now = due(s, roomId, generation);
 				s.seen[roomId] = (s.seen[roomId] ?? 0) + 1;

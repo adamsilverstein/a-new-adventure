@@ -18,6 +18,11 @@ export interface GameOptions {
 	renderer: 'webgl' | 'none';
 	/** ?room=id - start in this room instead of the village (debugging). */
 	room: string | null;
+	/**
+	 * ?resume=1 or ?resume=0 - whether a closed tab or a reload comes back to the same room (#830). Always for a player; the
+	 * Playwright build starts in the village unless asked, as most specs that reload expect.
+	 */
+	resume: boolean;
 	/** ?debug=1 - show debug helpers (physics wireframes, fps) where systems support it. */
 	debug: boolean;
 	/**
@@ -49,6 +54,7 @@ export function parseOptions(search: string, allowTestFlags = TEST_FLAGS_ENABLED
 		fresh: flag('fresh'),
 		renderer: p.get('renderer') === 'none' ? 'none' : 'webgl',
 		room: p.get('room'),
+		resume: p.has('resume') ? flag('resume') : !e2eBuild,
 		debug: flag('debug'),
 		air: flag('air'),
 		quality: parseQuality(p.get('quality'), e2eBuild),

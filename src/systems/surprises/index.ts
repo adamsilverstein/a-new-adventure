@@ -152,6 +152,7 @@ export function createSurprisesSystem(): GameSystem {
 		const { roomId } = a;
 		const s = slice();
 		s.done = true;
+		s.sprung = { last: s.last, met: s.met?.ambush };
 		s.last = { event: 'ambush', roomId };
 		// Saved now, so a reload in the middle of it isn't a second one.
 		ctx.kingdom.save();
@@ -175,6 +176,7 @@ export function createSurprisesSystem(): GameSystem {
 			stage?.birds('back', here(), ROOMS[roomId]!.size);
 		} else stage?.clear();
 		if (!shut) return ctx.bus.emit('surprise:called-off', { event: 'ambush', roomId });
+		delete slice().sprung;
 		ctx.bus.emit('doors:shut', { roomId, shut: false });
 		if (won) {
 			ctx.bus.emit('heal:request', { amount: SURPRISE.heal, sourceId: 'surprise:ambush' });
@@ -286,16 +288,26 @@ export function createSurprisesSystem(): GameSystem {
 			registerStrings(TRAVELLER_STRINGS);
 			registerStrings(RUNAWAY_STRINGS);
 			const thief = (runaway = createRunaway(c, slice, held, () => stage));
-			c.bus.on('room:entered', ({ roomId, stateId }) => {
+			c.bus.on('room:entered', ({ roomId, stateId, resumed }) => {
 				traveller.enter(roomId, stateId);
 				thief.enter(roomId, stateId);
 				armed = null;
 				quiet = stayed = cramped = 0;
 				// Whoever walks on has read it.
 				reading = 0;
-				if (!mayAmbush(roomId, stateId)) return;
 				const s = slice();
+				// A closed tab got nobody out of an ambush (#830): they are in the room before it, and it is still to come.
+				if (resumed && s.sprung) {
+					const { last, met } = s.sprung;
+					Object.assign(s, { done: false, last, met: { ...s.met, ambush: met } });
+					delete s.sprung;
+					return;
+				}
+				delete s.sprung;
+				if (!mayAmbush(roomId, stateId)) return;
 				if (s.done) return;
+				// This visit was counted before the tab closed.
+				if (resumed && s.rooms > 0) s.rooms--;
 				const save = c.kingdom.get();
 				const owed = !!s.traveller?.helped && s.traveller.repaid === null;
 				let next = pickSurprise(save.seed, save.generation, s.last?.event ?? null, s.met, owed);

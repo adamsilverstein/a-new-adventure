@@ -1,3 +1,4 @@
+import { resumePoint } from '../world/rooms/resume';
 import type { GameContext, GameSystem } from '@core/context';
 import { isAdded } from '@core/danger';
 import type { GameEvents } from '@core/events';
@@ -67,6 +68,8 @@ export function createLootSystem(): GameSystem {
 	let offBank: (() => void) | null = null;
 	let offGive: (() => void) | null = null;
 	let slice: LootSlice;
+	/** A closed tab's pouch, waiting in `slice.carried` for the run to go on (#830). */
+	let kept = false;
 	/** `HeirMods.relicBonus` as of the last `magic:changed`. */
 	let relicBonus = 1;
 	/** Every `pouch:spend` requestId that paid this session, so a repeat can't pay twice. */
@@ -290,6 +293,7 @@ export function createLootSystem(): GameSystem {
 	/** Keep `slice.carried` current, so a reload or a crash after any save leaves the pouch behind. */
 	function trackCarried(): void {
 		// Gold on a bare river bed is nobody's until it is picked up: a reload leaves it to the river, as walking out does.
+		if (kept) return;
 		const total = ctx.run.pouch + coins.value - (river ? coins.riverValue(river.bed) : 0);
 		const heir = ctx.entities.player;
 		if (total <= 0) {
@@ -396,14 +400,27 @@ export function createLootSystem(): GameSystem {
 			c.bus.on('cinematic:started', () => void (sack.hidden = true));
 			c.bus.on('cinematic:ended', () => void (sack.hidden = false));
 			// A reset or new run mid-cinematic never sees its ended event; don't leave the sack hidden.
-			c.bus.on('kingdom:reset', () => void (sack.hidden = false));
-			c.bus.on('run:started', () => {
+			c.bus.on('kingdom:reset', () => {
+				sack.hidden = false;
+				kept = false;
+			});
+			c.bus.on('run:astray', () => {
+				c.run.pouch = 0;
+				leaveCarried();
+			});
+			c.bus.on('run:started', ({ resumed }) => {
+				// Should they start in the village after all, the pouch lies where they were.
+				if (resumed) c.run.pouch = slice.carried?.coins ?? 0;
+				else if (kept) leaveCarried();
+				kept = false;
 				sack.hidden = false;
 				heirDown = false;
 				fallen = null;
 			});
 			slice = c.kingdom.slice<LootSlice>('loot', newSlice);
-			leaveCarried();
+			// Unless this heir comes back to where they were, pouch and all (#830).
+			if (resumePoint(c)) kept = true;
+			else leaveCarried();
 			const onVisibility = () => document.visibilityState === 'hidden' && onHide();
 			if (typeof window !== 'undefined') {
 				window.addEventListener('pagehide', onHide);

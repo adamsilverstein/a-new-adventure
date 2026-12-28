@@ -6,6 +6,7 @@ import { floorPlan, groundInput } from './floor-plan';
 import { type Body, prepareGround } from './living';
 import { advanceWind, WIND } from '@art/wind';
 import type * as RiverKit from '@art/kit/river/index';
+import { lifeOf } from '@core/life';
 import type { GameEvents } from '@core/events';
 import type { GameContext, GameSystem } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
@@ -136,12 +137,31 @@ export function createWorldSystem(): GameSystem {
 	}
 
 	/** Start a run in a room, waiting for the river kit first if it's a river room (a dev or spec start) and the kit is on its way. */
-	function startIn(roomId: RoomId): void {
-		if (ROOMS[roomId]?.area !== 'river' || river || !RIVER_OPEN) return enterRoom(roomId, null, true);
+	function startIn(roomId: RoomId, back?: GameEvents['run:started']['resumed']): void {
+		const enter = () => (back ? comeBack(back) : enterRoom(roomId, null, true));
+		if (ROOMS[roomId]?.area !== 'river' || river || !RIVER_OPEN) return enter();
 		const run = runs;
 		void loadRiver().then(() => {
-			if (run === runs) enterRoom(roomId, null, true);
+			if (run === runs) enter();
 		});
+	}
+
+	/** Put an heir back where a closed tab left them (#830). A room that can't be shown must not lock anyone in, so then the run starts over in the village. */
+	function comeBack({ roomId, doorId, at }: NonNullable<GameEvents['run:started']['resumed']>): void {
+		try {
+			enterRoom(roomId, doorId, true, at, true);
+		} catch (err) {
+			console.warn(`Room ${roomId} failed to load`, err);
+			try {
+				built?.dispose();
+			} catch {
+				// Half built, so there may be nothing whole to clear away.
+			}
+			built = null;
+			room = null;
+			ctx.entities.currentRoomId = null;
+			ctx.bus.emit('run:astray', { roomId });
+		}
 	}
 
 	/** Show the coins given at work: the house a step at a time, its lights one after another, then the lamps. The first change comes with the first coin (#749). */
@@ -180,7 +200,7 @@ export function createWorldSystem(): GameSystem {
 	 * `newRun`: the heir starts here rather than walking in, so there is no `fromRoomId`.
 	 * `at`: where the heir appears when they come by waystone rather than a door.
 	 */
-	function enterRoom(roomId: RoomId, viaDoor: string | null, newRun = false, at?: { x: number; z: number }): void {
+	function enterRoom(roomId: RoomId, viaDoor: string | null, newRun = false, at?: { x: number; z: number }, resumed = false): void {
 		const def = ROOMS[roomId];
 		if (!def) throw new Error(`Unknown room ${roomId}`);
 		const fromRoomId = newRun ? null : (room?.id ?? null);
@@ -252,7 +272,7 @@ export function createWorldSystem(): GameSystem {
 			solids: state.blocks.filter((b) => b.kind !== 'gap' && b.kind !== 'water' && b.kind !== 'plank'),
 		});
 		if (transition) fade = 1;
-		ctx.bus.emit('room:entered', { roomId, stateId: record.stateId, fromRoomId, doorId: viaDoor, spawn });
+		ctx.bus.emit('room:entered', { roomId, stateId: record.stateId, fromRoomId, doorId: viaDoor, spawn, ...(resumed && { resumed }) });
 		// Walked out past the family's chest: its picture, once a life, over the way back (#726).
 		if (door?.to === START_ROOM && fromRoomId === START_ROOM && !chestPassed && !inheritedOpenedThisRun && !ctx.kingdom.get().inheritedChest.opened) {
 			chestPassed = true;
@@ -655,17 +675,23 @@ export function createWorldSystem(): GameSystem {
 			});
 			c.bus.on('home:return', () => enterRoom(START_ROOM, null, false, HOME_STEP));
 			c.bus.on('waystone:travel', ({ from, to }) => travel(from, to));
-			c.bus.on('run:started', () => {
+			c.bus.on('run:started', ({ resumed }) => {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.
 				cinematics.clear();
 				smashedThisRun.clear();
 				inheritedOpenedThisRun = chestPassed = false;
+				if (resumed) {
+					const { smashed, visited } = lifeOf(c.kingdom);
+					for (const id of smashed) smashedThisRun.add(id);
+					c.run.roomsVisited.push(...visited);
+					chestPassed = visited.length > 1;
+				}
 				// A stag reached or a seal broken before the waystones existed lights them now.
 				lightWaystones();
 				runs++;
 				// The title card is behind us: fetch the river kit now, long before a heir can walk to the river.
 				if (RIVER_OPEN) void loadRiver();
-				startIn(c.options.room && ROOMS[c.options.room] ? c.options.room : START_ROOM);
+				startIn(resumed?.roomId ?? (c.options.room && ROOMS[c.options.room] ? c.options.room : START_ROOM), resumed);
 			});
 
 			if (typeof document !== 'undefined') {

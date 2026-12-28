@@ -6,6 +6,7 @@ import { Debug } from '@core/debug';
 import { Entities, newRunState } from '@core/entities';
 import type { GameEvents } from '@core/events';
 import { KINGDOM_SAVE_VERSION, KingdomStore } from '@core/kingdom';
+import { lifeOf } from '@core/life';
 import { MemoryStorage } from '@core/storage';
 import { lookFor } from '@art/index';
 import { ROOMS, canReach, changeableRooms, spawnsIn, thiefSpawn } from '../world/rooms';
@@ -15,7 +16,7 @@ import type { RoomDeeds } from './rules';
 
 const DT = 1 / 60;
 
-function setup(storage = new MemoryStorage(), { title = false } = {}) {
+function setup(storage = new MemoryStorage(), { title = false, resume = false } = {}) {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(storage, bus, 'test', 5);
 	const entities = new Entities();
@@ -25,7 +26,7 @@ function setup(storage = new MemoryStorage(), { title = false } = {}) {
 	bus.onAny((type, payload) => log.push({ type, payload }));
 	bus.on('run:started', ({ runId }) => Object.assign(run, newRunState(run.runsThisSession + 1), { runId }));
 	const debug = new Debug();
-	const ctx = { bus, kingdom, entities, run, time, debug, overlay: null, options: { title } } as unknown as GameContext;
+	const ctx = { bus, kingdom, entities, run, time, debug, overlay: null, options: { title, resume } } as unknown as GameContext;
 	const system = createGenerationSystem();
 	system.init(ctx);
 	const step = (seconds: number) => {
@@ -808,5 +809,102 @@ describe('the letter of an heir robbed by their killer (#638)', () => {
 		next.bus.emit('game:ready', { seed: 5 });
 		expect(next.kingdom.get().history[0]).toMatchObject({ letter: letter(s), coinsLost: 3 });
 		expect(next.kingdom.get().inheritedChest.note!.text).toBe(letter(s));
+	});
+});
+
+describe('a closed tab (#830)', () => {
+	const spawn = { x: 0, y: 0, z: 0 };
+	const enter = (s: ReturnType<typeof setup>, roomId: string) => {
+		s.entities.currentRoomId = roomId;
+		s.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: ROOMS[roomId]!.doors[0]!.id, spawn });
+	};
+	/** An heir past their card, in the chapel by way of the village. */
+	function out(storage = new MemoryStorage()) {
+		const s = setup(storage, { resume: true });
+		s.bus.emit('game:ready', { seed: 5 });
+		s.bus.emit('intro:finished', { generation: 1 });
+		for (const roomId of ['village', 'chapel']) enter(s, roomId);
+		lifeOf(s.kingdom).hearts = 1.5;
+		s.kingdom.save();
+		return s;
+	}
+	const back = (s: ReturnType<typeof setup>) => {
+		const next = setup(s.storage, { resume: true });
+		next.bus.emit('game:ready', { seed: 5 });
+		return next;
+	};
+
+	it('comes back to the room and the hearts of the same life, with no card', () => {
+		const next = back(out());
+		expect(next.types()).not.toContain('generation:started');
+		expect(next.of('run:started')).toMatchObject([{ generation: 1, resumed: { roomId: 'chapel', hearts: 1.5 } }]);
+	});
+
+	it('shows a card that was never read again', () => {
+		const s = setup(undefined, { resume: true });
+		s.bus.emit('game:ready', { seed: 5 });
+		enter(s, 'village');
+		lifeOf(s.kingdom).hearts = 3;
+		s.kingdom.save();
+		expect(back(s).types()).toContain('generation:started');
+	});
+
+	it('starts a guardian\'s fight or an ambush over, from the room before it', () => {
+		const fights: [(s: ReturnType<typeof setup>) => void, (s: ReturnType<typeof setup>) => void][] = [
+			[
+				(s) => s.bus.emit('guardian:encountered', { guardianId: 'old-stag', roomId: 'guardian-glade', disposition: 'hostile', generation: 1 }),
+				(s) => s.bus.emit('guardian:resolved', { guardianId: 'old-stag', roomId: 'guardian-glade', outcome: 'spared', generation: 1 }),
+			],
+			[
+				(s) => s.bus.emit('surprise:started', { event: 'ambush', roomId: 'guardian-glade', generation: 1 }),
+				(s) => s.bus.emit('surprise:ended', { event: 'ambush', roomId: 'guardian-glade', generation: 1, won: true }),
+			],
+		];
+		for (const [begin, over] of fights) {
+			const s = out();
+			enter(s, 'guardian-glade');
+			begin(s);
+			expect(back(s).of('run:started')[0]!.resumed!.roomId).toBe('chapel');
+			const won = out();
+			enter(won, 'guardian-glade');
+			begin(won);
+			over(won);
+			expect(back(won).of('run:started')[0]!.resumed!.roomId).toBe('guardian-glade');
+		}
+	});
+
+	it('hands over to the next heir after a death, in the village and with their card', () => {
+		const s = out();
+		s.bus.emit('player:died', died('chapel'));
+		s.step(DT);
+		const next = back(s);
+		expect(next.kingdom.get().generation).toBe(2);
+		expect(next.types()).toContain('generation:started');
+		expect(next.of('run:started')[0]!.resumed).toBeUndefined();
+	});
+
+	it('starts in the village when the room can\'t be shown', () => {
+		const next = back(out());
+		next.bus.emit('run:astray', { roomId: 'chapel' });
+		next.step(DT);
+		expect(next.of('run:started')).toHaveLength(2);
+		expect(next.of('run:started')[1]!.resumed).toBeUndefined();
+		expect(lifeOf(next.kingdom).at).toBeNull();
+	});
+
+	it('gives up on a room that closes the tab three times in a row, but not on one that holds', () => {
+		let s = out();
+		for (let i = 0; i < 3; i++) {
+			s = back(s);
+			expect(s.of('run:started')[0]!.resumed).toBeDefined();
+		}
+		expect(back(s).of('run:started')[0]!.resumed).toBeUndefined();
+		s = out();
+		for (let i = 0; i < 5; i++) {
+			s = back(s);
+			expect(s.of('run:started')[0]!.resumed).toBeDefined();
+			enter(s, 'chapel');
+			s.step(2.1);
+		}
 	});
 });

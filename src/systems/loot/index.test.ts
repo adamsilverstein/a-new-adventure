@@ -7,6 +7,7 @@ import { Fall } from '@core/fall';
 import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { Rng } from '@core/rng';
+import { lifeOf } from '@core/life';
 import { MemoryStorage } from '@core/storage';
 import { noMods } from '@core/types';
 import { PerspectiveCamera, Scene, Vector3 } from 'three';
@@ -18,7 +19,7 @@ import { enemyLoot, MAGNET } from './tuning';
 const DT = 1 / 60;
 
 /** Pass the previous storage to simulate a page reload. */
-async function setup(storage = new MemoryStorage()) {
+async function setup(storage = new MemoryStorage(), resume = false) {
 	const bus = new EventBus<GameEvents>();
 	const physics = await createPhysics();
 	// A plain floor: top face at y = 0.
@@ -39,6 +40,7 @@ async function setup(storage = new MemoryStorage()) {
 		rng: new Rng(1),
 		debug: new Debug(),
 		time: { fall: new Fall() },
+		options: { resume },
 	} as unknown as GameContext;
 	const loot = createLootSystem();
 	loot.init(ctx);
@@ -397,6 +399,29 @@ describe('loot', () => {
 	});
 
 	describe('a reload mid-run (QA P5)', () => {
+		it('gives the pouch back to an heir who comes back to where they were (#830), and leaves it there if they can\'t', async () => {
+			const first = await setup();
+			first.enter('pot-corridor');
+			first.position.set(3, 0, -1);
+			first.ctx.run.pouch = 36;
+			first.step(1);
+			const at = { roomId: 'pot-corridor', doorId: null, x: 0, z: 0 };
+			Object.assign(lifeOf(first.kingdom), { at, hearts: 2, begun: true });
+			first.kingdom.save();
+
+			const second = await setup(first.storage, true);
+			// The title is up: nothing has started, and nothing is lost.
+			second.step(5);
+			second.kingdom.save();
+			second.bus.emit('run:started', { runId: 'g1-r1', generation: 1, heirName: 'Aldric', resumed: { roomId: 'pot-corridor', doorId: null, at, hearts: 2 } });
+			expect(second.ctx.run.pouch).toBe(36);
+			expect(second.kingdom.get().relics).toEqual([]);
+
+			second.bus.emit('run:astray', { roomId: 'pot-corridor' });
+			expect(second.ctx.run.pouch).toBe(0);
+			expect(second.kingdom.get().relics).toMatchObject([{ roomId: 'pot-corridor', coins: 36 }]);
+		});
+
 		it('leaves the pouch where the heir last stood, for the same heir to recover', async () => {
 			const first = await setup();
 			first.enter('pot-corridor');

@@ -1,5 +1,5 @@
 import { WARNING_ORDER } from '@art/strokes';
-import { AdditiveBlending, type Camera, Color, type Group, Mesh, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, Color, type Group, Mesh, type Object3D, PlaneGeometry, ShaderMaterial } from 'three';
 
 /** How wide the strip is: where the charge can touch the heir's body. */
 const STRIP_WIDE = 3.1;
@@ -128,27 +128,8 @@ void main() {
 	};
 }
 
-const at = new Vector3();
-/** What of the HUD may hide it: the corners, the bars and the touch buttons. */
-const HUD = '.hud-hearts, .hud-coins, .hud-tr, .hud-guardian, .hud-teach, .minimap, .touch-menu-button, .touch-rest, .touch-button';
 /** The two points that have to show, by metres ahead of its middle and up, and the pixels each needs round it: its lit eyes and its chest. */
 export const SHOWS = [
 	{ ahead: 1.4, y: 2.4, room: 18 },
 	{ ahead: 0, y: 1.6, room: 12 },
 ] as const;
-
-/** Whether a point is in the picture and clear of the HUD, with `room` pixels round it. */
-export function inTheClear(camera: Camera, overlay: HTMLElement, x: number, y: number, z: number, room: number): boolean {
-	const frame = overlay.getBoundingClientRect();
-	if (!frame.width || !frame.height) return true;
-	camera.updateMatrixWorld();
-	at.set(x, y, z).project(camera);
-	const px = frame.left + ((at.x + 1) / 2) * frame.width;
-	const py = frame.top + ((1 - at.y) / 2) * frame.height;
-	const within = (b: { left: number; right: number; top: number; bottom: number }, by: number) => px > b.left - by && px < b.right + by && py > b.top - by && py < b.bottom + by;
-	if (at.z > 1 || !within(frame, -room)) return false;
-	return ![...overlay.querySelectorAll(HUD)].some((el) => {
-		const b = el.getBoundingClientRect();
-		return b.width > 0 && b.height > 0 && within(b, room);
-	});
-}

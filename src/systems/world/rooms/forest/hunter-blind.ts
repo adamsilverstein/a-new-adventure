@@ -4,16 +4,17 @@ import type { RoomDef, RoomStateDef } from '../types';
 const base: RoomStateDef = {
 	label: 'Hunter\'s blind',
 	blocks: [
-		// West hide: island x -12..-7.5, z -2.5..0.5, with a ditch on its open sides.
-		{ id: 'ditch-w-east', kind: 'gap', x: -6.75, z: -0.75, w: 1.5, d: 6.5 },
-		{ id: 'ditch-w-north', kind: 'gap', x: -9.75, z: -3.25, w: 4.5, d: 1.5 },
-		{ id: 'ditch-w-south', kind: 'gap', x: -9.75, z: 1.25, w: 4.5, d: 1.5 },
-		{ id: 'hide-w', kind: 'platform', x: -11.4, z: -1, w: 0.6, d: 2.4, h: 1 },
-		// East hide: island x 7.5..12, z 0.5..3.5.
-		{ id: 'ditch-e-west', kind: 'gap', x: 6.75, z: 2, w: 1.5, d: 6.5 },
-		{ id: 'ditch-e-north', kind: 'gap', x: 9.75, z: -0.25, w: 4.5, d: 1.5 },
-		{ id: 'ditch-e-south', kind: 'gap', x: 9.75, z: 4.25, w: 4.5, d: 1.5 },
-		{ id: 'hide-e', kind: 'platform', x: 11.4, z: 2, w: 0.6, d: 2.4, h: 1 },
+		// West hide: island x -12..-7.5, z -1.5..1.5, with a ditch on its open sides. No further north and no further south:
+		// on a phone the hearts or the stick would cover its caster (#710).
+		{ id: 'ditch-w-east', kind: 'gap', x: -6.75, z: 0.25, w: 1.5, d: 6.5 },
+		{ id: 'ditch-w-north', kind: 'gap', x: -9.75, z: -2.25, w: 4.5, d: 1.5 },
+		{ id: 'ditch-w-south', kind: 'gap', x: -9.75, z: 2.25, w: 4.5, d: 1.5 },
+		{ id: 'hide-w', kind: 'platform', x: -11.4, z: 0, w: 0.6, d: 2.4, h: 1 },
+		// East hide: island x 7.5..12, z -3..0, so its caster isn't under the Attack button once the heir is past it.
+		{ id: 'ditch-e-west', kind: 'gap', x: 6.75, z: -1.5, w: 1.5, d: 6.5 },
+		{ id: 'ditch-e-north', kind: 'gap', x: 9.75, z: -3.75, w: 4.5, d: 1.5 },
+		{ id: 'ditch-e-south', kind: 'gap', x: 9.75, z: 0.75, w: 4.5, d: 1.5 },
+		{ id: 'hide-e', kind: 'platform', x: 11.4, z: -1.5, w: 0.6, d: 2.4, h: 1 },
 		// Cover: staggered trunks either side of the straight path, each blocking one hide's line of fire.
 		{ id: 'tree-1', kind: 'tree', x: -2, z: 3, w: 1, d: 1 },
 		{ id: 'tree-2', kind: 'tree', x: 2.2, z: 1.2, w: 1, d: 1 },
@@ -27,17 +28,17 @@ const base: RoomStateDef = {
 		{ id: 'tree-nw', kind: 'tree', x: -9, z: -6.6, w: 1.2, d: 1.2 },
 	],
 	props: [
-		{ id: 'hide-chest', kind: 'chest', x: -10.2, z: -1, rotation: Math.PI / 2, loot: 12 },
-		{ id: 'hide-pot-e', kind: 'pot', x: 10.4, z: 0.9, loot: 3 },
-		{ id: 'hide-pot-e2', kind: 'pot', x: 10.6, z: 3.1, loot: 3 },
+		{ id: 'hide-chest', kind: 'chest', x: -10.2, z: 0, rotation: Math.PI / 2, loot: 12 },
+		{ id: 'hide-pot-e', kind: 'pot', x: 10.4, z: -2.6, loot: 3 },
+		{ id: 'hide-pot-e2', kind: 'pot', x: 10.6, z: -0.4, loot: 3 },
 		{ id: 'pot-1', kind: 'pot', x: -1.2, z: 3.8, loot: 1 },
 		{ id: 'pot-2', kind: 'pot', x: 3, z: 1.8, loot: 1 },
 		{ id: 'crate-1', kind: 'crate', x: 6.5, z: -6.2, loot: 3 },
 		{ id: 'crate-2', kind: 'crate', x: -6, z: 6.4, loot: 3 },
 	],
 	spawns: [
-		{ id: 'caster-w', kind: 'caster', x: -8.8, z: -0.2 },
-		{ id: 'caster-e', kind: 'caster', x: 9.5, z: 2 },
+		{ id: 'caster-w', kind: 'caster', x: -8.8, z: 0.8 },
+		{ id: 'caster-e', kind: 'caster', x: 9.5, z: -1.5 },
 		{ id: 'rusher-1', kind: 'rusher', x: 0.5, z: 0 },
 	],
 };
@@ -57,7 +58,7 @@ const scorched = deriveState(base, {
 	],
 	spawns: [
 		{ id: 'rusher-1', kind: 'rusher', x: 0.5, z: 0 },
-		{ id: 'rusher-2', kind: 'rusher', x: 6, z: -3 },
+		{ id: 'rusher-2', kind: 'rusher', x: 5, z: -3 },
 	],
 });
 
@@ -80,7 +81,7 @@ const overgrown = deriveState(scorched, {
 	],
 	spawns: [
 		{ id: 'rusher-1', kind: 'rusher', x: 0.5, z: 0 },
-		{ id: 'caster-e', kind: 'caster', x: 9.5, z: 2 },
+		{ id: 'caster-e', kind: 'caster', x: 9.5, z: -1.5 },
 	],
 });
 

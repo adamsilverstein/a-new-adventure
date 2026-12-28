@@ -130,6 +130,8 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Enemies | `enemy:spawned`, `enemy:alarmed`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile` | enemies |
 | World | `room:entered`, `room:exited`, `door:opened`, `chest:opened`, `wall:broken`, `player:fell` | world (and magic/ for `chest:opened` with `kind: 'shrine'`, generation/ for `kind: 'stash'`) |
 | Pointer | `goal:point` | settings (a request; world/ draws the star) |
+| The doorstep | `doorstep:stage` (what a new life's first moments are about: the chest, its letter, the line after it) | hud |
+| The doorstep | `chest:passed` (the heir left the square with the family's chest shut) | world |
 | Loot | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered` | loot |
 | Inheritance | `item:granted` | whichever system grants it: generation (inherited chest, stash), magic (chest, shrine); magic records every grant |
 | Inheritance | `note:shown` | generation |

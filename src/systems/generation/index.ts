@@ -263,7 +263,7 @@ export function createGenerationSystem(): GameSystem {
 		});
 	}
 
-	/** Something in the air still slew a guardian after the heir fell (#659): plan again, so it is told like any other win. */
+	/** Something came to light after the heir fell: a guardian slain by what was still in the air (#659), or coins in the pile. Plan again, so the letter tells it. */
 	function retell(): void {
 		if (!ending || !slice.pending) return;
 		const next = plan(ending);
@@ -494,6 +494,11 @@ export function createGenerationSystem(): GameSystem {
 					const record = s.history.at(-1);
 					if (record?.generation === s.generation && record.cause === 'died') record.coinsLost = coins;
 				});
+				// Coins the pouch didn't hold at the fall: loose ones, or a late kill's. The letter speaks of coins or doesn't, so write it again.
+				if (!ending || ending.coins || coins <= 0) return;
+				ending.coins = true;
+				retell();
+				saveNextStep = true;
 			});
 			// The Family tab says who brought an heir's coins back.
 			c.bus.on('relic:recovered', ({ coins, fromGeneration }) => {

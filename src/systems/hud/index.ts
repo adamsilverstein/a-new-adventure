@@ -11,7 +11,8 @@ import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
 import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
-import { isPerchedCaster, teachesDash } from './rooms';
+import { doorstepStage, isPlaceLine, type DoorstepStage } from './doorstep';
+import { isDoorstep, isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
 import { fillCap, TeachPanel, teachKeys, type Lesson, type TeachDevice } from './teach';
@@ -190,6 +191,10 @@ export function createHudSystem(): GameSystem {
 	let bossFight = false;
 	/** From the first sign of one to its end. */
 	let surprise = false;
+	/** The doorstep's stage as last sent out, whether this life is past it, and the place line that waits (#726). */
+	let stage: DoorstepStage = null;
+	let stageOver = false;
+	let laterLine: { id: string; text: string; durationMs: number } | null = null;
 	let noteWords = '';
 	let noteBy = '';
 	/** The note is held back until the find over it has gone: the two don't both fit. */
@@ -710,7 +715,8 @@ export function createHudSystem(): GameSystem {
 			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		// The line for screen readers has gone out either way.
-		interactEl.hidden = !showsPrompt({ fight: fight(), touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
+		// A press works under the letter too: only the picture of it waits.
+		interactEl.hidden = stage === 'letter' || !showsPrompt({ fight: fight(), touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
 		if (interactEl.hidden) return;
 		const p = target.position();
 		projected.set(p.x, (p as { y?: number }).y ?? 0, p.z);
@@ -872,6 +878,34 @@ export function createHudSystem(): GameSystem {
 		return hold;
 	}
 
+	/** Where the doorstep stands now, for the room the heir is in. */
+	function readStage(): DoorstepStage {
+		const save = ctx.kingdom.get();
+		return stageOver ? null : doorstepStage({
+			generation: save.generation,
+			home: isDoorstep(ctx.entities.currentRoomId) && ctx.run.roomsVisited.length <= 1,
+			chestOpened: save.inheritedChest.opened,
+			letter: !noteEl.hidden || noteWaits,
+			line: laterLine !== null || barks.captioning,
+		});
+	}
+
+	/** Bring up what waited for the letter, and tell the others when their turn comes. */
+	function drawDoorstep(): void {
+		// Until run:started the room and what the run has seen are still the last heir's.
+		if (handoff || !veil.hidden || !ctx.entities.player?.controllable) return;
+		const now = readStage();
+		if (laterLine && now === 'line' && !barks.speaking) {
+			barks.show(laterLine.text, null, null, laterLine.durationMs, laterLine.id);
+			announce(laterLine.text);
+			laterLine = null;
+		}
+		stageOver ||= now === null;
+		if (now === stage) return;
+		stage = now;
+		ctx.bus.emit('doorstep:stage', { stage });
+	}
+
 	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
 	function drawTeach(realDt: number): void {
 		if (!paused) dread = Math.max(0, dread - realDt * ctx.time.speed);
@@ -974,6 +1008,8 @@ export function createHudSystem(): GameSystem {
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
 				itemLeft = shortLeft = spilledLeft = 0;
+				stageOver = false;
+				laterLine = null;
 				spilledEl.hidden = true;
 				// The line was for the heir who fell in.
 				teach.dropDash();
@@ -1090,9 +1126,18 @@ export function createHudSystem(): GameSystem {
 				if (channel === 'chronicle') {
 					if (cardTime >= 0 || veil.dataset.mode === 'prompt') showChronicle(text);
 					else pendingChronicle = text;
-				} else barks.show(text, speaker, position, durationMs, id, bothInSight);
+				} else if (isPlaceLine(id) && ['chest', 'letter'].includes(readStage() ?? '')) {
+					laterLine = { id, text, durationMs };
+					return;
+				} else {
+					// Whoever the heir turns to has the floor: the letter is in the Family tab.
+					if (speaker && readStage() === 'letter') closeNote();
+					barks.show(text, speaker, position, durationMs, id, bothInSight);
+				}
 				announce(speaker ? t('hud.announce.bark', { speaker, text }) : text);
 			});
+			// The picture over the door says it to the eyes (#726).
+			c.bus.on('chest:passed', () => announce(t('hud.announce.chest-passed')));
 			c.bus.on('cinematic:started', ({ id }) => (kneeling = id.endsWith(':kneel')));
 			c.bus.on('cinematic:ended', () => (kneeling = false));
 			c.bus.on('run:started', () => (kneeling = false));
@@ -1107,6 +1152,7 @@ export function createHudSystem(): GameSystem {
 				// The next room's line may be up before the next frame, and is no part of this fight.
 				bossFight = barks.inFight = false;
 				endSaid();
+				laterLine = null;
 				teach.dropLesson('armour');
 				closeNote();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
@@ -1301,6 +1347,7 @@ export function createHudSystem(): GameSystem {
 				note: noteEl.hidden ? null : noteWords,
 				noteWaits,
 				noteLeft,
+				doorstep: stage,
 				// The heir and the room's enemies on screen, which the note keeps off (#634).
 				bodies: bodyBoxes(ctx.overlay.getBoundingClientRect()),
 				item: itemEl.hidden ? null : itemName.textContent,
@@ -1382,6 +1429,7 @@ export function createHudSystem(): GameSystem {
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
 			placeSaid(realDt);
+			drawDoorstep();
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
 			barks.captionsHeld = barks.captions.hidden || said?.slot === null || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
 			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a

@@ -175,8 +175,8 @@ test('the south door\'s label is away while the troll gives its gift, and for an
 	await game(page, (g) => g.ctx.entities.player.teleport({ x: 0, y: 0, z: -9 }));
 	await frames();
 	await game(page, (g) => g.ctx.entities.player.teleport({ x: 0, y: 0, z: 11.6 }));
-	await frames();
-	expect(await label(), 'on the way back').toEqual(['tell-caption', 'tell-icon-anchor']);
+	// The caption shows once all of it is in the picture, and the camera takes a moment to come back down the deck.
+	await expect.poll(label, { message: 'on the way back' }).toEqual(['tell-caption', 'tell-icon-anchor']);
 
 	await game(page, (g) => {
 		const { x, z } = g.guardian!;

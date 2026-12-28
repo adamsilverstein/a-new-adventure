@@ -1,5 +1,5 @@
 import type { RoomId } from '@core/types';
-import { ROOMS, type RoomDef } from '../world/rooms';
+import { ROOMS, START_ROOM, type RoomDef } from '../world/rooms';
 
 /**
  * Whether the enemy `enemyId` (`<roomId>:<spawnId>`, as enemies/ ids them) is one of the room's
@@ -16,3 +16,6 @@ export function isPerchedCaster(enemyId: string, roomId: RoomId, rooms: Record<R
 export function teachesDash(roomId: RoomId, rooms: Record<RoomId, RoomDef> = ROOMS): boolean {
 	return rooms[roomId]?.onboarding === 'dash-gap';
 }
+
+/** The square, where every heir sets out. */
+export const isDoorstep = (roomId: string | null): boolean => roomId === START_ROOM;

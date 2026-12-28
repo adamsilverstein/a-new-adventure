@@ -12,6 +12,8 @@ export const BOLT = {
 	knockback: 6,
 	/** Starts this far in front of the heir, so it doesn't burst on what they stand against. */
 	muzzle: 0.5,
+	/** It hops a low wall: from this near, by this much. */
+	hop: { near: 1.4, height: 0.6 },
 	/** How far from a burst a skipping bolt (the skipping stone) looks for its next target. */
 	skipRange: 6,
 } as const;

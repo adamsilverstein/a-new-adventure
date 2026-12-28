@@ -4,8 +4,10 @@ import type { InputDevice } from '@core/input/input';
 import { bindingGlyph, capId, keyboardGlyph, type Cap } from './model';
 
 export type TeachDevice = InputDevice;
-/** A fighting lesson shown as one line until the heir has done it: sending a bolt back, breaking a tank open. */
-export type Lesson = 'deflect' | 'armour';
+/** A fighting lesson shown as one line until the heir has done it: sending a bolt back, breaking a tank open, waiting for Old Tollan's club to stick. */
+export type Lesson = 'deflect' | 'armour' | 'club';
+const LESSONS: readonly string[] = ['deflect', 'armour', 'club'] satisfies Lesson[];
+export const isLesson = (mode: string): mode is Lesson => LESSONS.includes(mode);
 export type TeachStep = 'move' | 'attack' | 'dash' | 'interact';
 
 export const TEACH_STEPS: readonly TeachStep[] = ['move', 'attack', 'dash', 'interact'];
@@ -313,7 +315,7 @@ export class TeachPanel {
 	get text(): string | null {
 		if (this.root.hidden) return null;
 		if (this.mode === 'cast') return [...this.castRow.childNodes].map((node) => (node instanceof Element ? capText(node) : node.textContent)).join('');
-		if (this.mode === 'deflect' || this.mode === 'armour') return rowText(this.castRow);
+		if (isLesson(this.mode)) return rowText(this.castRow);
 		if (this.mode === 'dash') return rowText(this.rows.get('dash')!);
 		return [...this.rows.values()].map(rowText).join(', ');
 	}

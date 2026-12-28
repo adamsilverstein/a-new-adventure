@@ -6,7 +6,8 @@ import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { arrival, ROOMS } from './rooms';
+import { ambushWave, arrival, cutOff, ROOMS } from './rooms';
+import { dangerSpawns } from './rooms/danger';
 import { boatIn, createBoat, ROW } from './boat';
 import { BOAT, ROWED_PAST } from './rooms/boats';
 import { inRect } from './geometry';
@@ -125,16 +126,14 @@ describe('rowing', () => {
 		expect(h.log).toEqual(['to fishers-hut']);
 	});
 
-	it('waits for a fight, shut doors and the river’s wave to be over', () => {
+	it('waits for shut doors and the river’s wave to be over', () => {
 		const g = setup();
 		g.knows();
 		g.walkIn('willow-gate');
-		g.entities.foesAwake = true;
-		g.seat()!.interact();
-		g.entities.foesAwake = false;
+		g.player.position.set(1.6, 0, -1.4);
 		g.hold(true);
 		g.seat()!.interact();
-		expect(g.log).toEqual(['boat.held', 'boat.held']);
+		expect(g.log).toEqual(['boat.held']);
 		g.hold(false);
 		g.bus.emit('surprise:warned', { event: 'ebb', roomId: 'willow-gate', seconds: 1 });
 		expect(g.seat()!.enabled()).toBe(false);
@@ -142,18 +141,38 @@ describe('rowing', () => {
 		expect(g.seat()!.enabled()).toBe(true);
 	});
 
-	it('is no way past an enemy: nobody rows until everyone in the room is beaten, whether they have woken or not', () => {
+	const foe = (roomId: string, { x, z }: { x: number; z: number }) => ({ id: `${roomId}:${x},${z}`, kind: 'enemy', subkind: 'rusher', roomId, position: () => ({ x, y: 0, z }), radius: 0.4, awake: () => false, maxHealth: 3, health: 3 }) as Damageable;
+
+	it('is no way past an enemy: nobody rows until everyone on their bank is beaten, whether they have woken or not', () => {
 		const g = setup();
 		g.knows();
-		const rusher = { id: 'willow-gate:bank-rusher', kind: 'enemy', subkind: 'rusher', roomId: 'willow-gate', position: () => ({ x: 2.9, y: 0, z: -2.5 }), radius: 0.4, awake: () => false, maxHealth: 3, health: 3 } as Damageable;
+		const rusher = foe('willow-gate', { x: 2.9, z: -2.5 });
 		g.entities.damageables.add(rusher);
 		g.walkIn('willow-gate');
+		g.player.position.set(1.6, 0, -1.4);
 		expect(g.seat()!.enabled()).toBe(false);
 		rusher.health = 0;
 		expect(g.seat()!.enabled()).toBe(true);
-		// Nobody waits for those in another room.
-		g.entities.damageables.add({ ...rusher, id: 'x', roomId: 'weir', health: 3 });
+		// Nobody waits for those in another room, or across the water, who can't be got at.
+		g.entities.damageables.add(foe('weir', { x: 0, z: 0 }));
+		g.entities.damageables.add(foe('willow-gate', { x: 3, z: -7.6 }));
 		expect(g.seat()!.enabled()).toBe(true);
+		g.seat()!.interact();
+		expect(g.log).toEqual(['boat:row']);
+	});
+
+	it('can always be freed: whoever keeps it can be walked to from beside it, in every state and with an ambush', () => {
+		for (const [roomId, { block }] of Object.entries(BOAT)) {
+			const room = ROOMS[roomId]!;
+			const heir = { x: block.x, z: block.z + 2 };
+			for (const stateId of Object.keys(room.states)) {
+				for (const seed of [1, 2, 3])
+					for (const level of [0, 1, 2, 3]) {
+						const there = [...room.states[stateId]!.spawns, ...dangerSpawns(room, stateId, level, seed), ...[0, 1].flatMap((wave) => ambushWave(room, stateId, level, wave, heir, seed))];
+						for (const s of there) expect(cutOff(room, stateId, heir, [s]), `${roomId}/${stateId} ${s.id} at danger ${level}`).toBe(false);
+					}
+			}
+		}
 	});
 
 	it('says once a life what it would pass by', () => {

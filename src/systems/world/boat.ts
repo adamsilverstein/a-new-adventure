@@ -5,6 +5,7 @@ import type { RoomId } from '@core/types';
 import { OAR, STROKE_SECONDS, oarTurn, stroke } from '@art/heir/stroke';
 import { type Object3D, Quaternion, Vector3 } from 'three';
 import './boat.css';
+import { cutOff, ROOMS } from './rooms';
 import { BOAT, ROWED_PAST, type BoatEnd } from './rooms/boats';
 
 export const ROW = {
@@ -84,7 +85,7 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 	function use(): void {
 		const player = ctx.entities.player;
 		if (!here || rowing !== null || !player?.controllable) return;
-		if (held() || ctx.entities.foesAwake) return say('boat.held');
+		if (held()) return say('boat.held');
 		const { block, row } = here.end;
 		ctx.bus.emit('fx:sound', { cue: 'door', position: { x: block.x, y: 0.5, z: block.z } });
 		if (still()) return arrive();
@@ -156,8 +157,19 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 		show();
 	});
 
-	/** Whether anyone in the room is still to be beaten. An heir who dashes in is here before they wake, so those standing idle count too. */
-	const guarded = (roomId: RoomId) => ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === roomId && d.health > 0);
+	/**
+	 * Whether anyone is still to be beaten here. An heir who dashes in is at the boat before they wake, so those standing
+	 * idle count too, but nobody across the water: whoever the heir can't walk to would keep the boat for good.
+	 */
+	function guarded(roomId: RoomId, heir: Vector3): boolean {
+		const foes = ctx.entities.damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === roomId && d.health > 0);
+		return foes.length > 0 && !cutOff(ROOMS[roomId]!, ctx.kingdom.room(roomId).stateId, heir, foes.map((d) => d.position()));
+	}
+	/** Asked every frame, so it looks round only for an heir beside the boat. */
+	const free = (roomId: RoomId, { x, z }: { x: number; z: number }) => {
+		const at = ctx.entities.player?.position;
+		return !!at && Math.hypot(at.x - x, at.z - z) <= ROW.reach && !guarded(roomId, at);
+	};
 
 	return {
 		step,
@@ -183,7 +195,7 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 				prompt: `prompt.boat.${to}`,
 				labelled: true,
 				position: () => ({ x: block.x, y: 0, z: block.z }),
-				enabled: () => usable() && !wave && rowing === null && !guarded(roomId),
+				enabled: () => usable() && !wave && rowing === null && free(roomId, block),
 				interact: use,
 			});
 			const oars = [-1, 1].flatMap((side) => {

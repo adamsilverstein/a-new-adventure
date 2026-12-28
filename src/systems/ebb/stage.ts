@@ -191,7 +191,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 		chest.rotation.set(0.05, -0.25, 0.1);
 		glint.group.position.set(room.chest.x, rest.chest, room.chest.z);
 		lid += ((view.opened ? 1 : 0) - lid) * Math.min(1, dt * 14);
-		box.lid.rotation.x = -lid * 1.9;
+		box.open(lid);
 		if (phase !== 'wave') return void (struck = null);
 		const front = crestAt(head, room.wreck.z, reach);
 		if (struck === null && front < room.wreck.x + 2.4) {

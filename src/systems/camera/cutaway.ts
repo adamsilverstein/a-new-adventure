@@ -1,4 +1,5 @@
 import { Group, InstancedMesh, Mesh, MeshStandardMaterial, Raycaster, Sphere, Vector3, type BufferGeometry, type Camera, type Material, type Object3D } from 'three';
+import { blocks } from './blocks';
 
 /** Opacity of a cut-away occluder. */
 const CUT_OPACITY = 0.22;
@@ -156,7 +157,7 @@ export class Cutaway {
 		const far = this.dir.length();
 		this.ray.set(camera.position, this.dir.normalize());
 		this.ray.far = far - 0.3;
-		return this.ray.intersectObjects(candidates, false).map((hit) => hit.object as Mesh);
+		return candidates.filter((mesh) => blocks(this.ray, mesh));
 	}
 
 	/**

@@ -80,12 +80,12 @@ Clean: every line passes the mechanical rules.
 | Read | Key | Line | Words | Fires on |
 |---|---|---|---|---|
 | **read** **unsure** | `story.elder.river.fallen` | The old bridge has fallen, child. Take the ford, and mind your footing on the stones. | **16** | npc elder, room:ruined-bridge fallen |
-|  | `story.elder.river.fell` | {lastHeir} fell in the {lastPlace}, far up the river. We rang the bell all the same. | **16** | npc elder, lastCause died, lastArea river |
+|  | `story.elder.river.fell` | {lastHeir} fell in the {lastPlace}. Word came down with the river, and we rang the bell. | **16** | npc elder, lastCause died, lastArea river |
 |  | `story.elder.river.flood` | Word came down from the river. The {riverTurnPlace} is under water now. Keep to high ground. | **16** | npc elder, riverTurn flood, riverTurnPlace exists true |
 |  | `story.elder.river.flood-unseen` | The river has risen, they say. Keep to high ground past the forest, child. | 14 | npc elder, riverTurn flood, riverTurnPlace exists false |
 | **read** | `story.elder.river.spared` | One of ours spared the old bridge troll. It will remember that longer than I will. | **16** | npc elder, guardian:troll:spared gte 1 |
 | **read** | `story.child.river.feather` | A kingfisher feather! Do you dash twice now? Show me! Please? | 11 | npc child, item:kingfisher-feather gte 1 |
-|  | `story.child.river.fell` | {lastHeir} fell in the {lastPlace}? Did they see the river first? Is it bigger than the well? | **17** | npc child, lastCause died, lastArea river |
+|  | `story.child.river.fell` | {lastHeir} got all the way to the river! Is it really bigger than the well? | 15 | npc child, lastCause died, lastArea river |
 |  | `story.child.river.seal` | Two seals broken! Is the castle next? Can I come this time? | 12 | npc child, seal:river-seal true |
 | **read** | `story.child.river.troll` | Is there really a troll at the bridge? Is it bigger than the shop? | 14 | npc child, guardian:troll:met gte 1 |
 | **read** | `story.shopkeeper.river.coin` | A ferryman's coin? Don't spend that one here. It's worth more to you. | 13 | npc shopkeeper, item:ferrymans-coin gte 1 |
@@ -100,7 +100,7 @@ Clean: every line passes the mechanical rules.
 | **unsure** | `story.woodcutter.river.mended` | They say the troll mended its own bridge. We'd have lent it an axe, if it asked. | **17** | npc woodcutter, room:ruined-bridge mended |
 |  | `story.chronicle.river.coins` | {lastHeir} fell in the {lastPlace}, coins and all. They wait by the water for {heir}. | 15 | lastCause died, lastArea river, lastCoinsLost gte 1 |
 | **read** **unsure** | `story.chronicle.river.fallen` | {lastHeir} fell in the {lastPlace}. The troll is gone, and its bridge has fallen into the river. | 17 | lastCause died, lastPlace exists true, room:ruined-bridge fallen, guardian:troll:slain gte 1 |
-|  | `story.chronicle.river.fell` | {lastHeir} fell in the {lastPlace}, far up the river. Now {heir} takes the waystone north. | 15 | lastCause died, lastPlace exists true, lastArea river |
+|  | `story.chronicle.river.fell` | {lastHeir} fell in the {lastPlace}, and the river ran on. Now {heir} takes the waystone north. | **16** | lastCause died, lastPlace exists true, lastArea river |
 |  | `story.chronicle.river.fell-alt` | {lastHeir} fell in the {lastPlace}, where the water runs loud. {heir} goes to finish the crossing. | 16 | lastCause died, lastPlace exists true, lastArea river |
 | **read** | `story.chronicle.river.first` | {lastHeir} was the first of the family to fall by the river, in the {lastPlace}. {heir} will cross it. | 19 | lastCause died, lastPlace exists true, lastArea river, lastAreaDeaths 1 |
 | **read** | `story.chronicle.river.flood` | {lastHeir} fell in the {lastPlace}. That season the river rose and spilled over its banks. | 15 | lastCause died, lastPlace exists true, riverTurn flood, riverTurnPlace exists false |

@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, type Group, SphereGeometry, TorusGeometry } from 'three';
+import { BoxGeometry, CylinderGeometry, type Group, type Mesh, SphereGeometry, TorusGeometry } from 'three';
 import { PALETTE } from '../../palette';
 import type { Footprint } from '../nature';
 import { lumpy, Parts } from '../parts';
@@ -18,8 +18,10 @@ const SHINGLE = [0x7a6a56, 0x6c5d4b, 0x887660, 0x75705a];
 /** A neighbour's house, filling its block like `house` and told apart by its roof. */
 export function neighbour({ kind, ...f }: Footprint & { kind: Neighbour }): Group {
 	const p = new Parts(f.seed ?? 1);
-	({ inn, cottage, smithy })[kind](p, f);
-	return wrap(`kit:${kind}`, p);
+	const apart = { inn, cottage, smithy }[kind](p, f);
+	const g = wrap(`kit:${kind}`, p);
+	if (apart) g.add(apart);
+	return g;
 }
 
 interface Slope {
@@ -87,12 +89,13 @@ function inn(p: Parts, f: Footprint): void {
 	on(p, front, new TorusGeometry(0.075, 0.022, 4, 8), { color: 0xe8b850, at: [x + 0.13, y - 0.06, 0.505] });
 }
 
-/** Low thatch, and a stork that nests on the wide chimney at its end. */
-function cottage(p: Parts, f: Footprint): void {
+/** Low thatch, and a stork that nests on the wide chimney at its end. Returns the nest, a mesh of its own: it stands up into the heir's yard, and fades without the house (#631). */
+function cottage(house: Parts, f: Footprint): Mesh {
 	const x = f.w * 0.28;
 	const z = -f.d * 0.1;
 	const pitch = 0.45;
-	raiseHouse(p, f, { style: 'thatch', pitch, shutter: 0x9a4f3c, chimney: [x, z, 1.25], pots: false });
+	raiseHouse(house, f, { style: 'thatch', pitch, shutter: 0x9a4f3c, chimney: [x, z, 1.25], pots: false });
+	const p = new Parts((f.seed ?? 1) + 1);
 	const { rng } = p;
 	const top = f.h - 0.1 + (f.d + 0.9) * pitch + 0.66;
 	p.add(lumpy(new CylinderGeometry(0.62, 0.42, 0.26, 9), 0.12, 5), { color: 0x4a3826, top: 0x8a7048, at: [x, top + 0.12, z] });
@@ -108,6 +111,7 @@ function cottage(p: Parts, f: Footprint): void {
 	p.add(beam(rng, 0.075, 0.38, 0.075, 0.008), { color: 0xf4f0e6, at: [x - 0.24, y + 0.76, z], rot: [0, 0, 0.25] });
 	p.add(lumpy(new SphereGeometry(0.095, 6, 5), 0.04, 6), { color: 0xf8f4ea, at: [x - 0.3, y + 0.97, z] });
 	p.add(new CylinderGeometry(0.004, 0.035, 0.36, 4), { ...legs, at: [x - 0.5, y + 0.92, z], rot: [0, 0, 1.72] });
+	return p.build('kit:stork');
 }
 
 /** A tiled house with a low plank workshop against it, under silver shingles, at its west end: the camera never

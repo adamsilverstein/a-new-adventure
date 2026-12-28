@@ -122,7 +122,7 @@ export function arrival(room: RoomDef, door: RoomDef['doors'][number]): { x: num
 }
 
 /** Seconds from a door at which a running heir counts as on their way out of it, and the metres their line may miss it by. */
-export const LEAVING = { seconds: 2, aside: 3, speed: 1 } as const;
+export const LEAVING = { seconds: 2.5, aside: 3, speed: 1 } as const;
 
 /** Whether an heir here, moving like this, is running for a door and nearly there: whatever starts now, they won't see much of it. */
 export function leaving(room: RoomDef, at: { x: number; z: number }, velocity: { x: number; z: number }): boolean {

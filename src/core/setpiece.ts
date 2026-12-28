@@ -75,7 +75,7 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 				painter.card(save.heir.look ?? lookFor(save.seed, save.generation, 'young'), save.generation, ctx.camera.aspect);
 			} else if (m === 'hearth' && telling) painter.telling(telling, ctx.time.elapsed - telling.startedAt, ctx.camera.aspect);
 			else if (m === 'hearth' && fire) painter.hearth(fire, (ctx.time.elapsed - fire.startedAt) / fire.seconds, ctx.camera.aspect);
-			else withPlainLight(ctx.scene, () => painter!.scene(ctx.scene, ctx.camera));
+			else withPlainLight(ctx.scene, () => painter!.scene(ctx.scene, ctx.camera), ['beyond', 'rain']);
 			return true;
 		},
 		dispose() {

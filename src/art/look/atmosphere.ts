@@ -125,6 +125,10 @@ export const ATMOSPHERE = {
 	atmInkWide: { value: new Vector2() },
 	/** Light on enemies' legs and feet, which have no outline: under 1 where the ground is pale, over 1 where it is dark. */
 	atmFooting: { value: 1 },
+	/** Rain lies on the ground, 0 or 1. */
+	atmWet: { value: 0 },
+	/** How much of its own colour pale, shallow water keeps. */
+	atmShallows: { value: 1 },
 	/** Saturation graded in the material, for the rungs without post passes. Below 0 is off. */
 	atmSaturation: { value: -1 },
 	/** 1 while drawing for the post passes, 0 straight to the screen. */
@@ -291,6 +295,8 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	uniform float atmKeep;
 	uniform float atmInk;
 	uniform float atmFooting;
+	uniform float atmWet;
+	uniform float atmShallows;
 	uniform float atmPost;
 	uniform vec3 atmMistLow;
 	uniform vec3 atmMistHigh;
@@ -386,6 +392,18 @@ if ( atmOn > 0.5 ) {
 	vec3 atmWarm = mix( atmBase, vec3( dot( atmBase, vec3( 0.3, 0.59, 0.11 ) ) + 0.04 ), 0.6 );
 	reflectedLight.directDiffuse = atmBase * atmLight + atmWarm * atmFire + atmVeil * ( 1.0 - clamp( atmL * 1.4, 0.0, 1.0 ) );
 	reflectedLight.indirectDiffuse = vec3( 0.0 );
+	#ifndef ATM_FIGURE
+		if ( atmWet > 0.0 && vAtmWorld.y < 0.1 && atmN.y > 0.7 ) {
+			// Bare earth and paving darken under a thin even shine; grass hardly changes. Here and there a small puddle, darker still, with the sky along its edge.
+			float atmBare = smoothstep( 0.02, 0.07, atmBase.r - atmBase.g );
+			float atmPool = texture2D( atmNoise, vAtmWorld.xz / 6.0 ).r;
+			float atmEdge = smoothstep( 0.665, 0.675, atmPool ) * ( 1.0 - smoothstep( 0.685, 0.695, atmPool ) );
+			vec3 atmSky = atmMistHigh * dot( atmLight, vec3( 0.3, 0.59, 0.11 ) );
+			float atmIn = smoothstep( 0.67, 0.68, atmPool );
+			reflectedLight.directDiffuse *= mix( 0.96, mix( 0.84, 0.42, atmIn ), atmBare );
+			reflectedLight.directDiffuse += atmSky * atmBare * ( 0.07 + 0.06 * atmIn + 0.2 * atmEdge );
+		}
+	#endif
 	reflectedLight.directSpecular *= mix( 0.25, 0.8, atmOpen );
 	#ifdef ATM_RIM
 		float atmFace = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );

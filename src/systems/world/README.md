@@ -36,6 +36,7 @@ The onboarding chain runs east from the family house; back-alley loops it home t
 | `pits.ts` | Pure fall rule |
 | `waystones.ts` | The waystones (D35, #802): where each stands, where it leads and what wakes it |
 | `build.ts` | Builds one state into meshes, colliders, damageables and interactables |
+| `hour.ts` | The hour and weather this heir lives in (#804), from the save's seed and generation, and how far a room goes along with it |
 | `seal-lanterns.ts` | The lanterns by the river seal: who came there, where they stand and how they burn (#835) |
 | `rooms/family-works.ts` | Pure: where the family's coins are given, the posts by the village path and the lamps by the river's doors (#700) |
 | `river.ts` | Pure layout for river rooms: joined water and its banks, the troll bridge's deck, the mill's turn |

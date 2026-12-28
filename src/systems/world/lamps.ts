@@ -52,6 +52,20 @@ const PANE = new PlaneGeometry();
 PANE.userData.shared = true;
 const PANE_LIGHT = new MeshBasicMaterial({ color: new Color(0xff9a3a).multiplyScalar(1.7) });
 
+let warmed = false;
+/** A lit window at no size, drawn once in the first room of a visit: its shader is ready before the first moonlit heir (#804). */
+function warmUp(): Mesh {
+	const mesh = new Mesh(PANE, PANE_LIGHT);
+	mesh.scale.setScalar(0);
+	mesh.frustumCulled = false;
+	mesh.userData.noCutaway = true;
+	mesh.onAfterRender = () => {
+		warmed = true;
+		mesh.visible = false;
+	};
+	return mesh;
+}
+
 export interface RoomLights {
 	/** Lantern posts and campfire flames: only to look at, with no colliders. */
 	group: Group;
@@ -59,14 +73,15 @@ export interface RoomLights {
 	animate(): void;
 }
 
-/** Everything in a room that gives light: its lanterns, lit windows by the river, a lit campfire, and what the shrine, seal and torches throw. `built` is the room as drawn, for its windows; `fires` are the cold fire rings an heir has lit, by block id. */
-export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, given = 0, fires: ReadonlySet<string> = new Set()): RoomLights {
+/** Everything in a room that gives light: its lanterns, lit windows by the river, a lit campfire, and what the shrine, seal and torches throw. `built` is the room as drawn, for its windows; `fires` are the cold fire rings an heir has lit, by block id; by `night` the village's windows are lit too. */
+export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, given = 0, fires: ReadonlySet<string> = new Set(), night = false): RoomLights {
 	const group = new Group();
 	group.name = 'room-lights';
 	const glows: Glow[] = [];
 	const flames: Mesh[] = [];
 	const windows: { glass: Mesh; wall: Mesh }[] = [];
 	const pools: Mesh[] = [];
+	if (!warmed) group.add(warmUp());
 
 	const posts = def.id === START_ROOM && nextProject(given)?.id !== 'house' ? PATH_POSTS : [];
 	const dark = posts.length - projectStep(given, 'lamps');
@@ -90,21 +105,23 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, g
 		glows.push({ x: lamp.x + Math.cos(turn) * at.x, y: (lamp.y ?? 0) + at.y, z: lamp.z - Math.sin(turn) * at.x, reach: 5, color: LAMP, strength: lamp.strength ?? 1.6, flame: true });
 	}
 
-	// Dusk falls at the river, so whoever lives there has a lamp lit, until fire or flood drives them out.
-	if (built && def.area === 'river' && state.tell?.kind !== 'scorched' && state.tell?.kind !== 'flooded') {
+	// Dusk falls at the river, so whoever lives there has a lamp lit, until fire or flood drives them out. In the village they are lit by night (#804).
+	if (built && (def.area === 'river' || (def.area === 'village' && night)) && state.tell?.kind !== 'scorched' && state.tell?.kind !== 'flooded') {
 		built.updateMatrixWorld(true);
 		built.traverse((o) => {
 			const panes = o.userData.panes as Pane[] | undefined;
 			if (!panes?.length) return;
+			// The finished family house has its own lights, below.
+			if (o.name === 'kit:house' && projectStep(given, 'house') === 3) return;
 			const wall = o.children.find((c): c is Mesh => c instanceof Mesh)!;
 			// One light for each wall with windows, a step out and low, where it falls on the ground and not on the eaves.
 			const walls = new Map<number, Pane[]>();
 			for (const p of panes) walls.set(p.yaw ?? 0, [...(walls.get(p.yaw ?? 0) ?? []), p]);
 			for (const [yaw, row] of walls) {
-				const at = new Vector3(Math.sin(yaw) * 0.9, -0.7, Math.cos(yaw) * 0.9);
+				const at = new Vector3(Math.sin(yaw) * (def.area === 'village' ? 1.3 : 0.9), def.area === 'village' ? -1 : -0.7, Math.cos(yaw) * (def.area === 'village' ? 1.3 : 0.9));
 				for (const p of row) at.addScaledVector(new Vector3(p.x, p.y, p.z), 1 / row.length);
 				o.localToWorld(at);
-				glows.push({ x: at.x, y: at.y, z: at.z, reach: 5.5, color: LAMP, strength: 1.5, flame: true });
+				glows.push({ x: at.x, y: at.y, z: at.z, reach: def.area === 'village' ? 7 : 5.5, color: LAMP, strength: def.area === 'village' ? 2.6 : 1.5, flame: true });
 			}
 			for (const p of panes) {
 				const glass = new Mesh(PANE, PANE_LIGHT);
@@ -140,7 +157,8 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, g
 			// By the lantern and the door, and before the windows left of it.
 			glows.push({ x: p.x + 1.5, y: 0.8, z: p.z + 4.1, reach: 3.8, color: LAMP, strength: 2.8, flame: true });
 			glows.push({ x: p.x - 2.3, y: 1.6, z: p.z + 3.8, reach: 5, color: LAMP, strength: 1.3, flame: true });
-		} else if (p.kind === 'seal-stone') glows.push({ x: p.x, y: 1.5, z: p.z + 0.4, reach: 4.5, color: 0x58d8c0, strength: 0.9, flame: false });
+		} else if (p.kind === 'house' && night) glows.push({ x: p.x + 1.5, y: 0.8, z: p.z + 4.1, reach: 3.8, color: LAMP, strength: 2.4, flame: true });
+		else if (p.kind === 'seal-stone') glows.push({ x: p.x, y: 1.5, z: p.z + 0.4, reach: 4.5, color: 0x58d8c0, strength: 0.9, flame: false });
 	}
 
 	if (INDOOR_ROOMS.has(def.id)) {

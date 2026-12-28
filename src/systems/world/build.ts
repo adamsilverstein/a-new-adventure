@@ -50,6 +50,7 @@ import { floorPlan, groundInput, pitDepth, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin, exitPinSize } from './exit-markers';
 import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
+import { isNight } from './hour';
 import { INDOOR_ROOMS } from './indoors';
 import { homeLights } from './lamps';
 import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, joins, sitsOn, keepClear, nextClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
@@ -1515,7 +1516,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			});
 			holder.add(piece);
 			const lights = piece.userData.lights as HouseLights;
-			holder.add(homeLights(lights, lit));
+			// Somebody is always up by moonlight (#804): the lantern burns by the door, mended or not.
+			holder.add(lit || !isNight(ctx) ? homeLights(lights, lit) : homeLights({ windows: [], lantern: lights.lantern }));
 			// An heir who came home for good left them on the step (#618).
 			if (!ctx.kingdom.get().history.some((h) => h.cause === 'banked')) return;
 			const pair = kit.boots();

@@ -1,12 +1,13 @@
 import type { AirLevel } from '@core/quality';
 import { Color, DirectionalLight, LinearSRGBColorSpace, NoToneMapping, type PerspectiveCamera, type Scene, Vector2, type WebGLRenderer } from 'three';
 import { LIGHT_NAMES, LIGHTING, type LightingArea, withPresetLight } from '../lighting';
-import { airMood, airRoom, holdAir, stepAir } from './air';
+import { airMood, airRains, airRoom, airStill, holdAir, stepAir } from './air';
 import { ATMOSPHERE, installAtmosphere } from './atmosphere';
 import { Beyond } from './beyond';
 import { Fades } from './fades';
 import { Footprints } from './footprints';
 import { type Mood, moodFor } from './moods';
+import { Rain } from './rain';
 import { AtmospherePost, canPost } from './post';
 
 /** Draws the game's frame with its light and air (#573). */
@@ -80,14 +81,13 @@ class Shadows extends Fades {
 	}
 }
 
-/** Light on open ground: half way from shade to sun in the painted light, and all of three's own. */
-const painted = (m: Mood): Color => m.ramp[2]!.clone().lerp(m.ramp[3]!, 0.35);
+/** Light on open ground, all of it three's own. */
 function plain(area: LightingArea): Color {
 	const { sun, sky } = LIGHTING[area];
 	return new Color(sun.color).multiplyScalar(sun.intensity * Math.sin(sun.elevation)).add(new Color(sky.color).multiplyScalar(sky.intensity));
 }
 const over = (a: Color, b: Color): Color => new Color(a.r / b.r, a.g / b.g, a.b / b.b);
-const HOME = over(painted(moodFor('village', 0)), plain('village'));
+const HOME = over(moodFor('village', 0).open, plain('village'));
 
 /** Light through leaves, which three's warm forest sun has none of: without it the brown earth turns red. */
 const LEAVES = new Color(1.05, 1.25, 1);
@@ -98,7 +98,7 @@ const DIMMEST = 0.52;
 
 /** What the last quality step lays over three's light so a room keeps its own tone: cold at the river, dim and green in the deep forest, nothing in the village (#668). */
 export function toneOf(mood: Mood, area: LightingArea): Color {
-	const t = over(over(painted(mood), plain(area)), HOME);
+	const t = over(over(mood.open, plain(area)), HOME);
 	// Not all the way: with no shafts or pools of light, a dark room would only be dark.
 	t.setRGB(t.r ** 0.8, t.g ** 0.8, t.b ** 0.8);
 	if (area === 'forest') t.multiply(LEAVES);
@@ -131,6 +131,8 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 	installAtmosphere();
 	const beyond = new Beyond();
 	scene.add(beyond.group);
+	const rain = new Rain();
+	scene.add(rain.group);
 	const post = canPost(renderer) ? new AtmospherePost(renderer) : null;
 	if (post) {
 		// A shader is made for where it draws to and what the renderer does there. With nothing left to do on the canvas,
@@ -166,6 +168,8 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 			}
 			// At every level but the last, which has its own way round this: drawing straight to the screen would need every material's shader built again.
 			const p = level === 'off' ? null : post;
+			// Falling rain goes where the glow goes: not on the last two quality steps, whose rainy rooms are only grey and wet.
+			rain.draw(camera, airStill() ? 0 : realDt, airRains() && !airStill() ? shown.bloom : 0);
 			u.atmOn.value = 1;
 			// The light breaks into bands and dither with the post passes; the lowest rungs keep it smooth.
 			u.atmDither.value = p && level !== 'plain' ? 1 : 0;
@@ -200,18 +204,19 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 			motion?.removeEventListener('change', onMotion);
 			beyond.group.removeFromParent();
 			beyond.dispose();
+			rain.dispose();
 			post?.dispose();
 		},
 	};
 }
 
-/** Run `draw` with three's own light and no backdrop: the painted chest close-up keeps the family's colours (D42). */
-export function withPlainLight(scene: Scene, draw: () => void): void {
-	const beyond = scene.getObjectByName('beyond');
+/** Run `draw` with three's own light and without what `hide` names: the painted chest close-up keeps the family's colours (D42). That one hides the rain too, which would hang still in the air. */
+export function withPlainLight(scene: Scene, draw: () => void, hide: readonly string[] = ['beyond']): void {
+	const gone = hide.map((name) => scene.getObjectByName(name)).filter((o) => o?.visible);
 	const on = ATMOSPHERE.atmOn.value;
 	ATMOSPHERE.atmOn.value = 0;
-	if (beyond) beyond.visible = false;
+	for (const o of gone) o!.visible = false;
 	draw();
-	if (beyond) beyond.visible = true;
+	for (const o of gone) o!.visible = true;
 	ATMOSPHERE.atmOn.value = on;
 }

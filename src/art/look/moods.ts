@@ -41,6 +41,10 @@ interface MoodSource {
 	rimStrength: number;
 	/** Light on enemies' legs: under 1 on pale ground, over 1 on dark. */
 	footing: number;
+	/** How much brighter than its place alone would make it an enemy's outline is drawn. */
+	ink: number;
+	/** Dims pale, shallow water, which cold light would make the brightest thing in the room. */
+	shallows: number;
 	saturation: number;
 	contrast: number;
 	vignette: number;
@@ -50,12 +54,18 @@ interface MoodSource {
 type ColourKey = 'veil' | 'mistLow' | 'mistHigh' | 'shaft' | 'lane' | 'deepLow' | 'deepHigh' | 'deepTree' | 'rim';
 
 /** A mood with its colours in linear light, ready to blend. */
-export type Mood = { [K in keyof MoodSource]: K extends 'ramp' ? Color[] : K extends ColourKey ? Color : number };
+export type Mood = { [K in keyof MoodSource]: K extends 'ramp' ? Color[] : K extends ColourKey ? Color : number } & {
+	/** Light on open ground, half way from shade to sun: all the last quality step has. */
+	open: Color;
+};
 
 const COLOURS: ReadonlySet<string> = new Set<ColourKey>(['veil', 'mistLow', 'mistHigh', 'shaft', 'lane', 'deepLow', 'deepHigh', 'deepTree', 'rim']);
 
-const resolve = <M extends Partial<MoodSource>>(m: M): Pick<Mood, keyof M & keyof Mood> =>
-	Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Array.isArray(v) ? (v as number[]).map((h) => new Color(h).multiplyScalar(m.gain ?? 1)) : COLOURS.has(k) ? new Color(v as number) : v])) as Pick<Mood, keyof M & keyof Mood>;
+const resolve = <M extends Partial<MoodSource>>(m: M): Pick<Mood, (keyof M & keyof Mood) | 'open'> => {
+	const out = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Array.isArray(v) ? (v as number[]).map((h) => new Color(h).multiplyScalar(m.gain ?? 1)) : COLOURS.has(k) ? new Color(v as number) : v]));
+	const ramp = out.ramp as Color[];
+	return { ...out, open: ramp[2]!.clone().lerp(ramp[3]!, 0.35) } as unknown as Pick<Mood, (keyof M & keyof Mood) | 'open'>;
+};
 
 const VILLAGE = resolve({
 	azimuth: -1.0,
@@ -83,6 +93,8 @@ const VILLAGE = resolve({
 	rim: 0xffd8a0,
 	rimStrength: 0.25,
 	footing: 1,
+	ink: 1,
+	shallows: 1,
 	saturation: 0.95,
 	contrast: 1.1,
 	vignette: 0.25,
@@ -116,6 +128,8 @@ const EDGE = resolve({
 	rim: 0xffd090,
 	rimStrength: 0.4,
 	footing: 1,
+	ink: 1,
+	shallows: 1,
 	saturation: 0.86,
 	contrast: 1.12,
 	vignette: 0.36,
@@ -149,6 +163,8 @@ const DEEP = resolve({
 	rim: 0xa8e0c0,
 	rimStrength: 0.6,
 	footing: 1,
+	ink: 1,
+	shallows: 1,
 	saturation: 0.78,
 	contrast: 1.14,
 	vignette: 0.45,
@@ -182,6 +198,8 @@ const RIVER = resolve({
 	rim: 0xa8d0f0,
 	rimStrength: 1.5,
 	footing: 2.2,
+	ink: 1,
+	shallows: 1,
 	saturation: 0.77,
 	contrast: 1.12,
 	vignette: 0.36,
@@ -215,6 +233,8 @@ const FAR = resolve({
 	rim: 0x9cc8ff,
 	rimStrength: 1.5,
 	footing: 2.4,
+	ink: 1,
+	shallows: 1,
 	saturation: 0.74,
 	contrast: 1.12,
 	vignette: 0.44,
@@ -248,6 +268,8 @@ const INDOORS = resolve({
 	rim: 0xffd0a0,
 	rimStrength: 0.4,
 	footing: 1,
+	ink: 1,
+	shallows: 1,
 	saturation: 0.92,
 	contrast: 1.1,
 	vignette: 0.45,

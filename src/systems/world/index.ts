@@ -1,5 +1,5 @@
 import { applyLighting } from '@art/lighting';
-import { airDim, airMood, airStill, airTime, dimAir, enterAir, relight, stepDim } from '@art/look/air';
+import { airDim, airMood, airRains, airStill, airTime, dimAir, enterAir, relight, stepDim } from '@art/look/air';
 import { waveGrass } from '@art/kit/living/wave';
 import { Clippings } from '@art/kit/living/clippings';
 import { floorPlan, groundInput } from './floor-plan';
@@ -26,6 +26,7 @@ import { plankBreakCue } from './planks';
 import { atCastleGate, barredLine } from './barred-lines';
 import { clearFade } from './fade';
 import { Footfalls } from './footfalls';
+import { hourOf, isNight, leanOf } from './hour';
 import { INDOOR_ROOMS } from './indoors';
 import { lightRoom, type RoomLights } from './lamps';
 import { nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
@@ -164,7 +165,7 @@ export function createWorldSystem(): GameSystem {
 	function lightAgain(coins?: number, fires?: ReadonlySet<string>): void {
 		if (!room || !built || !lights) return;
 		lights.group.removeFromParent();
-		lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), built.group, coins, fires);
+		lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), built.group, coins, fires, isNight(ctx));
 		built.group.add(lights.group);
 		relight(lights.glows);
 	}
@@ -248,7 +249,7 @@ export function createWorldSystem(): GameSystem {
 		// Its own group in the room's, so the lights go when the room does.
 		// Without the river's pieces there are no lanterns at the seal: plain lamps on the low stones then.
 		const lamps = roomId === SEAL_ROOM && !river ? lanternSpots(state).flatMap((s) => (s.y ? [{ ...s, facing: s.x > 0 ? Math.PI : 0, strength: 1.1 }] : [])) : state.lamps;
-		lights = lightRoom(def, { ...state, lamps }, built.group, ctx.kingdom.get().given);
+		lights = lightRoom(def, { ...state, lamps }, built.group, ctx.kingdom.get().given, undefined, isNight(ctx));
 		built.group.add(lights.group);
 		castle = lanterns = tinted = null;
 		if (roomId === SEAL_ROOM && river) {
@@ -264,7 +265,7 @@ export function createWorldSystem(): GameSystem {
 		}
 		waveGrass(def.spawn, 0, 0);
 		enterAir(
-			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: [...(lanterns?.glows ?? []), ...lights.glows], lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)) },
+			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: [...(lanterns?.glows ?? []), ...lights.glows], lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)), hour: hourOf(ctx), lean: leanOf(roomId) },
 			newRun,
 		);
 		boat?.enter(roomId, built.group.getObjectByName(`block:${BOAT_ID}`) ?? null);
@@ -727,7 +728,7 @@ export function createWorldSystem(): GameSystem {
 			}
 
 			// Synchronous, so a spec can read the new room straight after: a river room entered before the kit lands builds without it.
-			c.debug.expose('air', () => ({ mood: airMood(), time: airTime(), still: airStill(), dim: airDim() }));
+			c.debug.expose('air', () => ({ mood: airMood(), time: airTime(), still: airStill(), rains: airRains(), hour: hourOf(ctx), dim: airDim() }));
 			c.debug.action('dimAir', dimAir as never);
 			c.debug.action('waveGrass', waveGrass as never);
 			c.debug.action('enterRoom', ((id: string, door?: string) => enterRoom(id, door ?? null)) as never);

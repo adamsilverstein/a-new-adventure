@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { Camera } from 'three';
-import { bootGame, expect, test } from './game';
+import { bootGame, expect, test, gotoGame } from './game';
 
 /**
  * #573: the light and air. CI draws without a GPU, where the game keeps the plain light, so the other
@@ -330,6 +330,57 @@ test('the air holds still when reduced motion is turned on during play, and the 
 	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge'));
 	await expect.poll(async () => (await air(page)).mood.saturation, { timeout: 30_000 }).toBeLessThan(home.saturation - 0.15);
 	expect((await air(page)).mood.mist).toBeGreaterThan(home.mist);
+	expect(errors).toEqual([]);
+});
+
+test('each hour of an heir\'s life draws without building a shader, rain falls only where there is motion, and a reload keeps the hour (#804)', async ({ page }) => {
+	test.slow();
+	const errors = complaints(page);
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await bootGame(page, 'air-hours', 'air=1&quality=0&room=village');
+	const shaders = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string }[] } } }).renderer.info.programs.map((p) => p.name));
+	const drops = () => page.evaluate(() => (window.__game!.ctx as unknown as { scene: { getObjectByName(n: string): { visible: boolean } } }).scene.getObjectByName('rain').visible);
+	const live = async (hour: string) => {
+		await page.evaluate((h) => {
+			(window.__game!.ctx as unknown as { options: { hour: string } }).options.hour = h;
+			window.__game!.do('enterRoom', 'village');
+		}, hour);
+		await frames(page, 6);
+	};
+	await expect.poll(shaders, { timeout: 60_000 }).toContain('art:grass');
+	await live('day');
+	const before = await shaders();
+	for (const hour of ['dawn', 'evening', 'moon', 'rain']) {
+		await live(hour);
+		expect(await drops(), hour).toBe(hour === 'rain');
+		expect(await shaders(), hour).toEqual(before);
+	}
+	await expectDrawn(page, errors);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await frames(page, 3);
+	expect(await drops()).toBe(false);
+
+	const hour = async () => ((await air(page)) as Air & { hour: string }).hour;
+	const load = async () => {
+		await gotoGame(page, '/?seed=1&skipIntro=1&air=1&kingdom=air-hours');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	};
+	await load();
+	expect(await hour()).toBe('day');
+	// Before the game reads it: the page saves as it goes, over anything written while it runs.
+	await page.addInitScript(() => {
+		if (sessionStorage.getItem('aged')) return;
+		sessionStorage.setItem('aged', '1');
+		const key = 'ana:kingdom:air-hours';
+		const save = JSON.parse(localStorage.getItem(key)!) as { generation: number; heir: { generation: number } };
+		save.generation = save.heir.generation = 2;
+		localStorage.setItem(key, JSON.stringify(save));
+	});
+	await load();
+	const second = await hour();
+	expect(second).not.toBe('day');
+	await load();
+	expect(await hour()).toBe(second);
 	expect(errors).toEqual([]);
 });
 

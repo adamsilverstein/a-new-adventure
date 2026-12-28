@@ -65,4 +65,18 @@ describe('room lights (#573)', () => {
 		expect(lit.glows).toHaveLength(1);
 		for (const state of [toll.states.scorched!, toll.states.flooded!]) expect(lightRoom(toll, state, built()).glows).toHaveLength(0);
 	});
+
+	it('lights the village\'s windows by night, and never more than the shader has room for', () => {
+		const village = ROOMS.village!;
+		const houses = () => new Group().add(...[-8, 0, 8].map((x) => {
+			const house = new Group().add(new Mesh());
+			house.position.x = x;
+			house.userData.panes = [{ x: 0, y: 1.5, z: 2, w: 0.7, h: 0.7 }];
+			return house;
+		}));
+		const lit = (night: boolean, given = 0) => lightRoom(village, village.states.base, houses(), given, undefined, night);
+		const windows = (night: boolean) => lit(night).group.children.filter((o) => o.name === 'lit-window').length;
+		expect([windows(false), windows(true)]).toEqual([0, 3]);
+		for (const given of [0, 100, 250, 500, 750]) expect(lit(true, given).glows.length, `${given}`).toBeLessThanOrEqual(MAX_GLOWS);
+	});
 });

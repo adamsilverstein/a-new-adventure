@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ROOMS, arrival, spawnsIn } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
 import { SURPRISE, mayAmbush } from './rules';
+import { RUNAWAY } from './runaway';
 import { chestSpots, inSight, lengthOf, lieDry, nearest, runawayRoute } from './route';
 
 const places = Object.values(ROOMS).flatMap((room) => Object.keys(room.states).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
@@ -34,6 +35,11 @@ describe('the way a runaway takes', () => {
 			expect(lengthOf(route.path), at).toBeGreaterThanOrEqual(9);
 			for (const d of room.doors) expect(Math.hypot(arrival(room, d).x - route.to.x, arrival(room, d).z - route.to.z), at).toBeGreaterThan(1);
 		}
+	});
+
+	it('is long enough to be seen for 2.5 seconds, nearly everywhere', () => {
+		const long = all.filter((p) => p.route).map((p) => lengthOf(p.route!.path) / RUNAWAY.speed);
+		expect(long.filter((s) => s >= 2.5).length / long.length).toBeGreaterThan(0.85);
 	});
 
 	it('exists from somewhere in nearly every room it may happen in', () => {

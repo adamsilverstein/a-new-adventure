@@ -1,26 +1,46 @@
 import type { HeirLook } from '@core/types';
-import type { Camera, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import type { Camera, Scene, WebGLRenderer } from 'three';
 import { buildHearth, buildTelling, type TellingStage, type TellingPeople, type HearthPeople, type HearthStage } from './hearth';
 import { LOOKS, PixelLook } from './pixel-look';
-import { buildPortrait, type PortraitStage } from './portrait';
+import { buildPortrait, CARD_WORDS, type PortraitStage } from './portrait';
 
 /**
- * The card veil clears over the painted portrait and darkens only under the
- * text at the bottom. Scoped to `data-setpiece='card'` on <html>, which core
- * sets only while the painted card is on screen. The chronicle line fills the
- * 9vh between the name and its own 4vh off the bottom; a taller line (200%
- * text) pushes the name up instead of climbing over it. On a short screen, where
- * hud/ stacks the card in a column (#429), the column sits at the foot the same way.
- * An heir who follows another has the Continue button under the words, its place kept from the start (#667).
+ * The words of the card stand in the left part of the screen, off the heir, who has the right (`CARD_WORDS`, #800).
+ * It darkens only behind them. Scoped to `data-setpiece='card'` on <html>, which core sets only while the painted card
+ * is on screen. The words sit low, clear of the castle, and climb as they grow. An heir who follows another has the
+ * Continue button under the words, its place kept from the start (#667).
  */
 const CARD_CSS = `
-	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) { background: linear-gradient(to bottom, transparent 50%, #0b0a0dd9 80%); align-content: end; padding-block-end: 13vh; }
-	[data-setpiece='card'] .hud-chronicle { inset-block-end: 4vh; }
-	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-chronicle:not([hidden]) { position: static; display: grid; align-content: end; min-block-size: 9vh; margin-block-end: -9vh; }
-	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { row-gap: 1.5vh; padding-block-end: 4vh; }
-	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) .hud-chronicle:not([hidden]) { min-block-size: 0; margin-block-end: 0; }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) {
+		padding-inline: max(var(--safe-left), 3vw) ${100 - CARD_WORDS * 100}vw;
+		padding-block: max(var(--safe-top), 2vh) 12vh;
+		align-content: end;
+		background: radial-gradient(ellipse 52% 78% at 22% 82%, #0b0a0de0 35%, transparent), linear-gradient(to bottom, transparent 60%, #0b0a0d99);
+	}
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-chronicle:not([hidden]) { position: static; inline-size: auto; max-inline-size: 100%; }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { row-gap: 1.5vh; padding-block-end: 9vh; }
+	[data-setpiece='card'] .hud-card-heir { font-size: 5em; }
+	/* The card says whose turn it is; the hearts and the coins are for play. */
+	[data-setpiece='card'] :is(.hud-tl, .hud-tr) { visibility: hidden; }
 	[data-setpiece='card'] .hud-card-heir, [data-setpiece='card'] .hud-card-gen { text-shadow: 2px 2px 0 #110d11; }
-	@container hud (max-height: 30em) { [data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) { justify-content: safe flex-end; } }
+	@container hud (max-height: 30em) {
+		[data-setpiece='card'] .hud-card-heir { font-size: 3em; }
+		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { padding-block-end: 5vh; }
+		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) { justify-content: safe flex-end; background: linear-gradient(to right, #0b0a0de0 ${CARD_WORDS * 55}%, transparent ${CARD_WORDS * 108}%); }
+	}
+	/* hud/ measures the card (fitCard) and sets data-room where it is too tall. The space goes first, */
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):where([data-room]), [data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])):where([data-room]) { gap: 0.4em; padding-block: max(var(--safe-top), 2px) max(var(--safe-bottom), 2px); }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):where([data-room]) .hud-chronicle:not([hidden]) { line-height: 1.25; padding-inline: 0; }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):where([data-room]) .hud-continue { margin-block-start: calc(0.45em + 6px); }
+	[data-setpiece='card'] .hud-veil:where([data-room]) .hud-card-heir { font-size: 2.4em; }
+	/* and last, after the river's mark, the picture: the words take most of its width. */
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):where([data-room='wide']), [data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])):where([data-room='wide']) { padding-inline-end: max(var(--safe-right), 3vw); background: linear-gradient(to right, #0b0a0de0 60%, #0b0a0d99); }
+	/* The smallest phones at 200% text: the line keeps 150% of its usual size there, and it and the button fit the column. */
+	@container hud (max-height: 14em) {
+		[data-setpiece='card'] .hud-card-heir { font-size: 1.8em; }
+		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-chronicle:not([hidden]) { font-size: 0.79em; line-height: 1.25; padding-inline: 0; }
+		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-continue { font-size: 0.79em; padding-inline: 0.8em; }
+	}
 `;
 
 /** Draws the painted set pieces (D41, option A): the generation card portrait and the chest close-up. */
@@ -48,12 +68,6 @@ export function createSetPiecePainter(renderer: WebGLRenderer): SetPiecePainter 
 	style.textContent = CARD_CSS;
 	document.head.appendChild(style);
 
-	const fit = (camera: PerspectiveCamera, aspect: number) => {
-		if (camera.aspect === aspect) return;
-		camera.aspect = aspect;
-		camera.updateProjectionMatrix();
-	};
-
 	return {
 		card(look, key, aspect) {
 			pixel.settings = LOOKS.painted;
@@ -62,7 +76,7 @@ export function createSetPiecePainter(renderer: WebGLRenderer): SetPiecePainter 
 				portrait = buildPortrait(look);
 				portraitKey = key;
 			}
-			fit(portrait.camera, aspect);
+			portrait.fit(aspect);
 			pixel.render(portrait.scene, portrait.camera);
 		},
 		hearth(people, share, aspect) {

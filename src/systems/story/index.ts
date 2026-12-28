@@ -88,7 +88,9 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		const vars = lineVars(f);
 		const channel = s.channel === 'chronicle' ? 'chronicle' : 'bark';
 		const changes = channel === 'chronicle' ? chronicleChanges(t(s.line), f) : [];
-		const text = [t(s.line, vars), ...changes.map((key) => t(key, vars))].join(' ');
+		// What changed can wait for the map: who fell, and where, can't.
+		const spare = changes.map((key) => t(key, vars)).join(' ');
+		const text = spare ? `${t(s.line, vars)} ${spare}` : t(s.line, vars);
 		const speaker = s.speaker ? t(s.speaker) : null;
 		ctx.bus.emit('bark:show', {
 			id: s.id,
@@ -97,6 +99,7 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 			position,
 			durationMs: channel === 'chronicle' ? CHRONICLE_MS : s.when.moment === 'yield' ? YIELD_MS : barkMs(text),
 			channel,
+			...(spare && { spare }),
 		});
 		shown.push({ id: s.id, channel: s.channel, speaker, text });
 		if (shown.length > 20) shown.shift();

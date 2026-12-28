@@ -285,6 +285,8 @@ export interface Heir {
 	dodgeAfter?: number;
 	/** Seconds from a tank's boat being there to knock off to the dash strike that does it; none for an heir who missed the hint. */
 	strikeAfter?: number;
+	/** Seconds from a tank's claw going up to a dash out of its ring, once the heir has had time to look; none for one who stands in it. */
+	stepsOutAfter?: number;
 	/** Hits taken before it gives up on a tank and makes for the way out; none for an heir who fights to the end. */
 	leavesAfter?: number;
 }
@@ -292,10 +294,11 @@ export interface Heir {
 /**
  * Two heirs to bracket a first visit. `new` is someone on their first river run: stops to look,
  * slow to answer, dawdles, hasn't learnt to deflect. `steady` knows the controls: quick, direct,
- * and swings at bolts. Neither dodges.
+ * and swings at bolts. Neither dodges, but `new` does with a tank what somebody new does who reads its hint
+ * and sees its ring: strikes out of a dash, and gets out from under the claw.
  */
 export const HEIRS: Heir[] = [
-	{ id: 'new', look: [1, 2], reaction: [0.45, 0.75], swingEvery: 0.4, daze: 0.5, pace: 0.6, deflects: false },
+	{ id: 'new', look: [1, 2], reaction: [0.45, 0.75], swingEvery: 0.4, daze: 0.5, pace: 0.6, deflects: false, strikeAfter: 0.95, stepsOutAfter: 0.6 },
 	{ id: 'steady', look: [0, 0.4], reaction: [0.2, 0.3], swingEvery: 0.25, daze: 0, pace: 1, deflects: true },
 ];
 
@@ -312,8 +315,11 @@ export const DODGER: Heir = { id: 'dodger', look: [0, 0.4], reaction: [0.2, 0.3]
 /** The same heirs once they have read the hint a tank brings up (#570) and strike out of a dash. Without this they have missed it, and only swing. */
 export const learned = (h: Heir): Heir => ({ ...h, id: `${h.id}-strikes`, strikeAfter: h.reaction[1] + 0.2 });
 
+/** The same heirs, having missed the hint and the ring: they only swing. */
+export const missed = (h: Heir): Heir => ({ ...h, id: `${h.id}-missed`, strikeAfter: undefined, stepsOutAfter: undefined });
+
 /** The same heirs, having missed the hint, who walk away from a tank once it has hit them twice. */
-export const leaver = (h: Heir): Heir => ({ ...h, id: `${h.id}-leaves`, leavesAfter: 2 });
+export const leaver = (h: Heir): Heir => ({ ...missed(h), id: `${h.id}-leaves`, leavesAfter: 2 });
 
 /** What a family has done and found by the time the scripted heir walks in. */
 export interface Family {
@@ -396,7 +402,8 @@ export const REACH = 3;
  * takes two seconds to read the hint once a tank is up, then strikes out of a dash whenever its boat can be knocked off. If it
  * deflects, it swings at each bolt that would hit, aiming 90 ms before it lands and missing
  * that by up to 150 ms of real time either way: an early swing still swats the bolt, a late
- * one is a hit. With `dodgeAfter`, it dashes square to a wind-up within 4 m, to a side with floor.
+ * one is a hit. With `dodgeAfter`, it dashes square to a wind-up within 4 m, to a side with floor. With `stepsOutAfter`,
+ * after the same two seconds, it dashes straight away from a tank whose claw is up, or to a side where there is no room.
  */
 export function playRoom(a: BotArgs): BotResult {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -507,6 +514,8 @@ export function playRoom(a: BotArgs): BotResult {
 	let tankUp: number | null = null;
 	let openSince: number | null = null;
 	let strikeAt = -1;
+	/** Since when a tank's claw has been up; Infinity once the heir has answered it. */
+	let clawUp: number | null = null;
 	let leaving = false;
 	/** Steps it has stood about for no reason. */
 	let idle = 0;
@@ -609,6 +618,24 @@ export function playRoom(a: BotArgs): BotResult {
 				g.press('dash');
 				dashDown = true;
 				dashing = Math.round(0.2 / dt);
+			}
+		}
+
+		if (h.stepsOutAfter !== undefined) {
+			const tank = (g.enemies as { kind: string; state: string; x: number; z: number }[]).find((e) => e.kind === 'tank');
+			if (tank && tank.state !== 'idle' && tank.state !== 'spawning') tankUp ??= steps;
+			clawUp = tank?.state === 'telegraph' ? (clawUp ?? steps) : null;
+			const away = tank ? Math.hypot(tank.x - pos.x, tank.z - pos.z) : Infinity;
+			if (tank && clawUp !== null && steps - clawUp >= toSteps(h.stepsOutAfter) && steps - tankUp! >= toSteps(2) && steps >= idleUntil && dashing === 0 && away < 4) {
+				clawUp = Infinity;
+				const back: [number, number] = [(pos.x - tank.x) / (away || 1), (pos.z - tank.z) / (away || 1)];
+				const way = ([back, [-back[1], back[0]], [back[1], -back[0]]] as [number, number][]).find(([x, z]) => lineOnWay(pos.x, pos.z, pos.x + x * 3.4, pos.z + z * 3.4) && lineClear(pos.x, pos.z, pos.x + x * 3.4, pos.z + z * 3.4));
+				if (way) {
+					dashMove = way;
+					g.press('dash');
+					dashDown = true;
+					dashing = Math.round(0.2 / dt);
+				}
 			}
 		}
 

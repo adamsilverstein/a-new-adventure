@@ -101,3 +101,15 @@ test('the scripted heir answers an enemy it had given up on, once that one gets 
 	expect(result).toMatchObject({ died: false });
 	expect(result.kills).toBeGreaterThanOrEqual(2);
 });
+
+/** The hint and the ring are there for everyone to see, so a new heir who never answers either measures a keelback's room deadlier than it plays. */
+test('a new heir strikes out of a dash and gets out from under the claw, once they have seen the hint', async ({ page }) => {
+	const leg = legs('river').find((l) => l.room === 'toll-house')!;
+	const room = ROOMS[leg.room]!;
+	const args: BotArgs = { ...stroll(1), room: leg.room, entry: leg.entry, from: room.doors.find((d) => d.id === leg.entry)!.to, field: flowField(room, arrival(room, leg.exit!)), out: outward(room, leg.exit!), family: FAMILIES.find((f) => f.id === 'first-river')! };
+	const result = await visit(page, args);
+	expect(result).toMatchObject({ died: false, exited: true, kills: 2 });
+	expect(result.breaks).toBeGreaterThanOrEqual(2);
+	// The first slam may land while they are still reading.
+	expect(result.hits).toBeLessThanOrEqual(2);
+});

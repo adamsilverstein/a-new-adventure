@@ -171,7 +171,7 @@ export function stepAir(scene: Scene, dt: number): boolean {
 	u.atmKeep.value = 1 / m.saturation;
 	u.atmFooting.value = m.footing;
 	u.atmWet.value = raining ? 1 : 0;
-	u.atmInk.value = 1 + (1 - m.saturation) * 1.4;
+	u.atmInk.value = (1 + (1 - m.saturation) * 1.4) * m.ink;
 	// The duller the place, the brighter and wider the heir's own edge.
 	RIM.rimStrength.value = 1.2 + (1 - m.saturation) * 3.2;
 	RIM.rimPower.value = 2.1;

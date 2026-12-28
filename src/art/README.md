@@ -82,6 +82,8 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 | File | What it does |
 |---|---|
 | `moods.ts` | One `Mood` per region: sun angle, five colours from shade to sun, mist, shafts, treetops, grade. `moodFor(place, distance)` blends them by distance from the village |
+| `hours.ts` | An heir's own hour and weather (#804): `day` (the look above), `dawn`, `rain`, `evening`, `moon`. `hourFor(seed, generation)` picks it: the first heir has the day, then all five come round, shuffled by the family's seed, before one is seen again. `underHour(mood, hour, lean)` lays it over a room's mood: it changes the light's colour, its height and the air, and keeps the room's own brightness |
+| `rain.ts` | Falling rain and the rings where it lands, two draws, on the first four quality steps. Wet ground is `atmWet` in `atmosphere.ts` |
 | `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion. `dimAir(amount, seconds)` takes a room's light out for a moment in a fight, on game time, down to `NIGHT` in `moods.ts` at 1; entering a room gives it back |
 | `atmosphere.ts` | Teaches three's built-in Standard and Lambert shaders the painted light, leaf light, lamps and mist, through uniforms shared like `RIM` |
 | `post.ts` | Contact shade and sun shafts at half size, glow round anything brighter than white, tone map and grade |
@@ -96,6 +98,7 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 - **Figures come first.** Mist barely touches them, enemy outlines brighten as a place gets duller (`atmInk`), and mist parts at every doorway (`atmDoors`).
 - **Without a GPU** (a renderer that names itself SwiftShader, llvmpipe or Microsoft Basic Render, as on CI) the game keeps three's own light from `applyLighting`. `?air=1` forces the light and air on in a dev or test build.
 - **Each river room has one strong light** (#639): the seal's lamps, and everywhere else a lane of moonlight across the floor, from `KEY_LIGHTS` in world/'s `wildness.ts`, with paler water where it falls. It is cold, so that the heir's warm colours stand out in it; a warm one took them. Windows of houses by the river are lit too (`lamps.ts`, from the `panes` a building names).
+- **By moonlight** the village's windows and the lantern by the family's door are lit too (#804). A guardian's room goes three quarters of the way with the heir's hour (`leanOf`, world/'s `hour.ts`).
 - **Lamps** are room data (`RoomStateDef.lamps`), drawn by world/'s `lamps.ts`. A room has at most `MAX_GLOWS` (8) lights.
 - The painted set pieces turn all of it off (`withPlainLight`), so the family keeps its colours.
 

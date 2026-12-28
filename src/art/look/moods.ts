@@ -41,6 +41,8 @@ interface MoodSource {
 	rimStrength: number;
 	/** Light on enemies' legs: under 1 on pale ground, over 1 on dark. */
 	footing: number;
+	/** How much brighter than its place alone would make it an enemy's outline is drawn. */
+	ink: number;
 	saturation: number;
 	contrast: number;
 	vignette: number;
@@ -83,6 +85,7 @@ const VILLAGE = resolve({
 	rim: 0xffd8a0,
 	rimStrength: 0.25,
 	footing: 1,
+	ink: 1,
 	saturation: 0.95,
 	contrast: 1.1,
 	vignette: 0.25,
@@ -116,6 +119,7 @@ const EDGE = resolve({
 	rim: 0xffd090,
 	rimStrength: 0.4,
 	footing: 1,
+	ink: 1,
 	saturation: 0.86,
 	contrast: 1.12,
 	vignette: 0.36,
@@ -149,6 +153,7 @@ const DEEP = resolve({
 	rim: 0xa8e0c0,
 	rimStrength: 0.6,
 	footing: 1,
+	ink: 1,
 	saturation: 0.78,
 	contrast: 1.14,
 	vignette: 0.45,
@@ -182,6 +187,7 @@ const RIVER = resolve({
 	rim: 0xa8d0f0,
 	rimStrength: 1.5,
 	footing: 2.2,
+	ink: 1,
 	saturation: 0.77,
 	contrast: 1.12,
 	vignette: 0.36,
@@ -215,6 +221,7 @@ const FAR = resolve({
 	rim: 0x9cc8ff,
 	rimStrength: 1.5,
 	footing: 2.4,
+	ink: 1,
 	saturation: 0.74,
 	contrast: 1.12,
 	vignette: 0.44,
@@ -248,6 +255,7 @@ const INDOORS = resolve({
 	rim: 0xffd0a0,
 	rimStrength: 0.4,
 	footing: 1,
+	ink: 1,
 	saturation: 0.92,
 	contrast: 1.1,
 	vignette: 0.45,

@@ -196,6 +196,8 @@ export interface GameEvents {
 	'storylet:fired': { storyletId: string; channel: 'bark' | 'chronicle' | 'place'; roomId: RoomId | null };
 	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. `bothInSight`: at the head of the screen rather than over the heir or the speaker. */
 	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle'; bothInSight?: true };
+	/** hud/ puts the place line `id` by until the letter has gone (`waits`), or it is up after all. story/ counts it as said only then (#801). */
+	'bark:held': { id: string; waits: boolean };
 	/** The line `id` no longer fits what is on screen: hud/ fades it early. */
 	'bark:hide': { id: string };
 	'npc:talked': { npcId: string; roomId: RoomId };

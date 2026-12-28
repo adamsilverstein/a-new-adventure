@@ -1,8 +1,8 @@
 import { t as tr } from '@core/strings';
-import { ConeGeometry, Group, Mesh, Plane, Raycaster, Vector2, Vector3, type Camera } from 'three';
+import { ConeGeometry, Group, Mesh, Plane, Raycaster, type Sprite, Vector2, Vector3, type Camera } from 'three';
 import type { WorldMaterials } from './materials';
 import type { DoorTell } from './rooms';
-import { captionSprite, tellIcon, type Animator } from './tells';
+import { CAPTION_EDGE, captionSprite, captionScale, tellIcon, type Animator } from './tells';
 
 /**
  * How far from the centre a pin sits, in normalised screen units: clear of the frame and the HUD
@@ -213,8 +213,44 @@ export interface TellPin {
 	 */
 	aim(camera: Camera, bottom?: number): PinAt | null;
 	/** Place the pin at a screen point from aim (after spreadPins), or hide it. `height` is the screen's, in pixels. */
-	place(at: PinAt | null, camera: Camera, height?: number): void;
+	place(at: PinAt | null, camera: Camera, height?: number, textScale?: number): void;
+	/** Once placed: its words go if they would lie on `said`, the words already up, else join them. Returns whether they are up. */
+	yieldTo?(said: ScreenBox[]): boolean;
 	animate: Animator;
+}
+
+/** A pin's caption beside the door's own: smaller, as the pin is larger. */
+const PIN_CAPTION = 0.8;
+const spot = new Vector3();
+
+/** Add words at `b` to those already up, unless they would lie on some of them. */
+export function joins(b: ScreenBox | null, said: ScreenBox[]): boolean {
+	if (!b || said.some((o) => o.x0 < b.x1 && b.x0 < o.x1 && o.y0 < b.y1 && b.y0 < o.y1)) return false;
+	said.push(b);
+	return true;
+}
+
+/** Draw a pin's words large enough to read, slid in from the frame's side, and over the icon where there is no room under it. Returns where they are. */
+function keepCaption(caption: Sprite, camera: Camera, height: number, textScale: number): ScreenBox {
+	const pin = caption.parent!;
+	const metre = pin.scale.x;
+	const size = caption.userData.size as { w: number; h: number };
+	const k = captionScale(caption, PIN_CAPTION * metre, camera, height, textScale) * PIN_CAPTION;
+	caption.scale.set(size.w * k, size.h * k, 1);
+	pin.updateWorldMatrix(true, false);
+	const e = camera.projectionMatrix.elements;
+	const depth = -spot.copy(pin.position).applyMatrix4(camera.matrixWorldInverse).z;
+	const half = (caption.scale.x * metre * e[0]!) / depth / 2;
+	const tall = ((0.36 + caption.scale.y) * metre * e[5]!) / depth;
+	spot.copy(pin.position).project(camera);
+	const over = spot.y - tall < -CAPTION_EDGE;
+	caption.center.y = over ? 0 : 1;
+	caption.position.y = over ? 0.36 : -0.36;
+	const room = Math.max(0, CAPTION_EDGE - half);
+	const x = Math.max(-room, Math.min(room, spot.x));
+	caption.position.x = ((x - spot.x) * depth) / e[0]! / metre;
+	const near = (0.36 * metre * e[5]!) / depth;
+	return { x0: x - half, x1: x + half, y0: over ? spot.y + near : spot.y - tall, y1: over ? spot.y + tall : spot.y - near };
 }
 
 /**
@@ -245,8 +281,9 @@ export function buildTellPin(tell: DoorTell, mats: WorldMaterials, target: () =>
 	group.add(arrowHolder);
 	const caption = captionSprite(tr(tell.label));
 	if (caption) {
-		caption.scale.multiplyScalar(0.8);
-		caption.position.y = -0.6;
+		// Hangs under the icon, so it grows down and away from it.
+		caption.center.set(0.5, 1);
+		caption.position.y = -0.36;
 		group.add(caption);
 	}
 
@@ -256,15 +293,19 @@ export function buildTellPin(tell: DoorTell, mats: WorldMaterials, target: () =>
 	const hit = new Vector3();
 	const screen = new Vector2();
 	const at: PinAt = { x: 0, y: 0 };
+	let words: ScreenBox | null = null;
 	return {
 		group,
 		animate: icon.animate,
+		yieldTo(said) {
+			return !!caption && group.visible && (caption.visible = joins(words, said));
+		},
 		aim(camera, bottom) {
 			ndc.copy(target()).project(camera);
 			// project() puts points behind the camera at z > 1.
 			return pinPoint(ndc, ndc.z > 1, bottom, at);
 		},
-		place(at, camera) {
+		place(at, camera, height = 0, textScale = 1) {
 			if (!at) {
 				group.visible = false;
 				return;
@@ -281,6 +322,7 @@ export function buildTellPin(tell: DoorTell, mats: WorldMaterials, target: () =>
 			const yaw = Math.atan2(door.x - hit.x, door.z - hit.z);
 			arrowHolder.rotation.y = yaw;
 			arrow.position.set(0, 0, 0.6);
+			if (caption) words = keepCaption(caption, camera, height, textScale);
 		},
 	};
 }

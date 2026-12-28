@@ -49,13 +49,26 @@ export async function hideGamepads(target: Page | BrowserContext): Promise<void>
 }
 
 /**
+ * Collects each different "Frame failed" the pages of `context` write. The loop catches what a frame throws and plays
+ * on (core/loop.ts), so a test may not notice. That text only: browsers and graphics drivers have remarks of their own.
+ */
+export function failedFrames(context: BrowserContext): Set<string> {
+	const failed = new Set<string>();
+	context.on('console', (m) => void (m.type() === 'error' && m.text().startsWith('Frame failed') && failed.add(m.text())));
+	return failed;
+}
+
+/**
  * Playwright's `test` with the gamepad stub on the whole context, so every page has it without asking: popups,
- * second tabs and bare `page.goto` loads included (#456). Specs import `test` and `expect` from here; lint holds them to it.
+ * second tabs and bare `page.goto` loads included (#456). A test also fails if a frame of the game did (#836).
+ * Specs import `test` and `expect` from here; lint holds them to it.
  */
 export const test = base.extend({
 	context: async ({ context }, use) => {
 		await hideGamepads(context);
+		const failed = failedFrames(context);
 		await use(context);
+		if (failed.size) throw new Error(`The game played on, but not every frame was drawn:\n${[...failed].join('\n')}`);
 	},
 });
 

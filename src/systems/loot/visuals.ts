@@ -1,4 +1,4 @@
-import { labelSprite } from '@art/caption';
+import { NAME_SIGN, nameSprite, signScale } from '@art/caption';
 import { cairnGeometry, coinGeometry, sackGeometry } from '@art/loot';
 import type { PlayerHandle } from '@core/entities';
 import type { Relic } from '@core/kingdom';
@@ -66,9 +66,11 @@ export class RelicMarker {
 		this.beam.name = 'loot:relic:beam';
 		this.beam.position.y = 3.5;
 		this.object.add(this.beam);
-		this.label = labelSprite([t(left ? 'relic.left' : 'relic.name', { heir: relic.heirName }), t('relic.coins', { coins: relic.coins })]);
+		this.label = nameSprite(t(left ? 'relic.left' : 'relic.name', { heir: relic.heirName }), t('relic.coins', { coins: relic.coins }));
 		if (this.label) {
-			this.label.position.set(0, 2, 0);
+			// Stands on its foot, so it grows up and away from the cairn on a small screen.
+			this.label.center.set(0.5, 0);
+			this.label.position.set(0, 1.55, 0);
 			this.object.add(this.label);
 		}
 	}
@@ -76,6 +78,13 @@ export class RelicMarker {
 	/** The heir's name and the coins are up over the cairn, for tests. */
 	get labelShown(): boolean {
 		return this.label?.visible ?? false;
+	}
+
+	/** Draw the label large enough to read on a screen `height` pixels tall. */
+	sizeLabel(camera: Camera, height: number, textScale: number): void {
+		if (!this.label?.visible) return;
+		const k = signScale(this.label, NAME_SIGN, NAME_SIGN.letter, camera, height, textScale);
+		this.label.scale.set(NAME_SIGN.w * k, NAME_SIGN.h * k, 1);
 	}
 
 	/** `fall`: an heir's fall is being watched, and the light, there to be found by, would stand across it. */

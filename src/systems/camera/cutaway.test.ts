@@ -132,7 +132,7 @@ describe('Cutaway', () => {
 		const cut = new Cutaway();
 		cut.update(scene, camera, targets, heir, 1 / 60);
 		wall.position.x = 40;
-		cut.update(scene, camera, targets, heir, 0.4);
+		cut.update(scene, camera, targets, heir, 0.2);
 		expect(cut.count).toBe(1);
 		cut.update(scene, camera, targets, heir, 0.2);
 		expect(cut.count).toBe(0);

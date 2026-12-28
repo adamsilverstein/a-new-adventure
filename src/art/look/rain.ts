@@ -37,7 +37,7 @@ export class Rain {
 		strips.setAttribute('position', new BufferAttribute(this.corners, 3).setUsage(DynamicDrawUsage));
 		strips.setIndex(Array.from({ length: DROPS }, (_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)).flat());
 		const water = { transparent: true, depthWrite: false, fog: false };
-		this.drops = new Mesh(strips, new MeshBasicMaterial({ ...water, color: new Color(0xc8dcf0), side: DoubleSide }));
+		this.drops = new Mesh(strips, new MeshBasicMaterial({ ...water, color: new Color(0xc8dcf0), side: DoubleSide, forceSinglePass: true }));
 		this.rings = new InstancedMesh(new RingGeometry(0.8, 1, 10).rotateX(-Math.PI / 2), new MeshBasicMaterial({ ...water, color: new Color(0xb8d0e4) }), RINGS);
 		for (const o of [this.drops, this.rings]) {
 			o.frustumCulled = false;

@@ -396,8 +396,9 @@ if ( atmOn > 0.5 ) {
 			float atmPool = texture2D( atmNoise, vAtmWorld.xz / 6.0 ).r;
 			float atmEdge = smoothstep( 0.665, 0.675, atmPool ) * ( 1.0 - smoothstep( 0.685, 0.695, atmPool ) );
 			vec3 atmSky = atmMistHigh * dot( atmLight, vec3( 0.3, 0.59, 0.11 ) );
-			reflectedLight.directDiffuse *= mix( 0.96, mix( 0.84, 0.55, smoothstep( 0.67, 0.68, atmPool ) ), atmBare );
-			reflectedLight.directDiffuse += atmSky * atmBare * ( 0.07 + 0.22 * atmEdge );
+			float atmIn = smoothstep( 0.67, 0.68, atmPool );
+			reflectedLight.directDiffuse *= mix( 0.96, mix( 0.84, 0.42, atmIn ), atmBare );
+			reflectedLight.directDiffuse += atmSky * atmBare * ( 0.07 + 0.06 * atmIn + 0.2 * atmEdge );
 		}
 	#endif
 	reflectedLight.directSpecular *= mix( 0.25, 0.8, atmOpen );

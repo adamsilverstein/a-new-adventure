@@ -8,7 +8,7 @@ import type { GameEvents, SurpriseKind } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { createSurprisesSystem } from '.';
-import { ROOMS, arrival } from '../world/rooms';
+import { ROOMS, arrival, leaving } from '../world/rooms';
 import { SURPRISE, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 
 /** As in player/tuning.ts. */
@@ -666,6 +666,26 @@ describe('those an heir ran past (#747)', () => {
 		expect(g.log.slice(2)).toEqual(['wave 2', 'wave 1', 'open', 'heal', 'won']);
 	});
 
+	it('catch an heir who is running for the other door, although nothing else starts then', () => {
+		const g = run(WAY.slice(0, 3));
+		g.entities.player!.velocity.set(7, 0, 0);
+		expect(leaving(ROOMS['bridge-foot']!, { x: g.entities.player!.position.x + 3, z: g.entities.player!.position.z }, { x: 7, z: 0 })).toBe(true);
+		expect(caught(g)).toBe(true);
+	});
+
+	it('say the same whatever the last ambush said, and leave what the family met last as it was', () => {
+		const had = { event: 'ambush', roomId: 'thorn-maze' } as const;
+		const g = run(WAY.slice(0, 3), { before: (h) => void Object.assign(own(h), { done: true, last: had, recent: [had], told: { ambush: 0 } }) });
+		const said: string[] = [];
+		g.bus.on('bark:show', ({ text }) => said.push(text));
+		const planks: (string | undefined)[] = [];
+		g.bus.on('doors:shut', ({ shut, line }) => shut && planks.push(line));
+		expect(caught(g)).toBe(true);
+		expect(said).toEqual(['They followed you here.']);
+		expect(planks, 'the planks speak of the ambush, in its next wording').toEqual(['surprise.ambush.held.2']);
+		expect(own(g)).toMatchObject({ last: had, recent: [had] });
+	});
+
 	it('are too few in two rooms, and count once a room, until the heir has been back and beaten them', () => {
 		expect(caught(run(WAY.slice(0, 2)))).toBe(false);
 		expect(caught(run([WAY[0]!, WAY[1]!, WAY[0]!, WAY[1]!]))).toBe(false);
@@ -777,6 +797,33 @@ describe('those an heir ran past (#747)', () => {
 		nextLife(g);
 		g.kingdom.save();
 		expect(caught(run(WAY.slice(0, 3), { storage }))).toBe(true);
+	});
+
+	it('leave the bridge foot free of any ambush for an heir they let go, or who has rested at its fire', () => {
+		/** What comes to an heir due an ambush who is fit again and stands in the open there, or in another room. */
+		const comes = (before: (g: ReturnType<typeof setup>) => void, roomId = 'bridge-foot') => {
+			const g = setup();
+			g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 1, rooms: 9, done: false, last: null }));
+			before(g);
+			g.enter(roomId);
+			g.run(3);
+			return g.log[0];
+		};
+		const letGo = (g: ReturnType<typeof setup>) => void (own(g).letGo = true);
+		const rested = (generation: number) => (g: ReturnType<typeof setup>) => void (g.kingdom.slice<{ rested: Record<string, number> }>('magic', () => ({ rested: {} })).rested['bridge-foot'] = generation);
+		expect(comes(() => {})).toBe('warned');
+		expect(comes(letGo)).toBeUndefined();
+		expect(comes(rested(1))).toBeUndefined();
+		expect(comes(rested(0)), 'an ancestor rested there').toBe('warned');
+		expect(comes(letGo, 'mushroom-ring'), 'elsewhere').toBe('warned');
+
+		// One who rests with the ambush already due, and no runaway to come instead.
+		const g = setup();
+		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 1, rooms: 9, done: false, last: { event: 'runaway', roomId: 'weir' } }));
+		g.enter('bridge-foot');
+		rested(1)(g);
+		g.run(3);
+		expect(g.log).toEqual([]);
 	});
 
 	it('let anyone go whose family has met Old Tollan', () => {

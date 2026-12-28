@@ -4,7 +4,7 @@ import { registerStrings, t } from '@core/strings';
 import type { SurpriseKind } from '@core/events';
 import type { RoomId } from '@core/types';
 import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, isFirstLook, landInSight, leaving, type Ambusher } from '../world/rooms';
-import { CATCH_UP, SURPRISE, catchesUp, hasOwnFight, isRepeat, isTight, mayAmbush, pickSurprise, remember, retell, roomsBefore, wording, type SurprisesSlice } from './rules';
+import { CATCH_UP, SURPRISE, catchesUp, hasOwnFight, isRepeat, isTight, mayAmbush, pickSurprise, remember, restedAt, retell, roomsBefore, wording, type SurprisesSlice } from './rules';
 import { createStage, type Stage } from './stage';
 import { RUNAWAY_STRINGS, createRunaway } from './runaway';
 import { TRAVELLER_STRINGS, createTraveller } from './traveller';
@@ -117,8 +117,11 @@ export function createSurprisesSystem(): GameSystem {
 		return a.next.length > 0 && cutOff(room, stateOf(a.roomId), here(), a.next) && fitsAmbush(room, stateOf(a.roomId), here());
 	}
 
-	/** Whether the family may meet this kind here: no ambush in a room with a fight of its own, not the one they met last, nor one that came in this room a short while ago. */
-	const fresh = (event: SurpriseKind, roomId: RoomId) => !(event === 'ambush' && hasOwnFight(roomId)) && slice().last?.event !== event && !isRepeat(slice(), event, roomId, late());
+	/** Whether no ambush may come here: the way through is a fight already, or it is the bridge foot, the last rest before Old Tollan, and this heir was let go there or has rested at its fire. */
+	const peaceful = (roomId: RoomId) => hasOwnFight(roomId) || (roomId === CATCH_UP && (!!slice().letGo || restedAt(ctx.kingdom.get(), roomId)));
+
+	/** Whether the family may meet this kind here: no ambush where there may be none, not the one they met last, nor one that came in this room a short while ago. */
+	const fresh = (event: SurpriseKind, roomId: RoomId) => !(event === 'ambush' && peaceful(roomId)) && slice().last?.event !== event && !isRepeat(slice(), event, roomId, late());
 	const late = () => slice().rooms > SURPRISE.late;
 	const otherOf = (what: typeof kind) => (what === 'ambush' ? 'runaway' : 'ambush');
 
@@ -137,7 +140,8 @@ export function createSurprisesSystem(): GameSystem {
 	 */
 	function due(): typeof kind {
 		if (followed) return 'ambush';
-		const better = kind === 'ambush' ? !fit() : fit() && !!armed && isTight(armed, stateOf(armed));
+		const calm = !!armed && peaceful(armed);
+		const better = kind === 'ambush' ? !fit() || calm : fit() && !calm && !!armed && isTight(armed, stateOf(armed));
 		return better && spare ? otherOf(kind) : kind;
 	}
 
@@ -227,7 +231,7 @@ export function createSurprisesSystem(): GameSystem {
 	/** Whether it may spring: the room is quiet, and the heir well inside it, not on their way out, doing nothing else and, for an ambush, fit to fight. */
 	function ready(roomId: RoomId): boolean {
 		const player = ctx.entities.player;
-		if (!player || held() || reading > 0 || (due() === 'ambush' && (!fit() || hasOwnFight(roomId))) || !ROOMS[roomId]) return false;
+		if (!player || held() || reading > 0 || (due() === 'ambush' && (!fit() || (!followed && peaceful(roomId)))) || !ROOMS[roomId]) return false;
 		if (due() === 'runaway' && !unnoticed(roomId)) return false;
 		// In the forest anyone left can come over, so there is nothing to work out.
 		if (due() === 'ambush' && ROOMS[roomId].area !== 'river' && foes(roomId).length) return false;

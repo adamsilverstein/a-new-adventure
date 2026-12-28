@@ -1,5 +1,32 @@
 import type { CueDef } from '.';
+import { musicSamplesReady, playSampled } from '../music/sampled';
+import type { Synth } from '../synth';
 import { C5, semis } from './notes';
+
+/** Level of the recorded `fallen` (#474), set so it is as loud as the code-built one (`render-guests.mjs`). */
+const FALLEN_GAIN = 0.185;
+
+/**
+ * The death sting on the music's recorded instruments (#474, D49): the heirloom motif slowed, an octave
+ * down, on the clarinet, its last three notes bent into freygish (fa, re flat, do) with a sob, landing on
+ * a low open fifth on the guitar and a faint high violin. False until every instrument has loaded.
+ */
+function recordedFallen(s: Synth, t: number, pitch: number, gain: number): boolean {
+	if (!musicSamplesReady(s.ac)) return false;
+	const tonic = 60 + 12 * Math.log2(pitch);
+	const g = FALLEN_GAIN * gain;
+	playSampled(s, 'clarinet', t, tonic + 7, 0.42, 0.85 * g, { scoop: 0.7 });
+	playSampled(s, 'clarinet', t + 0.4, tonic + 4, 0.42, 0.8 * g);
+	playSampled(s, 'clarinet', t + 0.8, tonic + 5, 0.47, 0.9 * g, { scoop: 0.4 });
+	playSampled(s, 'clarinet', t + 1.25, tonic + 1, 0.58, 0.9 * g, { sob: 1 });
+	playSampled(s, 'clarinet', t + 1.85, tonic, 1.4, g, { vib: 0.2, sob: 1.5 });
+	// The guitar under the first note and the flat second, then the open fifth rolled under the last.
+	playSampled(s, 'guitar', t, tonic - 12, 0.6, 0.6 * g, {}, 0.4);
+	playSampled(s, 'guitar', t + 1.25, tonic - 11, 0.4, 0.6 * g, {}, 0.2);
+	[-12, -5, 0].forEach((n, i) => playSampled(s, 'guitar', t + 1.85 + i * 0.05, tonic + n, 0.9, (0.9 - i * 0.15) * g, {}, 0.5));
+	playSampled(s, 'violin', t + 2, tonic + 19, 1.3, 0.25 * g, { vib: 0.12 });
+	return true;
+}
 
 /**
  * The run's story beats (#219): the heir falling, the next heir's card, a
@@ -11,7 +38,8 @@ export const MOMENT_CUES = {
 	/**
 	 * The heir falling, after the hurt sting: the heirloom motif slowed, an
 	 * octave down and in minor on the nylon guitar, settling on a low minor
-	 * chord swelling in under it.
+	 * chord swelling in under it. On the clarinet and guitar once the music's
+	 * recorded instruments have loaded (`recordedFallen`).
 	 */
 	fallen: {
 		bus: 'sfx',
@@ -21,7 +49,9 @@ export const MOMENT_CUES = {
 		keyed: true,
 		strings: true,
 		wet: 0.35,
+		band: true,
 		play(s, t, pitch, gain) {
+			if (recordedFallen(s, t, pitch, gain)) return;
 			const hz = (n: number) => (C5 / 2) * semis(n) * pitch;
 			[
 				{ at: 0, note: 7 },

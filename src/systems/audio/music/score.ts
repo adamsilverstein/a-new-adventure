@@ -15,8 +15,8 @@ export const BARS = 16;
 export const LOOP_BEATS = BARS * BEATS_PER_BAR;
 
 /** The stems, all on one clock. Game state only moves their gains. */
-export type StemId = 'pad' | 'melody' | 'waltz' | 'explore' | 'river' | 'combat' | 'riverBed' | 'riverGuest';
-export const STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river', 'combat', 'riverBed', 'riverGuest'];
+export type StemId = 'pad' | 'melody' | 'waltz' | 'explore' | 'river' | 'combat' | 'riverBed' | 'riverGuest' | 'guardianBed' | 'stagGuest' | 'trollGuest';
+export const STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river', 'combat', 'riverBed', 'riverGuest', 'guardianBed', 'stagGuest', 'trollGuest'];
 
 /** A note in the loop. `beat` counts from the loop's start; `dur` is in beats. */
 export interface NoteEvent {
@@ -187,22 +187,24 @@ const combat: NoteEvent[] = CHORDS.flatMap((chord, i) => {
  * The lift when a fight starts (#256): an accent, then toms climbing in
  * eighths with the marimba running up the chord, into the downbeat at `to`
  * where the groove takes over. Beats are absolute, from the music's clock.
+ * With `inst` a recorded instrument plays the chord instead, as written, with no muted bass (#474).
  */
-export function liftNotes(from: number, to: number, chord: readonly number[]): { beat: number; note: NoteEvent }[] {
+export function liftNotes(from: number, to: number, chord: readonly number[], inst?: SampledInst): { beat: number; note: NoteEvent }[] {
+	const by = inst ? { inst } : {};
 	const out: { beat: number; note: NoteEvent }[] = [
 		{ beat: from, note: { beat: 0, note: 0, dur: 0.5, vel: 1, drum: 'kick' } },
-		{ beat: from, note: { beat: 0, note: chord[0]! - 24, dur: 1, vel: 1 } },
-		{ beat: from, note: { beat: 0, note: chord[0]!, dur: 1, vel: 1 } },
-		{ beat: from, note: { beat: 0, note: chord[2]!, dur: 1, vel: 0.8 } },
+		{ beat: from, note: { beat: 0, note: chord[0]! + (inst ? 12 : -24), dur: 1, vel: 1, ...by } },
+		{ beat: from, note: { beat: 0, note: chord[0]!, dur: 1, vel: 1, ...by } },
+		{ beat: from, note: { beat: 0, note: chord[2]!, dur: 1, vel: 0.8, ...by } },
 	];
 	const shape = [chord[0]!, chord[1]!, chord[2]!];
 	const steps = Math.round((to - from) * 2);
 	for (let k = 1; k < steps; k++) {
 		const rise = k / steps;
 		out.push({ beat: from + k / 2, note: { beat: 0, note: 0, dur: 0.5, vel: 0.4 + 0.5 * rise, drum: 'tom' } });
-		out.push({ beat: from + k / 2, note: { beat: 0, note: shape[k % 3]! + 12 * Math.floor(k / 3), dur: 0.5, vel: 0.45 + 0.45 * rise } });
+		out.push({ beat: from + k / 2, note: { beat: 0, note: shape[k % 3]! + 12 * Math.floor(k / 3), dur: 0.5, vel: 0.45 + 0.45 * rise, ...by } });
 	}
-	out.push({ beat: to, note: { beat: 0, note: chord[0]! + 12, dur: 1, vel: 1 } });
+	out.push({ beat: to, note: { beat: 0, note: chord[0]! + 12, dur: 1, vel: 1, ...by } });
 	return out;
 }
 
@@ -221,16 +223,17 @@ export const RESOLVE: readonly { at: number; note: NoteEvent }[] = [0.12, 0.22, 
  * a lilting triplet figure, three to a beat, in freygish on the key's tonic (in C: C, Db, E, F, G, Ab,
  * Bb), with the klezmer clarinet and violin as the guest. Two bars a chord: I, bII, vii, I, I, bII, iv, I.
  */
-const FREYGISH: { bass: number; alt: number; up: [number, number, number, number] }[] = [
-	{ bass: -24, alt: -29, up: [-17, -12, -8, -5] }, // I
-	{ bass: -23, alt: -28, up: [-16, -11, -7, -4] }, // bII
-	{ bass: -26, alt: -31, up: [-19, -14, -11, -7] }, // vii (minor)
-	{ bass: -24, alt: -29, up: [-17, -12, -8, -5] },
-	{ bass: -24, alt: -29, up: [-17, -12, -8, -5] },
-	{ bass: -23, alt: -28, up: [-16, -11, -7, -4] },
-	{ bass: -31, alt: -24, up: [-16, -12, -7, -4] }, // iv (minor)
-	{ bass: -24, alt: -29, up: [-17, -12, -8, -5] },
-];
+interface GuitarChord {
+	bass: number;
+	alt: number;
+	/** The four strings above the bass, low to high. */
+	up: readonly [number, number, number, number];
+}
+const FREY_I: GuitarChord = { bass: -24, alt: -29, up: [-17, -12, -8, -5] };
+const FREY_II: GuitarChord = { bass: -23, alt: -28, up: [-16, -11, -7, -4] };
+const FREY_IV: GuitarChord = { bass: -31, alt: -24, up: [-16, -12, -7, -4] }; // minor
+const FREY_VII: GuitarChord = { bass: -26, alt: -31, up: [-19, -14, -11, -7] }; // minor
+const FREYGISH: readonly GuitarChord[] = [FREY_I, FREY_II, FREY_VII, FREY_I, FREY_I, FREY_II, FREY_IV, FREY_I];
 /** Two bars of the figure, a step per triplet eighth: 0 is the bass, then the four strings up. */
 const FIGURE = [0, 1, 2, 3, 4, 3, 2, 1, 2, 5, 1, 2, 3, 4, 3, 2, 3, 4];
 
@@ -293,6 +296,104 @@ const riverGuest: NoteEvent[] = GUEST.map(([bar, beat, note, dur, inst, expr]) =
 	...(expr ? { expr } : {}),
 }));
 
-export const SCORE: Record<StemId, readonly NoteEvent[]> = { pad, melody, waltz, explore, river, combat, riverBed, riverGuest };
+/**
+ * A guardian's fight on the recorded instruments (#474, D49): the guitar drives in eighths in the same
+ * mode as the river, a chord a bar, over the fight's own drums. The bass falls with the frame drum and the
+ * alternate bass with the tom on the "and" of two. Bars 8 and 16 run down the scale into the next downbeat,
+ * under the drums' big fill.
+ */
+const GUARDIAN: readonly GuitarChord[] = [
+	FREY_I, FREY_I, FREY_II, FREY_I, FREY_IV, FREY_IV, FREY_II, FREY_I,
+	FREY_IV, FREY_IV, FREY_I, FREY_I, FREY_II, FREY_II, FREY_VII, FREY_I,
+];
+const DRIVE = [
+	[0, 2, 3, 5, 3, 4],
+	[0, 3, 4, 5, 4, 2],
+];
+/** Down the scale to the tonic, an eighth a note (in C: Bb, Ab, G, F, E, Db). */
+const GUARDIAN_RUN = [-14, -16, -17, -19, -20, -23];
+
+const guardianBed: NoteEvent[] = GUARDIAN.flatMap((c, i) =>
+	Array.from({ length: 6 }, (_, k) => {
+		const run = i % 8 === 7;
+		const step = DRIVE[i % 2]![k]!;
+		const bass = step === 0 || step === 5;
+		return {
+			beat: at(i + 1, k / 2),
+			note: run ? GUARDIAN_RUN[k]! : step === 0 ? c.bass : step === 5 ? c.alt : c.up[step - 1]!,
+			dur: bass && !run ? 1.5 : 0.75,
+			vel: run ? 0.6 + k * 0.05 : step === 0 ? 0.95 : bass ? 0.75 : 0.5,
+			inst: 'guitar' as const,
+		};
+	}),
+);
+
+/** The chord under `bar` of the guardian's fight in the guitar's low register, for the lift: root, third, fifth. */
+export function guardianChord(bar: number): readonly number[] {
+	const c = GUARDIAN[bar % BARS]!;
+	return c === FREY_IV ? [-19, -16, -12] : c === FREY_VII ? [-26, -23, -19] : [c.bass, c.bass + 4, c.bass + 7];
+}
+
+/** [bar, beat in bar, note, beats, expression]. */
+type GuestNote = [number, number, number, number, Expression?];
+const guest = (inst: 'clarinet' | 'violin', vel: number, notes: GuestNote[]): NoteEvent[] =>
+	notes.map(([bar, beat, note, dur, expr]) => ({ beat: at(bar, beat), note, dur, vel, inst, ...(expr ? { expr } : {}) }));
+
+/**
+ * The guest in a guardian's fight plays four bars, then leaves the guitar and drums four, so it is heard
+ * within ten seconds wherever in the loop the fight starts and still only half the time, as at the river.
+ * The Old Stag has the violin: a high, proud call that falls away.
+ */
+const stagGuest = guest('violin', 0.75, [
+	[1, 0, 7, 2.5, { scoop: 1, vib: 0.2 }],
+	[1, 2.5, 8, 0.5],
+	[2, 0, 7, 1],
+	[2, 1, 5, 1],
+	[2, 2, 4, 1],
+	[3, 0, 5, 1.5, { scoop: 0.5, vib: 0.15 }],
+	[3, 1.5, 4, 0.5],
+	[3, 2, 1, 1],
+	[4, 0, 0, 2.5, { sob: 1, vib: 0.2 }],
+	[9, 0, 8, 2, { scoop: 1, vib: 0.2 }],
+	[9, 2, 7, 1],
+	[10, 0, 5, 2, { vib: 0.2 }],
+	[10, 2, 4, 0.5],
+	[10, 2.5, 5, 0.5],
+	[11, 0, 7, 1.5, { scoop: 0.5 }],
+	[11, 1.5, 5, 0.5],
+	[11, 2, 4, 1],
+	[12, 0, 4, 2.5, { sob: 1.3, vib: 0.2 }],
+]);
+
+/** The troll has the clarinet, low and lumbering, with short notes and heavy sobs. */
+const trollGuest = guest('clarinet', 0.8, [
+	[1, 0, -12, 0.5],
+	[1, 0.5, -11, 0.5],
+	[1, 1, -8, 1, { scoop: 0.5 }],
+	[1, 2, -7, 0.5],
+	[1, 2.5, -8, 0.5],
+	[2, 0, -5, 1.5, { scoop: 1, vib: 0.15 }],
+	[2, 1.5, -7, 0.5],
+	[2, 2, -8, 1],
+	[3, 0, -7, 1],
+	[3, 1, -4, 1, { sob: 1 }],
+	[3, 2, -7, 0.5],
+	[3, 2.5, -8, 0.5],
+	[4, 0, -11, 1],
+	[4, 1, -12, 1.5, { sob: 1.5 }],
+	[9, 0, -7, 1.5, { scoop: 1 }],
+	[9, 1.5, -4, 0.5],
+	[9, 2, -7, 1],
+	[10, 0, 0, 1.5, { scoop: 1, vib: 0.2 }],
+	[10, 1.5, -2, 0.5],
+	[10, 2, -4, 1],
+	[11, 0, -5, 1],
+	[11, 1, -7, 0.5],
+	[11, 1.5, -8, 0.5],
+	[11, 2, -11, 1],
+	[12, 0, -12, 2.5, { sob: 1.5, vib: 0.2 }],
+]);
+
+export const SCORE: Record<StemId, readonly NoteEvent[]> = { pad, melody, waltz, explore, river, combat, riverBed, riverGuest, guardianBed, stagGuest, trollGuest };
 
 export const secondsPerBeat = (bpm = BPM) => 60 / bpm;

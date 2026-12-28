@@ -207,7 +207,8 @@ describe('guardian system', () => {
 			s.enter('village');
 			expect([told(s), airDimTo()]).toEqual([[true, false], 0]);
 			s.enter('glade');
-			expect(s.stag()!.health).toBe(FORMS['old-stag'].health);
+			// As the heir left it, and its trees are still to come (#748).
+			expect(s.stag()!.health).toBe(18);
 			for (let i = 0; i < 100 && s.state()?.state !== 'bound'; i++) s.hit(1);
 			s.step(1 / 60);
 			expect(told(s)).toEqual([true, false, true]);
@@ -611,6 +612,41 @@ describe('a seal its keeper still bars (#436)', () => {
 	});
 });
 
+describe('guardian system, the Old Stag\'s wounds (#748)', () => {
+	const toHalf = (s: ReturnType<typeof setup>) => {
+		for (let i = 0; i < 600 && !(s.state() as { hunt?: object | null }).hunt; i++) {
+			s.hit(2);
+			s.step(1 / 60);
+		}
+	};
+
+	it('keeps them for the same heir, and still has its hunt to come if they walked out of it', () => {
+		const s = setup();
+		s.enter('glade');
+		toHalf(s);
+		s.enter('village');
+		s.enter('glade');
+		expect(s.stag()?.health).toBe(15);
+		expect((s.state() as { hunt?: object | null }).hunt).toBeNull();
+		s.step(2);
+		s.hit(1);
+		expect((s.state() as { hunt?: object | null }).hunt).not.toBeNull();
+	});
+
+	it('hunts no second time once its hunt is over', () => {
+		const s = setup();
+		s.enter('glade');
+		toHalf(s);
+		for (let i = 0; i < 3000 && (s.state() as { hunt?: object | null }).hunt; i++) s.step(1 / 60);
+		s.enter('village');
+		s.enter('glade');
+		expect(s.stag()?.health).toBe(15);
+		s.hit(1);
+		expect(s.stag()!.health).toBeLessThan(15);
+		expect((s.state() as { hunt?: object | null }).hunt).toBeNull();
+	});
+});
+
 describe('guardian system, the bridge troll', () => {
 	const deck = testDeck.states.base.spawns[0]!.arena!;
 	const troll = (s: ReturnType<typeof setup>) => s.entities.damageables.get('test-deck:troll');
@@ -638,6 +674,55 @@ describe('guardian system, the bridge troll', () => {
 		offDeck(s);
 		s.enter('test-deck');
 	};
+
+	it('keeps his wounds while the same heir steps out and back, and meets the next one whole (#748)', () => {
+		const s = setup();
+		enterDeck(s);
+		onDeck(s);
+		for (let i = 0; i < 6000 && s.state()?.state !== 'stuck' && s.state()?.state !== 'lob-recover'; i++) s.step(1 / 60);
+		strike(s, 10);
+		expect(troll(s)?.health).toBe(TROLL.health - 10);
+		offDeck(s);
+		s.enter('village');
+		s.enter('test-deck');
+		expect(troll(s)).toMatchObject({ health: TROLL.health - 10, maxHealth: TROLL.health });
+		expect(s.state()?.state).toBe('guard');
+		// A blow at the door is turned like any other.
+		strike(s, 10);
+		expect(troll(s)?.health).toBe(TROLL.health - 10 - TROLL.guard);
+		s.bus.emit('player:died', {} as never);
+		s.nextGeneration();
+		s.bus.emit('run:started', {} as never);
+		s.enter('village');
+		s.enter('test-deck');
+		expect(troll(s)?.health).toBe(TROLL.health);
+	});
+
+	it('stepping in and out for a chip at the door wins nothing quickly (#748)', () => {
+		const s = setup();
+		enterDeck(s);
+		let trips = 0;
+		for (; trips < 1000 && s.state()?.state !== 'kneel'; trips++) {
+			strike(s, 100);
+			if (s.state()?.state === 'kneel') break;
+			s.enter('village');
+			s.enter('test-deck');
+		}
+		expect(trips).toBeGreaterThan(120);
+	});
+
+	it('tells whether a blow landed in an opening or was turned, and nothing of one that glances off (#748)', () => {
+		const s = setup();
+		enterDeck(s);
+		const struck = () => s.events.filter((e) => e.type === 'guardian:struck').map((e) => (e.payload as { open: boolean }).open);
+		strike(s, 3);
+		strike(s, 3);
+		expect(struck()).toEqual([false]);
+		onDeck(s);
+		for (let i = 0; i < 6000 && s.state()?.state !== 'stuck' && s.state()?.state !== 'lob-recover'; i++) s.step(1 / 60);
+		strike(s, 3);
+		expect(struck()).toEqual([false, true]);
+	});
 
 	it('meets the heir as Old Tollan with 40 health, and guards the deck until the heir steps on', () => {
 		const s = setup();

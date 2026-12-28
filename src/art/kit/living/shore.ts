@@ -46,6 +46,12 @@ const UNDER_BOARDS = 0.03;
 const WADE = 0.62;
 /** How round corners are worn, metres. */
 const ROUND = { deep: 0.8, ford: 1.5, pit: 0.6 } as const;
+/** Shallows shorter than this both ways are a small pool: worn and wandering like the rest, its bank would close over it from all four sides. */
+const POOL = 2;
+/** The most of a small pool's shorter side that a worn corner takes. */
+const POOL_ROUND = 0.4;
+/** The most of its shorter side that a bank reaches in. */
+const REACH = { deep: 0.18, ford: 0.32, pit: 0.18, pool: 0.12 } as const;
 const CELL = 0.3;
 /** Water's surface in a ford, metres. */
 export const FORD_LEVEL = -0.06;
@@ -93,7 +99,6 @@ function edgesOf(s: Shore, w: number, d: number): Edge[] {
 /** Drawn ground where this is over 0, for a point in the opening: how far the ground reaches there, less how far in the point is. */
 export function shoreAt(s: Shore, w: number, d: number, seed: number): (x: number, z: number) => { reach: number; over: 'ground' | 'ford' } {
 	const edges = edgesOf(s, w, d);
-	const round = ROUND[s.kind];
 	const most = s.kind === 'ford' ? WADE : OVERHANG;
 	return (x, z) => {
 		let near = Infinity;
@@ -115,8 +120,11 @@ export function shoreAt(s: Shore, w: number, d: number, seed: number): (x: numbe
 		// A cell further than the boards, so that no facet under them has a wandering corner.
 		const straight = s.decks?.some((r) => inside(r, x, z, CELL + 0.02));
 		const here = s.area.find((r) => inside(r, x, z, EPS)) ?? s.area[0]!;
+		const pool = s.kind === 'ford' && Math.max(here.w, here.d) < POOL;
+		const short = Math.min(here.w, here.d);
+		const round = pool ? Math.min(ROUND.ford, short * POOL_ROUND) : ROUND[s.kind];
 		// A narrow stretch keeps most of its width.
-		const wide = straight ? UNDER_BOARDS : Math.min(most, Math.min(here.w, here.d) * (s.kind === 'ford' ? 0.32 : 0.18));
+		const wide = straight ? UNDER_BOARDS : Math.min(most, short * REACH[pool ? 'pool' : s.kind]);
 		// Long lazy bends with a ragged edge on them.
 		const n = noise2(x, z, 1.9, seed + 71) * 0.72 + noise2(x, z, 0.55, seed + 72) * 0.36 - 0.04;
 		const least = straight ? UNDER_BOARDS : LEAST;

@@ -122,6 +122,8 @@ export class HeirVisual {
 	pace = 1;
 	/** The model's own geometry, sword and all, once it has been swapped. */
 	private armed: BufferGeometry | null = null;
+	/** At the oars, whatever clip plays: a blow there plays its own over the row. */
+	private seated = false;
 	private oneShot: OneShot | null = null;
 	/** Two actions per one-shot (the second on a copy of the clip), so a clip can restart while its last play fades out. */
 	private shots: Record<OneShotClip, [AnimationAction, AnimationAction]> | null = null;
@@ -232,6 +234,7 @@ export class HeirVisual {
 		this.upright.add(model.group);
 		this.model = model;
 		this.armed = null;
+		this.seated = false;
 		this.ghosts.setHeir(model.mesh);
 		const front = this.material.clone();
 		// clone() leaves these behind; without them the copy would be lit differently.
@@ -382,13 +385,14 @@ export class HeirVisual {
 
 	/** At the oars, the sword and the shield put away, until set false (a cinematic whose id ends `:row`, #724). */
 	get rowing(): boolean {
-		return this.oneShot?.clip === 'row' && this.oneShot.left > 0;
+		return this.seated;
 	}
 
 	set rowing(on: boolean) {
-		if (on === this.rowing || !this.model) return;
+		if (on === this.seated || !this.model) return;
+		this.seated = on;
 		if (on) this.play('row');
-		else this.oneShot!.left = 0;
+		else if (this.oneShot?.clip === 'row') this.oneShot.left = 0;
 		const { mesh } = this.model;
 		this.armed ??= mesh.geometry;
 		mesh.geometry = on ? this.model.emptyHanded() : this.armed;
@@ -464,6 +468,7 @@ export class HeirVisual {
 		}
 		this.moving = this.dead ? 0 : smooth((speed - 0.3) / 2.2);
 		this.walk.timeScale = Math.max(0.5, speed * this.walkRate);
+		if (this.seated && !this.oneShot) this.play('row');
 		const shot = this.oneShot;
 		let over = 0;
 		// Replaced one-shots fade out underneath the current one (crossfade).

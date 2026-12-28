@@ -1,7 +1,7 @@
 import type { HeirGift } from '@core/kingdom';
 import { lookFor, materials } from '@art/index';
 import { STROKE_ORDER, WARNING_ORDER } from '@art/strokes';
-import { Box3, type Mesh, type MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
+import { Box3, type Color, GreaterDepth, type Mesh, type MeshStandardMaterial, Quaternion, type ShaderMaterial, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { HeirVisual } from './visual';
 
@@ -32,7 +32,7 @@ describe('HeirVisual', () => {
 		expect(v.heir!.group.name).toBe('heir-adult');
 		expect(v.heir!.height).toBeGreaterThan(young.height);
 		// The old heir is gone from the scene graph, not hidden.
-		expect(skinned(v)).toHaveLength(1);
+		expect(skinned(v).filter((m) => !m.name.startsWith('heir-hidden'))).toHaveLength(1);
 	});
 
 	it('flashes its own copy of the heir material, not the shared one', () => {
@@ -226,34 +226,39 @@ describe('HeirVisual', () => {
 		expect(shield.renderOrder).toBeGreaterThan(0.6);
 	});
 
-	it.each([1, 3] as const)('lifts the heir and a tier %i shield over a faded guardian without touching a material the room shares (#610)', (tier) => {
+	it('shows its outline through a guardian in front, and leaves the heir and their shield where they are (#819)', () => {
 		const v = new HeirVisual();
 		v.setLook(lookFor(5, 2, 'adult'));
-		v.setShield({ tier, left: tier } as HeirGift);
-		frames(v, 0.5);
-		const over = v.rig.getObjectByName('heir-over') as SkinnedMesh;
-		const shieldOver = v.rig.getObjectByName('shield-over') as Mesh;
-		const offset = (m: Mesh) => {
-			const { polygonOffset, polygonOffsetFactor, polygonOffsetUnits, depthWrite } = m.material as MeshStandardMaterial;
-			return { polygonOffset, polygonOffsetFactor, polygonOffsetUnits, depthWrite };
-		};
-		const shared = [over.parent as Mesh, shieldOver.parent as Mesh];
-		const before = shared.map(offset);
-		const resting = offset(over);
-		v.behindFigure = true;
-		frames(v, 0.5);
-		for (const m of [over, shieldOver]) {
-			expect(m.visible).toBe(true);
-			expect(offset(m).polygonOffsetUnits).toBeLessThan(-10000);
-			expect(offset(m).depthWrite).toBe(true);
-			expect(shared.map((s) => s.material)).not.toContain(m.material);
-		}
-		expect(shared.map(offset)).toEqual(before);
-		v.behindFigure = false;
+		v.setShield({ tier: 2, left: 2 } as HeirGift);
+		const parts = ['heir-hidden', 'heir-hidden-line', 'heir-hidden-edge'].map((name) => v.rig.getObjectByName(name) as SkinnedMesh);
+		const opacity = () => parts.map((m) => (m.visible ? ((m.material as ShaderMaterial).uniforms.opacity!.value as number) : 0));
+		// Drawn clear at first, so its shader is ready.
 		frames(v, DT);
-		expect(over.visible || shieldOver.visible).toBe(false);
-		expect(offset(over)).toEqual(resting);
+		expect(parts.every((m) => m.visible)).toBe(true);
+		expect(opacity()).toEqual([0, 0, 0]);
+		frames(v, 0.5);
+		expect(parts.some((m) => m.visible)).toBe(false);
+		v.behindFigure = true;
+		frames(v, DT);
+		expect(opacity()[0]).toBeGreaterThan(0.1);
+		expect(opacity().slice(1)).toEqual([1, 1]);
+		// One line pale and one dark, so it shows on a guardian who is red, brown or white from a blow.
+		const light = parts.map((m) => ((m.material as ShaderMaterial).uniforms.colour!.value as Color).getHSL({ h: 0, s: 0, l: 0 }).l);
+		expect(light[1]! - light[2]!).toBeGreaterThan(0.6);
+		for (const m of parts) {
+			expect((m.material as ShaderMaterial).depthFunc).toBe(GreaterDepth);
+			// Before the heir, and so before every warning.
+			expect(m.renderOrder).toBeLessThan((m.parent as Mesh).renderOrder);
+		}
+		expect(v.rig.getObjectByName('heir-over')!.visible || v.rig.getObjectByName('shield-over')!.visible).toBe(false);
+		// Taken up again by the next heir, and not over a fallen one.
+		v.setLook(lookFor(5, 3, 'young'));
+		expect(v.rig.getObjectByName('heir-hidden')).not.toBe(parts[0]);
+		v.dead = true;
+		frames(v, 0.5);
+		expect(v.rig.getObjectByName('heir-hidden')!.visible).toBe(false);
 	});
+
 
 	it('staggers when hurt', () => {
 		const v = new HeirVisual();

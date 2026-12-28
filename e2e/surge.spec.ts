@@ -3,7 +3,7 @@ import { expect, test } from './game';
 /** The river breaks beside the bridge as Tollan's club sticks, and goes when he yields (#778). */
 
 interface Hook {
-	ctx: { entities: { player: { teleport(p: { x: number; y: number; z: number }): void } }; renderer: { info: { programs: unknown[] } } };
+	ctx: { time: { elapsed: number }; entities: { player: { teleport(p: { x: number; y: number; z: number }): void } }; renderer: { info: { programs: unknown[] } } };
 	guardian: { state: string; x: number; z: number } | null;
 	surge: { warm: boolean; t: number | null; great: boolean } | null;
 	emit(type: string, payload: unknown): void;
@@ -21,14 +21,14 @@ test('the river rises with each stuck club, great and then low, and is gone when
 		const heir = g.ctx.entities.player;
 		/** Stand at club length and step aside late, until the club sticks. */
 		const stick = async () => {
-			let told = 0;
+			let since: number | null = null;
 			for (let i = 0; i < 2500; i++) {
 				await frame();
 				g.do('healPlayer', 9);
 				const { state, x, z } = g.guardian!;
-				told = state === 'slam-tell' ? told + 1 : 0;
+				since = state === 'slam-tell' ? (since ?? g.ctx.time.elapsed) : null;
 				if (state === 'stalk') heir.teleport({ x: Math.max(-2, Math.min(2, x)), y: 0, z: Math.min(10, z + 4.4) });
-				if (told === 40) heir.teleport({ x: x > 0 ? -1.9 : 1.9, y: 0, z: z + 2.3 });
+				if (since !== null && g.ctx.time.elapsed - since > 0.65) heir.teleport({ x: x > 0 ? -1.9 : 1.9, y: 0, z: z + 2.3 });
 				if (state === 'stuck') return;
 			}
 			throw new Error('the club never stuck');

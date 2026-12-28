@@ -394,9 +394,9 @@ export function buildTelling({ teller, family, comes, seconds, still }: TellingP
 			sit(s);
 			kin.forEach((k, i) => {
 				const [x, z] = PLACES[i % PLACES.length]!;
-				const leaves = comes[i + PLACES.length] ?? Infinity;
+				const leaves = comes[i + PLACES.length];
 				const come = still ? Number(at >= comes[i]!) : over(at, comes[i]!, comes[i]! + WALK_S);
-				const go = still ? Number(at >= leaves) : over(at, leaves - WALK_S * 0.6, leaves + WALK_S * 0.4);
+				const go = leaves === undefined ? 0 : still ? Number(at >= leaves) : over(at, leaves - WALK_S, leaves);
 				const here = come * (1 - go);
 				k.group.visible = here > 0;
 				if (!k.group.visible) return;

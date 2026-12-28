@@ -30,6 +30,10 @@ Every frame, rays from the camera to the heir's waist and head find meshes in th
 - If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
 - Debug: `__game.camera` gives `position`, `focus`, `cutaway` (count) and `cut` (mesh names).
 
+## A room's own framing (#835)
+
+`entities.outlook` frames a whole room its own way for ordinary play, from the first frame in it: the river seal's is low and wide, for the castle. It gives way to `entities.view` and to any shot. The heir stays clear of the controls, and unlike in a `view` the door arrows stay.
+
 ## The heir's death (#637)
 
 Over the first second of `ctx.time.fall` the camera comes in from wherever it is to 6 m from the body, which player/ has dropped clear of walls and foes (`fall-way.ts`). It looks a little below them, so hud/'s words fit under. It runs on real time, not steps: at a quarter speed a step comes only every fourth frame. With `prefers-reduced-motion` it stays put. It wins over the duel framing and over any shot, which ends as the heir dies.

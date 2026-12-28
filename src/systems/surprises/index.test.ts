@@ -9,7 +9,7 @@ import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { createSurprisesSystem } from '.';
 import { ROOMS, arrival } from '../world/rooms';
-import { SURPRISE, roomsBefore, type SurprisesSlice } from './rules';
+import { SURPRISE, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 
 /** As in player/tuning.ts. */
 const RUN_SPEED = 7;
@@ -27,6 +27,8 @@ function setup(storage = new MemoryStorage()) {
 	system.init({ bus, entities, kingdom, time, debug } as unknown as GameContext);
 	const log: string[] = [];
 	bus.on('surprise:warned', () => log.push('warned'));
+	const ready: string[] = [];
+	bus.on('doors:ready', ({ roomId }) => ready.push(roomId));
 	bus.on('doors:shut', ({ shut }) => log.push(shut ? 'shut' : 'open'));
 	bus.on('surprise:called-off', () => log.push('called off'));
 	bus.on('surprise:ended', ({ won }) => log.push(won ? 'won' : 'over'));
@@ -38,6 +40,7 @@ function setup(storage = new MemoryStorage()) {
 	});
 	return {
 		log,
+		ready,
 		bus,
 		time,
 		heir,
@@ -436,6 +439,35 @@ describe('a runaway due where it can hardly run', () => {
 		const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: null, met: { ambush: 1, traveller: 8, runaway: 8 } }));
 		g.heir.health = 1;
 		g.enter('mossy-bridge');
+		g.run(0.5);
 		expect(slice.last).toEqual({ event: 'traveller', roomId: 'mossy-bridge' });
+	});
+
+	it('never seats a traveller for the family’s first heir, however hurt: their ambush stays due', () => {
+		const g = setup();
+		const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 1, rooms: 9, done: false, last: null }));
+		g.heir.health = 1;
+		// Until chance has an ambush for a first heir.
+		let seed = 1;
+		while (pickSurprise(seed, 1, null) !== 'ambush') seed++;
+		g.kingdom.update((s) => void (s.seed = seed));
+		g.enter('mossy-bridge');
+		g.run(0.5);
+		expect(slice.traveller).toBeUndefined();
+		expect(slice).toMatchObject({ last: null, done: false });
+	});
+
+	it('has the planks for the doors ready where an ambush may come in its stead', () => {
+		const g = setup();
+		const next = () => {
+			g.kingdom.update((s) => void (s.generation = 9));
+			Object.assign(g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: null })), { generation: 9, rooms: 9, done: false, last: null, met: { ambush: 8, traveller: 8, runaway: 1 } });
+		};
+		next();
+		g.enter('mushroom-ring');
+		expect(g.ready).toEqual([]);
+		next();
+		g.enter('mossy-bridge');
+		expect(g.ready).toEqual(['mossy-bridge']);
 	});
 });

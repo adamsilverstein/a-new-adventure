@@ -77,11 +77,11 @@ const SHALLOWS_DEPTH = 0.06;
 /** Radians a second the mill wheel turns. */
 const MILL_WHEEL_SPEED = 0.6;
 
-/** A plank's id: its block id, or its place for an unnamed one. */
 /** How long the chest's picture hangs over the door back, and how long it takes to come and go. */
 const CHEST_PIN_SECONDS = 4;
 const CHEST_PIN_EASE = 0.25;
 
+/** A plank's id: its block id, or its place for an unnamed one. */
 export const plankId = (b: BlockDef): string => b.id ?? `plank:${b.x}:${b.z}`;
 
 /** A door tell's caption shows while the heir is this close to the door, metres. */

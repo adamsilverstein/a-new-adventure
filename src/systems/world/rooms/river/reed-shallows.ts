@@ -30,6 +30,8 @@ const base: RoomStateDef = {
 		{ id: 'reeds-sw', kind: 'rubble', x: -6.5, z: 5, w: 1.2, d: 0.8, h: 0.5 },
 		{ id: 'reeds-se', kind: 'rubble', x: 7, z: 3.5, w: 1.2, d: 0.8, h: 0.5 },
 		{ id: 'willow-sw', kind: 'tree', x: -10.5, z: 7.5, w: 1.4, d: 1.4 },
+		// Stops the island's bolts short of the pots behind it: a place to breathe on the south lane (#628).
+		{ id: 'willow-s', kind: 'tree', x: -4, z: 5, w: 1.4, d: 1.4 },
 		{ id: 'willow-ne', kind: 'tree', x: 10.3, z: -7.2, w: 1.6, d: 1.6 },
 		{ id: 'willow-n', kind: 'tree', x: 8, z: -6, w: 1.4, d: 1.4 },
 	],

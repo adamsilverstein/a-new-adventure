@@ -115,6 +115,8 @@ export interface SpawnDef {
 	perch?: boolean;
 	/** Perched casters only: seconds its first bolt waits on top of the usual, so an heir can see it before it fires. */
 	holdFire?: number;
+	/** Hits it takes, instead of its kind's. */
+	health?: number;
 	/** Guardians only: the fight's floor. Leaving it while the guardian kneels spares it; without one, leaving the room does. */
 	arena?: { x: number; z: number; w: number; d: number };
 }

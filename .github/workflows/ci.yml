@@ -104,7 +104,7 @@ jobs:
       - run: npx playwright test --shard=${{ matrix.shard }}/12
         env:
           CI: true
-          PWTEST_SHARD_WEIGHTS: '29:58:43:51:69:104:149:61:57:98:125:74'
+          PWTEST_SHARD_WEIGHTS: '28:80:70:78:69:123:90:83:53:98:101:102'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

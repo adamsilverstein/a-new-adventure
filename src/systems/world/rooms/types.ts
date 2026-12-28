@@ -117,6 +117,8 @@ export interface SpawnDef {
 	holdFire?: number;
 	/** Hits it takes, instead of its kind's. */
 	health?: number;
+	/** At a first look at the river (see danger.ts): `full` for a rusher that isn't made a weak one, `away` for one who only comes from the next danger level on. */
+	firstLook?: 'full' | 'away';
 	/** Guardians only: the fight's floor. Leaving it while the guardian kneels spares it; without one, leaving the room does. */
 	arena?: { x: number; z: number; w: number; d: number };
 }

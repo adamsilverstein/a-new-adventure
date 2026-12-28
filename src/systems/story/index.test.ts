@@ -338,6 +338,27 @@ describe('village witnesses', () => {
 		});
 	});
 
+	it('Tollan calls after an heir who ran by him, once, and to nobody who settled with him (#801)', () => {
+		const crossed = (outcome: 'paid' | 'spared' | null, change: { from?: string; broken?: boolean } = {}) => {
+			const s = setup();
+			s.kingdom.update((k) => {
+				k.guardians.troll = { met: [1], fought: 0, spared: 0, slain: 0, paid: 0, gifted: false, lastOutcome: outcome, disposition: outcome === 'spared' ? 'friendly' : 'wary', deeds: outcome ? [{ generation: 1, heirName: 'Aldric', outcome }] : [] };
+				if (change.broken) k.seals['river-seal'] = { broken: true, generation: 1, heirName: 'Aldric', outcome: 'paid' };
+			});
+			for (let i = 0; i < 3; i++) s.bus.emit('room:entered', { roomId: 'river-seal', stateId: 'base', fromRoomId: change.from ?? 'ruined-bridge', doorId: 'south', spawn: { x: 0, y: 0, z: 0 } });
+			return s.of('bark:show').filter((b) => b.id.startsWith('troll.past'));
+		};
+		const called = crossed(null);
+		expect(called.length).toBeGreaterThan(0);
+		expect(new Set(called.map((b) => b.id)).size).toBe(called.length);
+		expect(called[0]).toMatchObject({ speaker: 'Old Tollan', position: null });
+		expect(crossed('paid')).toEqual([]);
+		expect(crossed('spared')).toEqual([]);
+		expect(crossed(null, { broken: true })).toEqual([]);
+		// By the ford nobody passes him.
+		expect(crossed(null, { from: 'old-ford' })).toEqual([]);
+	});
+
 	it('says a topical line once a generation, then falls back to small talk', () => {
 		const s = setup();
 		enter(s, 'village');

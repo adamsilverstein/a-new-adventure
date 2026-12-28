@@ -580,8 +580,8 @@ export function playRoom(a: BotArgs): BotResult {
 		let foeDist = Infinity;
 		const consider = (id: string, x: number, z: number) => {
 			const d = Math.hypot(x - pos.x, z - pos.z);
-			// One it couldn't get at counts again once it is in reach, or nearer than it ever was.
-			if (ignored.has(id) && !left.has(id) && (d < 2.6 || d < (chase.get(id)?.best ?? 0) - 0.5)) {
+			// One it couldn't get at counts again once it is in reach with nothing between them.
+			if (d < 2.6 && ignored.has(id) && !left.has(id) && lineClear(pos.x, pos.z, x, z)) {
 				ignored.delete(id);
 				chase.set(id, { best: d, at: steps });
 			}

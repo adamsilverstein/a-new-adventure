@@ -103,6 +103,7 @@ export function toneOf(mood: Mood, area: LightingArea): Color {
 	// Not all the way: with no shafts or pools of light, a dark room would only be dark.
 	t.setRGB(t.r ** 0.8, t.g ** 0.8, t.b ** 0.8);
 	if (area === 'forest') t.multiply(LEAVES);
+	t.multiplyScalar(mood.plain);
 	return t.multiplyScalar(Math.max(1, DIMMEST / bright(t)));
 }
 

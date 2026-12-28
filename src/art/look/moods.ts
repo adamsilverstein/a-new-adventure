@@ -43,6 +43,8 @@ interface MoodSource {
 	footing: number;
 	/** How much brighter than its place alone would make it an enemy's outline is drawn. */
 	ink: number;
+	/** Scales the last quality step's flat light, which has no shade to hold a brighter ramp down. */
+	plain: number;
 	saturation: number;
 	contrast: number;
 	vignette: number;
@@ -86,6 +88,7 @@ const VILLAGE = resolve({
 	rimStrength: 0.25,
 	footing: 1,
 	ink: 1,
+	plain: 1,
 	saturation: 0.95,
 	contrast: 1.1,
 	vignette: 0.25,
@@ -120,6 +123,7 @@ const EDGE = resolve({
 	rimStrength: 0.4,
 	footing: 1,
 	ink: 1,
+	plain: 1,
 	saturation: 0.86,
 	contrast: 1.12,
 	vignette: 0.36,
@@ -154,6 +158,7 @@ const DEEP = resolve({
 	rimStrength: 0.6,
 	footing: 1,
 	ink: 1,
+	plain: 1,
 	saturation: 0.78,
 	contrast: 1.14,
 	vignette: 0.45,
@@ -188,6 +193,7 @@ const RIVER = resolve({
 	rimStrength: 1.5,
 	footing: 2.2,
 	ink: 1,
+	plain: 1,
 	saturation: 0.77,
 	contrast: 1.12,
 	vignette: 0.36,
@@ -222,6 +228,7 @@ const FAR = resolve({
 	rimStrength: 1.5,
 	footing: 2.4,
 	ink: 1,
+	plain: 1,
 	saturation: 0.74,
 	contrast: 1.12,
 	vignette: 0.44,
@@ -256,6 +263,7 @@ const INDOORS = resolve({
 	rimStrength: 0.4,
 	footing: 1,
 	ink: 1,
+	plain: 1,
 	saturation: 0.92,
 	contrast: 1.1,
 	vignette: 0.45,

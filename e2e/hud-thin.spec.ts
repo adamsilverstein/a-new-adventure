@@ -5,7 +5,6 @@ test.beforeEach(({ page }) => noPixels(page));
 
 type Vec = { x: number; y: number; z: number };
 type Hook = NonNullable<Window['__game']> & {
-	emit(type: string, payload: unknown): void;
 	foe: { x: number; z: number; winding: boolean };
 	ctx: {
 		run: { hearts: number; maxHearts: number; pouch: number };
@@ -63,7 +62,7 @@ test('only the part of the HUD over an enemy winding up goes thin, and not while
 	// A hit: solid for a second, then thin again.
 	await setWinding(page, true);
 	await expect(hearts).toHaveCSS('opacity', '0.34');
-	await g(page, (h) => h.emit('player:damaged', { hearts: h.ctx.run.hearts, maxHearts: h.ctx.run.maxHearts, source: 'test' }));
+	await g(page, (h) => void h.do('damagePlayer', 1));
 	await expect(hearts).toHaveCSS('opacity', '1');
 	await expect(hearts).toHaveCSS('opacity', '0.34');
 

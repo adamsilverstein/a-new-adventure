@@ -1,4 +1,5 @@
 import type { Group, Mesh } from 'three';
+import { lifeOf } from '@core/life';
 import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAmbusher } from '@core/danger';
 import type { HitInfo } from '@core/entities';
@@ -134,6 +135,11 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	/** Spawn points killed this run, so walking back into a room doesn't refill it. */
 	const killed = new Set<string>();
 	let killedRunId = '';
+	/** An ambush's own aren't kept past a closed tab: it starts over (#830). */
+	const beaten = (spawnKey: string): void => {
+		killed.add(spawnKey);
+		if (!isAmbusher(spawnKey)) lifeOf(ctx.kingdom).beaten.push(spawnKey);
+	};
 	/**
 	 * Brambles broken this run, as `roomId:propId`. world/ keeps brambles per run, not in
 	 * `kingdom.rooms[room].cleared`, so enemies track them too: a hedge broken and left
@@ -236,7 +242,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				},
 				onDeath: (hit) => {
 					brain.state = 'dead';
-					killed.add(enemy.spawnKey);
+					beaten(enemy.spawnKey);
 					// Before the body is thrown, so the cape lifts off where it stood.
 					const home = comesHome(enemy);
 					const cape = home ? enemy.view.loosen?.() : null;
@@ -464,7 +470,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					},
 					onDeath: (hit) => {
 						killSwarmMember(swarm, i);
-						killed.add(memberId);
+						beaten(memberId);
 						removeCritter(group, i, hit);
 					},
 				}),
@@ -648,7 +654,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			ctx = c;
 			rng = c.rng.fork('enemies');
 
-			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId }) => {
+			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId, resumed }) => {
 				clear();
 				warm = WARM_FRAMES;
 				// Per-run memory resets here, not on run:started: world/ enters the first room inside its own run:started handler, before ours.
@@ -656,12 +662,17 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					killed.clear();
 					smashedBrambles.clear();
 					killedRunId = c.run.runId;
+					// What this heir did before a closed tab. Empty for a new one.
+					const life = lifeOf(c.kingdom);
+					for (const id of life.beaten) killed.add(id);
+					for (const id of life.smashed) smashedBrambles.add(id);
 				}
 				const room = ROOMS[roomId];
 				const state = room?.states[stateId] ?? room?.states.base;
 				const broken = [...c.kingdom.room(roomId).cleared, ...[...smashedBrambles].filter((k) => k.startsWith(`${roomId}:`)).map((k) => k.slice(roomId.length + 1))];
 				obstacles = room && state ? buildObstacles(room, state, broken) : null;
-				const calm = fromRoomId === START_ROOM ? HOME_EXIT_CALM.seconds : 0;
+				// Whoever comes back to a closed tab first has to find the keys again (#830).
+				const calm = fromRoomId === START_ROOM || resumed ? HOME_EXIT_CALM.seconds : 0;
 				let perched = 0;
 				const save = c.kingdom.get();
 				const seals = Object.values(save.seals).filter((s) => s.broken).length;

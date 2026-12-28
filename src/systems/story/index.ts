@@ -1,5 +1,6 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { lyingRelics, RELIC_RECOVER_RADIUS, type Relic } from '@core/kingdom';
+import { lifeOf } from '@core/life';
 import { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import { Layer, groups } from '@core/physics';
@@ -8,8 +9,9 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { ROOMS, type NpcDef } from '../world/rooms';
 import { STORYLETS, STORY_STRINGS } from './content';
 import { chronicleChanges } from './content/chronicle';
-import { buildFacts, lineVars } from './facts';
+import { buildFacts, lineVars, placeName } from './facts';
 import { buildNpcView, npcHeight, npcsFor, type NpcView } from './npcs';
+import { heartsInWords, RESUMED_STRINGS } from './resumed';
 import { pick, placeholders, type Facts, type FactValue, type FiredRecord, type StoryChannel, type Storylet } from './storylets';
 
 /** How long the chronicle line holds; hud/ may keep it for the whole card. */
@@ -215,6 +217,7 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		init(c) {
 			ctx = c;
 			registerStrings(STORY_STRINGS);
+			registerStrings(RESUMED_STRINGS);
 			slice = c.kingdom.slice('story', newStorySlice);
 			c.bus.on('kingdom:reset', () => {
 				slice = c.kingdom.slice('story', newStorySlice);
@@ -258,8 +261,16 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 				if (pleading) c.bus.emit('bark:hide', { id: pleading });
 				pleading = null;
 			});
-			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId, spawn }) => {
+			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId, spawn, resumed }) => {
 				placeWitnesses(roomId, stateId);
+				if (resumed) {
+					// They know the room: only where they are, and how they are. By the family's own door the letter and the house say enough.
+					if (c.run.roomsVisited.length > 1) {
+						const { hearts } = lifeOf(c.kingdom);
+						c.bus.emit('bark:show', { id: 'place.resumed', text: t('story.resumed', { room: placeName(ROOMS, roomId), hearts: heartsInWords(hearts ?? c.run.maxHearts) }), speaker: null, position: null, durationMs: 5000, channel: 'bark' });
+					}
+					return;
+				}
 				const save = c.kingdom.get();
 				const rec = save.rooms[roomId];
 				const extra: Record<string, FactValue> = { here: roomId, hereState: stateId };

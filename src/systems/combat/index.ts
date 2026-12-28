@@ -1,3 +1,4 @@
+import { lifeOf } from '@core/life';
 import type { GameContext, GameSystem } from '@core/context';
 import { newRunState, type Damageable, type HitInfo } from '@core/entities';
 import type { Team, Vec3 } from '@core/types';
@@ -39,6 +40,13 @@ export function createCombatSystem(): GameSystem {
 	let tripOut = false;
 	/** The run whose hearts this system has filled; a new runId means run:started hasn't reached combat yet. */
 	let filledRunId: string | null = null;
+
+	/** A closed tab comes back with these hearts (#830): saved at every hit and heal, not as the tab closes. A fall is generation/'s to save. */
+	function keepHearts(): void {
+		if (ctx.run.hearts <= 0) return;
+		lifeOf(ctx.kingdom).hearts = ctx.run.hearts;
+		ctx.kingdom.save();
+	}
 
 	function heirIsInvulnerable(target: Damageable): boolean {
 		const p = ctx.entities.player;
@@ -94,6 +102,8 @@ export function createCombatSystem(): GameSystem {
 			iframes = HURT_IFRAMES;
 			ctx.run.hearts = target.health;
 			bus.emit('player:damaged', { amount: hit.amount, hearts: target.health, maxHearts: target.maxHealth, sourceId: hit.attackerId, position: hit.position });
+			// After loot/ has knocked the coins out of the pouch, so the two are saved together.
+			keepHearts();
 			if (dead) {
 				target.onDeath?.(hit);
 				bus.emit('player:died', { position: hit.position, roomId: ctx.entities.currentRoomId ?? '', sourceId: hit.attackerId });
@@ -133,7 +143,9 @@ export function createCombatSystem(): GameSystem {
 		const before = body.health;
 		body.health = Math.min(body.maxHealth, body.health + amount);
 		ctx.run.hearts = body.health;
-		if (body.health > before) ctx.bus.emit('player:healed', { amount: body.health - before, hearts: body.health, maxHearts: body.maxHealth });
+		if (body.health <= before) return;
+		ctx.bus.emit('player:healed', { amount: body.health - before, hearts: body.health, maxHearts: body.maxHealth });
+		keepHearts();
 	}
 
 	/** Hearts given away: no wound, so none of what `player:damaged` sets off, and a whole heart is always left. */
@@ -142,6 +154,7 @@ export function createCombatSystem(): GameSystem {
 		if (!body || hearts <= 0 || body.health < hearts + 1) return;
 		ctx.run.hearts = body.health -= hearts;
 		ctx.bus.emit('hearts:given', { hearts: body.health, maxHearts: body.maxHealth, to });
+		keepHearts();
 	}
 
 	/** The acorn (`HeirMods.maxHearts`, quarter hearts) on top of core's base hearts. Mid-run, the new part of a heart comes straight away. */
@@ -154,7 +167,10 @@ export function createCombatSystem(): GameSystem {
 		if (!body || delta === 0 || ctx.run.runId !== filledRunId) return;
 		body.maxHealth = ctx.run.maxHearts;
 		if (delta > 0) heal(delta);
-		else if (body.health > body.maxHealth) ctx.run.hearts = body.health = body.maxHealth;
+		else if (body.health > body.maxHealth) {
+			ctx.run.hearts = body.health = body.maxHealth;
+			keepHearts();
+		}
 	}
 
 	return {
@@ -181,20 +197,24 @@ export function createCombatSystem(): GameSystem {
 			// once per trip past the rooms next to it, so stepping out and back mid-fight doesn't (#239).
 			c.bus.on('room:entered', ({ roomId, fromRoomId }) => {
 				if (roomId !== START_ROOM) {
-					if (!NEAR_HOME.has(roomId)) tripOut = true;
+					if (!NEAR_HOME.has(roomId)) lifeOf(c.kingdom).out = tripOut = true;
 					return;
 				}
 				const body = c.entities.damageables.get('player');
 				if (tripOut && fromRoomId !== null && fromRoomId !== roomId && body) heal(body.maxHealth);
-				tripOut = false;
+				lifeOf(c.kingdom).out = tripOut = false;
 			});
-			c.bus.on('run:started', ({ runId }) => {
+			c.bus.on('run:started', ({ runId, resumed }) => {
 				filledRunId = runId;
 				iframes = 0;
-				tripOut = false;
+				const life = lifeOf(c.kingdom);
+				tripOut = !!resumed && life.out;
 				const player = c.entities.damageables.get('player');
-				if (player) player.health = player.maxHealth = c.run.maxHearts;
-				c.run.hearts = c.run.maxHearts;
+				life.hearts = c.run.hearts = Math.min(c.run.maxHearts, resumed?.hearts ?? c.run.maxHearts);
+				if (player) {
+					player.maxHealth = c.run.maxHearts;
+					player.health = c.run.hearts;
+				}
 			});
 
 			c.debug.expose('invulnerable', () => {

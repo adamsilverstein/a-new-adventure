@@ -160,6 +160,7 @@ export function createSurprisesSystem(): GameSystem {
 	function slam(a: Ambush): void {
 		const { roomId } = a;
 		const s = slice();
+		s.sprung = { done: s.done, last: s.last, met: s.met?.ambush, caught: !!s.caught };
 		if (followed) s.caught = true;
 		// The price of running comes on top of a surprise already had, and doesn't count as the family's last.
 		if (!followed || !s.done) Object.assign(s, { done: true, last: { event: 'ambush', roomId } });
@@ -185,6 +186,7 @@ export function createSurprisesSystem(): GameSystem {
 			stage?.birds('back', here(), ROOMS[roomId]!.size);
 		} else stage?.clear();
 		if (!shut) return ctx.bus.emit('surprise:called-off', { event: 'ambush', roomId });
+		delete slice().sprung;
 		ctx.bus.emit('doors:shut', { roomId, shut: false });
 		if (won) {
 			ctx.bus.emit('heal:request', { amount: SURPRISE.heal, sourceId: 'surprise:ambush' });
@@ -317,7 +319,7 @@ export function createSurprisesSystem(): GameSystem {
 			registerStrings(TRAVELLER_STRINGS);
 			registerStrings(RUNAWAY_STRINGS);
 			const thief = (runaway = createRunaway(c, slice, held, () => stage));
-			c.bus.on('room:entered', ({ roomId, stateId }) => {
+			c.bus.on('room:entered', ({ roomId, stateId, resumed }) => {
 				traveller.enter(roomId, stateId);
 				thief.enter(roomId, stateId);
 				armed = null;
@@ -325,13 +327,23 @@ export function createSurprisesSystem(): GameSystem {
 				quiet = stayed = cramped = 0;
 				// Whoever walks on has read it.
 				reading = 0;
-				if (!mayAmbush(roomId, stateId)) return;
 				const s = slice();
+				// A closed tab got nobody out of an ambush (#830): they are in the room before it, and it is still to come.
+				if (resumed && s.sprung) {
+					const { met, ...was } = s.sprung;
+					Object.assign(s, was, { met: { ...s.met, ambush: met } });
+					delete s.sprung;
+					return;
+				}
+				delete s.sprung;
+				if (!mayAmbush(roomId, stateId)) return;
 				if (roomId === CATCH_UP && catchesUp(s, c.kingdom.get().guardians)) {
 					followed = true;
 					return arm(roomId, 'ambush');
 				}
 				if (s.done) return;
+				// This visit was counted before the tab closed.
+				if (resumed && s.rooms > 0) s.rooms--;
 				const save = c.kingdom.get();
 				const owed = !!s.traveller?.helped && s.traveller.repaid === null;
 				let next = pickSurprise(save.seed, save.generation, s.last?.event ?? null, s.met, owed);

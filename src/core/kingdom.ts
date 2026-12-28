@@ -208,6 +208,7 @@ export interface SealRecord {
 
 export const KINGDOM_SAVE_VERSION = 1 as const;
 const keyFor = (kingdomId: string) => `${STORAGE_PREFIX}kingdom:${kingdomId}`;
+const triesKey = (kingdomId: string): string => `${STORAGE_PREFIX}tries:${kingdomId}`;
 
 export function newKingdom(kingdomId: string, seed: number): KingdomSave {
 	return {
@@ -308,6 +309,28 @@ export class KingdomStore {
 		const unchanged = raw !== null && raw === JSON.stringify({ ...this.data, rev });
 		if (!unchanged && !this.write(rev + 1)) return;
 		this.bus.emit('kingdom:saved', { kingdomId: this.kingdomId, generation: this.data.generation });
+	}
+
+	/**
+	 * Times in a row a tab came back to a room and closed before the room had held (#830). Beside the save, not in it, so
+	 * opening a second tab still leaves the save, and the first tab, alone.
+	 */
+	get tries(): number {
+		try {
+			return Number(this.storage.getItem(triesKey(this.kingdomId))) || 0;
+		} catch {
+			return 0;
+		}
+	}
+
+	set tries(n: number) {
+		if (n === this.tries) return;
+		try {
+			if (n) this.storage.setItem(triesKey(this.kingdomId), String(n));
+			else this.storage.removeItem(triesKey(this.kingdomId));
+		} catch {
+			// Storage refused it: the room is tried again next time.
+		}
 	}
 
 	/** True once storage holds a newer save than this tab loaded or last wrote. Only `reset()` clears it. */

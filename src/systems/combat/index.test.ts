@@ -3,6 +3,7 @@ import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
 import { KingdomStore } from '@core/kingdom';
+import { lifeOf } from '@core/life';
 import { MemoryStorage } from '@core/storage';
 import { Entities, newRunState, type Damageable, type PlayerHandle } from '@core/entities';
 import { noMods } from '@core/types';
@@ -454,5 +455,30 @@ describe('combat', () => {
 		for (let i = 0; i < 120; i++) s.combat.update?.(1 / 60);
 		expect(s.heir.health).toBe(2);
 		expect(s.ctx.run.hearts).toBe(2);
+	});
+});
+
+describe('a closed tab (#830)', () => {
+	const run = (hearts?: number) => ({ runId: 'g1-r1', generation: 1, heirName: 'Bryn', ...(hearts !== undefined && { resumed: { roomId: 'weir', doorId: null, at: { x: 0, z: 0 }, hearts } }) });
+
+	it('comes back with the hearts they had, never more than they can hold', () => {
+		const s = setup();
+		s.bus.emit('run:started', run(1.5));
+		expect([s.heir.health, s.heir.maxHealth, s.ctx.run.hearts]).toEqual([1.5, 3, 1.5]);
+		s.bus.emit('run:started', run(9));
+		expect(s.heir.health).toBe(3);
+		s.bus.emit('run:started', run());
+		expect(s.heir.health).toBe(3);
+	});
+
+	it('saves the hearts at every hit and heal', () => {
+		const s = setup();
+		s.bus.emit('run:started', run());
+		const saved = () => lifeOf(new KingdomStore(s.storage, new EventBus(), 'test', 1)).hearts;
+		s.enemyAttack();
+		expect(s.heir.health).toBe(2);
+		expect(saved()).toBe(2);
+		s.bus.emit('heal:request', { amount: 0.5, sourceId: 'x' });
+		expect(saved()).toBe(2.5);
 	});
 });

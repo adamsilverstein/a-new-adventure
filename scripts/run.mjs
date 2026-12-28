@@ -6,7 +6,7 @@
  * The script reads its own arguments from process.argv after the script path.
  */
 import { resolve } from 'node:path';
-import { runnerImport } from 'vite';
+import { loadConfigFromFile, runnerImport } from 'vite';
 
 const [, , script, ...args] = process.argv;
 if (!script) {
@@ -14,5 +14,7 @@ if (!script) {
 	process.exit(2);
 }
 process.argv = [process.argv[0], resolve(script), ...args];
-const { module } = await runnerImport(resolve(script), { logLevel: 'warn' });
+// runnerImport reads no config file of its own.
+const found = await loadConfigFromFile({ command: 'serve', mode: 'development' });
+const { module } = await runnerImport(resolve(script), { logLevel: 'warn', resolve: { alias: found?.config.resolve?.alias } });
 if (typeof module.main === 'function') process.exitCode = (await module.main(args)) ?? 0;

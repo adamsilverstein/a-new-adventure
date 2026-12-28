@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, gotoGame, test } from './game';
+import { bootGame, expect, gotoGame, noPixels, test } from './game';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 type HudState = {
 	barks: string[];

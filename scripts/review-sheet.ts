@@ -2,6 +2,7 @@
  * Build a content batch's review sheet (docs/STYLE-GUIDE.md, D34, D38).
  *
  *   npm run review-sheet -- docs/review/<batch>.json [--shots] [--out <dir>]
+ *   npm run review-sheet -- --check
  *
  * The manifest names the batch's room-states, characters and items, plus the
  * line keys the author marked unsure. The sheet lists, per room-state, its
@@ -10,7 +11,8 @@
  * from the storylet that fires it or the manifest's `context`. A third of the lines, picked by a seed
  * from the batch name, are marked for Adam to read. Every line on the sheet is
  * linted, and the script exits 1 if any line fails. `--shots` captures the
- * screenshots first, from the real game. Run through scripts/run.mjs, which
+ * screenshots first, from the real game. `--check` writes nothing: it exits 1 if
+ * a sheet in docs/review no longer matches the game's text. Run through scripts/run.mjs, which
  * closes its module runner after import, so imports stay static.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -294,7 +296,27 @@ async function captureShots(m: Manifest, outDir: string): Promise<void> {
 	}
 }
 
+/** The sheets in docs/review that the script would now write differently. What Adam fills in under "Minutes" doesn't count. */
+export function stale(dir = join(repo, 'docs/review')): string[] {
+	const { strings, unparsed } = readStrings();
+	const lines = (sheet: string) => sheet.split('\n## Minutes')[0];
+	return readdirSync(dir)
+		.filter((f) => f.endsWith('.json'))
+		.map((f) => basename(f, '.json'))
+		.filter((batch) => {
+			const m = { batch, ...(JSON.parse(readFileSync(join(dir, `${batch}.json`), 'utf8')) as Partial<Manifest>) };
+			const sheet = join(dir, `${batch}.md`);
+			return !existsSync(sheet) || lines(readFileSync(sheet, 'utf8')) !== lines(render(m, strings, collect(m, strings, { unparsed }), (p) => existsSync(join(dir, p))));
+		});
+}
+
 export async function main(args: string[]): Promise<number> {
+	if (args.includes('--check')) {
+		const old = stale();
+		for (const batch of old) console.error(`docs/review/${batch}.md is out of date: npm run review-sheet -- docs/review/${batch}.json`);
+		if (!old.length) console.log('Every review sheet matches the game.');
+		return old.length ? 1 : 0;
+	}
 	const file = args.find((a) => a.endsWith('.json'));
 	if (!file) {
 		console.error('usage: npm run review-sheet -- docs/review/<batch>.json [--shots] [--out <dir>]');

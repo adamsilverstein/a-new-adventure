@@ -11,11 +11,11 @@ import type { GameContext, GameSystem } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
 import { groups, Layer } from '@core/physics';
-import type { RoomId, RoomStateId } from '@core/types';
+import type { RoomId, RoomStateId, Vec2 } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { buildRoom, type BuiltRoom } from './build';
 import { createReveal, revealSpots } from './glint';
-import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway, stopAtDoor } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
@@ -55,6 +55,10 @@ export function createWorldSystem(): GameSystem {
 	const pits = new PitTracker();
 	const smashedThisRun = new Set<string>();
 	let inheritedOpenedThisRun = false;
+	/** This life has been shown the chest it left shut. */
+	let chestPassed = false;
+	/** The ancestor's letter is up. */
+	let reading = false;
 	let room: RoomDef | null = null;
 	let built: BuiltRoom | null = null;
 	let lights: RoomLights | null = null;
@@ -190,6 +194,7 @@ export function createWorldSystem(): GameSystem {
 				viaDoor,
 				river,
 				clippings,
+				reading: () => reading,
 				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on || !!ctx.camera.userData.viewing,
 				choosing: () => choosing,
 				hunted: () => hunted,
@@ -228,6 +233,12 @@ export function createWorldSystem(): GameSystem {
 		});
 		if (transition) fade = 1;
 		ctx.bus.emit('room:entered', { roomId, stateId: record.stateId, fromRoomId, doorId: viaDoor, spawn });
+		// Walked out past the family's chest: its picture, once a life, over the way back (#726).
+		if (door?.to === START_ROOM && fromRoomId === START_ROOM && !chestPassed && !inheritedOpenedThisRun && !ctx.kingdom.get().inheritedChest.opened) {
+			chestPassed = true;
+			built.remind(door.id);
+			ctx.bus.emit('chest:passed', { roomId, doorId: door.id });
+		}
 		// Doors whose seal broke on an earlier visit, or in an earlier generation, are open now.
 		for (const d of built.doors) if (d.seal && !d.sealed && !d.blocked) ctx.bus.emit('door:unsealed', { roomId, doorId: d.def.id, sealId: d.seal });
 		ctx.kingdom.save();
@@ -411,11 +422,26 @@ export function createWorldSystem(): GameSystem {
 			if (!inDoorway(room, door.def, player.position)) continue;
 			// Only a push into it answers: a heir standing still on the threshold mustn't knock forever (#246 review).
 			if (door.blocked && headingInto(door.def)) barred(door.def.id);
-			if (disarmedDoor === door.def.id || door.blocked) continue;
+			if (disarmedDoor === door.def.id || door.blocked || carriedInto(door.def)) continue;
 			ctx.bus.emit('door:opened', { doorId: door.def.id, roomId: room.id, to: door.def.to });
 			enterRoom(door.def.to, door.def.toDoor);
 			return;
 		}
+	}
+
+	/** Thrown by a blow, and not dashing at `door`: whatever brings them to it isn't their choice. */
+	function carriedInto(door: DoorDef): boolean {
+		const player = ctx.entities.player;
+		if (!player?.thrown) return false;
+		const n = inward(door.side);
+		return !player.dashing || -(player.facing.x * n.x + player.facing.z * n.z) < 0.5;
+	}
+
+	/** A blow never carries the heir out of the room: that would end the fight. */
+	function stopAtDoors(from: Vec2, to: Vec2): Vec2 {
+		if (!room || !built || held) return to;
+		for (const door of built.doors) if (!door.blocked && carriedInto(door.def)) to = stopAtDoor(room, door.def, from, to);
+		return to;
 	}
 
 	/** The castle's gate answers a heir who pushes at it once its seal is broken: nothing past it is built yet (#571). */
@@ -468,6 +494,7 @@ export function createWorldSystem(): GameSystem {
 		id: 'world',
 		init(c) {
 			ctx = c;
+			c.entities.stopAtDoors = stopAtDoors;
 			registerStrings({
 				'room.village': 'Village square',
 				'room.pot-corridor': 'Pot corridor',
@@ -552,6 +579,7 @@ export function createWorldSystem(): GameSystem {
 			// Door-tell edge pins are play UI: they hide while any cinematic runs.
 			// The village changes while the coins land.
 			c.bus.on('village:given', mend);
+			c.bus.on('doorstep:stage', ({ stage }) => void (reading = stage === 'letter'));
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			c.bus.on('seal:broken', ({ sealId, generation }) => {
@@ -607,7 +635,7 @@ export function createWorldSystem(): GameSystem {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.
 				cinematics.clear();
 				smashedThisRun.clear();
-				inheritedOpenedThisRun = false;
+				inheritedOpenedThisRun = chestPassed = false;
 				// A seal broken before the waystones existed (or before the river opened) lights them now.
 				const seal = c.kingdom.get().seals[WAYSTONES['seal-stone']!.sealId];
 				lightWaystones(seal?.generation ?? c.kingdom.get().generation);

@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        # Seconds, as a rule, but GitHub's download has hung for half an hour.
+        timeout-minutes: 5
         with:
           # Everything but the pictures for PR texts, which are most of the repo. Nothing here reads them.
           sparse-checkout: |

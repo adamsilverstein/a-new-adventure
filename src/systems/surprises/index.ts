@@ -2,7 +2,7 @@ import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
-import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, type Ambusher } from '../world/rooms';
+import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, landInSight, type Ambusher } from '../world/rooms';
 import { SURPRISE, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 import { createStage, type Stage } from './stage';
 import { RUNAWAY_STRINGS, createRunaway } from './runaway';
@@ -37,6 +37,8 @@ export function createSurprisesSystem(): GameSystem {
 	/** What springs in it. */
 	let kind: 'ambush' | 'runaway' = 'ambush';
 	let quiet = 0;
+	/** Seconds it has waited in this room for clear floor round the heir. */
+	let cramped = 0;
 	/** Seconds in this room. */
 	let stayed = 0;
 	let ambush: Ambush | null = null;
@@ -84,7 +86,8 @@ export function createSurprisesSystem(): GameSystem {
 	function lurk(a: Ambush, wait: number): void {
 		const { seed, generation } = ctx.kingdom.get();
 		a.wait = wait;
-		a.next = ambushWave(ROOMS[a.roomId]!, stateOf(a.roomId), a.level, a.wave, here(), seed + generation, stage?.sees, a.from);
+		const view = stage?.view();
+		a.next = ambushWave(ROOMS[a.roomId]!, stateOf(a.roomId), a.level, a.wave, here(), seed + generation, view?.eyes, a.from, view?.body);
 		stage?.eyes(a.next.map((s) => s.from));
 	}
 
@@ -123,6 +126,11 @@ export function createSurprisesSystem(): GameSystem {
 	function sprang(roomId: RoomId): boolean | null {
 		if (due() === 'runaway') return runaway ? runaway.start(roomId, stateOf(roomId), foes(roomId).map((d) => d.position())) : false;
 		if (!quietEnough(roomId) || !fitsAmbush(ROOMS[roomId]!, stateOf(roomId), here())) return false;
+		// It waits for them to leave a corner where the HUD hides most of the floor, but no heir holds it off by standing there.
+		if (cramped < SURPRISE.patience && !fitsAmbush(ROOMS[roomId]!, stateOf(roomId), here(), stage?.view().body)) {
+			cramped += SURPRISE.again;
+			return false;
+		}
 		spring(roomId);
 		return true;
 	}
@@ -225,6 +233,7 @@ export function createSurprisesSystem(): GameSystem {
 		if (!fit()) return end(false);
 		if (strayed(a)) return lurk(a, SURPRISE.between);
 		a.wait = null;
+		if (stage) a.next = landInSight(ROOMS[a.roomId]!, stateOf(a.roomId), a.next, here(), stage.view().body);
 		const n = a.next.length || 1;
 		a.from = { x: a.next.reduce((sum, s) => sum + s.from.x, 0) / n, z: a.next.reduce((sum, s) => sum + s.from.z, 0) / n };
 		stage?.eyes([]);
@@ -256,7 +265,7 @@ export function createSurprisesSystem(): GameSystem {
 				traveller.enter(roomId, stateId);
 				thief.enter(roomId, stateId);
 				armed = null;
-				quiet = stayed = 0;
+				quiet = stayed = cramped = 0;
 				// Whoever walks on has read it.
 				reading = 0;
 				if (!mayAmbush(roomId, stateId)) return;

@@ -100,7 +100,7 @@ Clean: every line passes the mechanical rules.
 | **unsure** | `story.woodcutter.river.mended` | They say the troll mended its own bridge. We'd have lent it an axe, if it asked. | **17** | npc woodcutter, room:ruined-bridge mended |
 |  | `story.chronicle.river.coins` | {lastHeir} fell in the {lastPlace}, coins and all. They wait by the water for {heir}. | 15 | lastCause died, lastArea river, lastCoinsLost gte 1 |
 | **read** **unsure** | `story.chronicle.river.fallen` | {lastHeir} fell in the {lastPlace}. The troll is gone, and its bridge has fallen into the river. | 17 | lastCause died, lastPlace exists true, room:ruined-bridge fallen, guardian:troll:slain gte 1 |
-|  | `story.chronicle.river.fell` | {lastHeir} fell in the {lastPlace}, and the river ran on. Now {heir} takes the waystone north. | **16** | lastCause died, lastPlace exists true, lastArea river |
+|  | `story.chronicle.river.fell` | {lastHeir} fell in the {lastPlace}, and the river ran on. Now {heir} takes the waystone north. | 16 | lastCause died, lastPlace exists true, lastArea river |
 |  | `story.chronicle.river.fell-alt` | {lastHeir} fell in the {lastPlace}, where the water runs loud. {heir} goes to finish the crossing. | 16 | lastCause died, lastPlace exists true, lastArea river |
 | **read** | `story.chronicle.river.first` | {lastHeir} was the first of the family to fall by the river, in the {lastPlace}. {heir} will cross it. | 19 | lastCause died, lastPlace exists true, lastArea river, lastAreaDeaths 1 |
 | **read** | `story.chronicle.river.flood` | {lastHeir} fell in the {lastPlace}. That season the river rose and spilled over its banks. | 15 | lastCause died, lastPlace exists true, riverTurn flood, riverTurnPlace exists false |

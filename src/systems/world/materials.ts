@@ -88,6 +88,9 @@ export function createMaterials() {
 		/** A guardian out of the picture (#651): the outline every enemy wears while it fights (guardian/troll-body.ts, `OUTLINE`). */
 		foePin: new MeshBasicMaterial({ color: FOE_COLOUR.calm, depthTest: false, transparent: true }),
 		goalRim: new MeshBasicMaterial({ color: 0x15202a, depthTest: false, transparent: true }),
+		/** The family's chest left shut (#726): its red and its brass. */
+		chestPin: new MeshBasicMaterial({ color: 0xc8372d, depthTest: false, transparent: true }),
+		chestPinBrass: new MeshBasicMaterial({ color: 0xffd257, depthTest: false, transparent: true }),
 		/** Door tell icons draw over trees and walls, like their captions, so a tree beside a door never hides one. */
 		tellIconOverlay: m(0xf2efe6, { emissive: 0x3a382f, depthTest: false }),
 		...createExitMaterials(),

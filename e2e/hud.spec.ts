@@ -154,13 +154,14 @@ test.describe('hud', () => {
 		// Every returning player's first screen: the card, with the doorstep's line sent under it.
 		await gotoGame(page, '/?seed=1&kingdom=hud-card-reload&renderer=none');
 		await expect(page.locator('#generation-card')).toBeVisible({ timeout: 30_000 });
-		const caption = page.locator('.hud-captions .hud-bark', { hasText: 'flowers on the doorstep' });
-		await page.waitForFunction(() => window.__game!.events.includes('bark:show'));
-		await expect(caption).toBeHidden();
-		const ms = await page.evaluate(() => {
-			const shown = (window.__game as unknown as { bus: { log: { type: string; payload: { text?: string; durationMs?: number } }[] } }).bus.log.find((e) => e.type === 'bark:show' && e.payload.text?.includes('flowers on the doorstep'));
-			return shown!.payload.durationMs!;
+		// Whichever it is: one that waited last time is still to be said (#801).
+		const line = await page.evaluate(() => {
+			const shown = (window.__game as unknown as { bus: { log: { type: string; payload: { id?: string; text: string; durationMs: number } }[] } }).bus.log.find((e) => e.type === 'bark:show' && e.payload.id?.startsWith('place.'));
+			return shown!.payload;
 		});
+		const ms = line.durationMs;
+		const caption = page.locator('.hud-captions .hud-bark', { hasText: line.text });
+		await expect(caption).toBeHidden();
 		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'), undefined, { timeout: 30_000 });
 		// It lets the ancestor's letter go first (#726).
 		await page.evaluate(() => (window.__game as unknown as { emit(type: string, payload: unknown): void }).emit('chest:opened', { chestId: 'inherited-chest', kind: 'inherited', roomId: 'village', position: { x: -11.6, y: 0, z: -3.5 } }));

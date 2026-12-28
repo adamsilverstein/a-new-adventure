@@ -340,9 +340,9 @@ export interface TellingStage {
 	dispose(): void;
 }
 
-/** Where the family stands, in the order they come: either side of the fire, then further from it. In a longer family the oldest make room again. */
+/** Where the family stands, in the order they come: either side of the fire, then further from it. Eight at most: in a longer family the oldest make room again. */
 const PLACES = [
-	[0.72, -0.72], [-1.72, -0.95], [1.2, -0.4], [-2.2, -0.5], [1.68, -0.78], [-2.72, -0.95], [2.14, -0.36], [2.62, -0.82], [-3.1, -0.4], [3.05, -0.3],
+	[0.72, -0.72], [-1.72, -0.95], [1.2, -0.4], [-2.2, -0.5], [1.68, -0.78], [-2.72, -0.95], [2.14, -0.36], [2.62, -0.82],
 ] as const;
 /** Seconds from out of the picture to a place. */
 const WALK_S = 1.9;

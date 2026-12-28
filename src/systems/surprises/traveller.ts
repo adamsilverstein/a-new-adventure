@@ -6,10 +6,10 @@ import type { GameContext } from '@core/context';
 import { Layer, groups } from '@core/physics';
 import { t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
-import { ROOMS, START_ROOM } from '../world/rooms';
+import { ROOMS, START_ROOM, stayedSpot } from '../world/rooms';
 import type { Spot } from '../world/rooms/danger';
 import type { SurprisesSlice, TravellerRecord } from './rules';
-import { searchRest, searchSeat } from './seat';
+import { clearOf, searchRest, searchSeat } from './seat';
 import { atOnce, type Steps } from './steps';
 
 export const TRAVELLER = {
@@ -145,14 +145,16 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 		if (r.roomId !== roomId || r.helped) return;
 		const room = ROOMS[roomId];
 		if (!room) return;
-		if (r.rest?.stateId === stateId) return settle(r, roomId, r.rest.at);
-		const { seed } = ctx.kingdom.get();
+		const save = ctx.kingdom.get();
+		// An ambusher may have come to stay by them since (#715): then they are looked for again, clear of it.
+		const thief = stayedSpot(room, stateId, save, save.seed);
+		if (r.rest?.stateId === stateId && (!r.rest.at || clearOf(r.rest.at, thief))) return settle(r, roomId, r.rest.at);
 		const found = (at: Spot | null) => {
 			r.rest = { stateId, at };
 			settle(r, roomId, at);
 		};
 		// The room may have flooded or grown over since: then it is the nearest good ground.
-		search = { steps: searchRest(room, stateId, r, seed, dry), found };
+		search = { steps: searchRest(room, stateId, r, save.seed, dry, thief), found };
 	}
 
 	function settle(r: TravellerRecord, roomId: RoomId, at: Spot | null): void {
@@ -181,7 +183,8 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 	function seek(roomId: RoomId, stateId: RoomStateId, now = false): void {
 		const room = ROOMS[roomId];
 		if (!room) return;
-		const steps = searchSeat(room, stateId, ctx.kingdom.get().seed, dry);
+		const save = ctx.kingdom.get();
+		const steps = searchSeat(room, stateId, save.seed, dry, stayedSpot(room, stateId, save, save.seed));
 		const found = (at: Spot | null) => {
 			if (!at) return;
 			meet(roomId, stateId, at);

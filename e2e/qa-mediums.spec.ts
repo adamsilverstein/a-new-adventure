@@ -49,6 +49,8 @@ async function shootDoor(page: Page, name: string): Promise<void> {
 	await page.screenshot({ path: `docs/pr-media/336/${name}-${process.env.PR_MEDIA}.png` });
 }
 
+const FERRY = 'No ferryman, no ferry. Smash things at the ferry landing, and he may come back for the next heir.';
+
 test.describe('a barred door says why (#336)', () => {
 	test("the seal room's south door, once the bridge has fallen", async ({ page }) => {
 		await bootGame(page, 'qa-door-bridge', `room=river-seal${RENDERER}`);
@@ -73,7 +75,7 @@ test.describe('a barred door says why (#336)', () => {
 		expect(got).toEqual({ room: 'toll-house', lines: ['Barred shut. The ford runs too deep to cross.'] });
 	});
 
-	test('the ferry door keeps the general line: the ferryman has to come back', async ({ page }) => {
+	test('the ferry door says how the ferryman may come back', async ({ page }) => {
 		await bootGame(page, 'qa-door-ferry', 'room=willow-gate&renderer=none');
 		const got = await page.evaluate(() => {
 			const g = window.__game as Any;
@@ -88,18 +90,18 @@ test.describe('a barred door says why (#336)', () => {
 			g.move(0, 0);
 			return lines;
 		});
-		expect(got).toEqual(['Barred shut. Something on the other side has to change first.']);
+		expect(got).toEqual([FERRY]);
 	});
 
-	// From the room whose own change opens the door, "the other side" points the wrong way (#338 review).
-	for (const [roomId, doorId] of [
-		['ferry-landing', 'ferry'],
-		['woodcutter-camp', 'shortcut'],
+	// The same line from the room whose own change opens the door: it names the place, not a side (#338 review).
+	for (const [roomId, doorId, line] of [
+		['ferry-landing', 'ferry', FERRY],
+		['woodcutter-camp', 'shortcut', "A felled log bars the way. Smash up the woodcutters' camp, and they may clear it for the next heir."],
 	] as const) {
-		test(`the ${doorId} door from ${roomId} points at this side`, async ({ page }) => {
+		test(`the ${doorId} door from ${roomId} says what may open it`, async ({ page }) => {
 			await bootGame(page, `qa-door-${roomId}`, `room=${roomId}${RENDERER}`);
 			const got = await tryDoor(page, roomId, doorId);
-			expect(got).toEqual({ room: roomId, lines: ['Barred shut. Something on this side has to change first.'] });
+			expect(got).toEqual({ room: roomId, lines: [line] });
 		});
 	}
 });

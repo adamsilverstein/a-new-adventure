@@ -82,9 +82,10 @@ export interface TalePlan {
 
 export function planTale(tale: readonly Deed[]): TalePlan {
 	const teller = tale.at(-1)!.vars.heir!;
-	const said = tale.map((d) => t(d.key, d.vars));
 	const older = Math.max(0, tale.length - TOLD);
 	const each = tale.length <= 10 ? 1 : tale.length <= 20 ? 2 : 3;
+	// Sharing a page, a deed is told in fewer words where it can be.
+	const said = tale.map(({ key, vars }) => t(each > 1 && `${key}.short` in TALE_STRINGS ? `${key}.short` : key, vars));
 	const groups: { text: string; heirs: number }[] = [];
 	for (let i = 0; i < older; i += NAMES) {
 		const names = tale.slice(i, Math.min(older, i + NAMES)).map((d) => d.vars.heir);
@@ -122,12 +123,16 @@ export const TALE_STRINGS: Record<string, string> = {
 	'tale.old-stag.paid': '{heir} passed the Old Stag.',
 	'tale.old-stag.passed': '{heir} passed the Old Stag.',
 	'tale.cape': "{heir} brought {other}'s cape home.",
+	'tale.cape.short': '{heir} won back a cape.',
 	'tale.found': '{heir} found the {item}.',
 	'tale.gift': '{heir} grew old here, and made a shield for {other}.',
+	'tale.gift.short': '{heir} grew old here.',
 	'tale.first': '{heir} was the first to see the {room}.',
+	'tale.first.short': '{heir} saw the {room} first.',
 	'tale.coins': '{heir} brought home {coins} coins.',
 	'tale.coins.one': '{heir} brought home one coin.',
 	'tale.fell': '{heir} got as far as the {room}.',
+	'tale.fell.short': '{heir} reached the {room}.',
 	'tale.set-out': '{heir} set out.',
 	'tale.close': '{count} heirs, one fire. The castle gate is still shut. That is a tale for another evening.',
 	'tale.close.one': 'One heir, one fire. The castle gate is still shut. That is a tale for another evening.',

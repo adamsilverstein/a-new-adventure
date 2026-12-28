@@ -31,6 +31,8 @@ async function atTheSeal(page: Page, kingdom: string, query = 'renderer=none'): 
 			const fell = (generation: number, heirName: string, coinsBanked: number) => ({ generation, heirName, cause: 'died' as const, roomId: 'weir', coinsBanked, coinsLost: 0 });
 			k.history.push(fell(1, 'Aldric', 40), fell(2, 'Bryn', 0));
 			k.guardians.troll = { met: [3], fought: 0, spared: 0, slain: 0, paid: 1, gifted: true, lastOutcome: 'paid', disposition: 'friendly', deeds: [{ generation: 3, heirName: 'Della', outcome: 'paid' }] };
+			// guardian/'s own note that this heir has settled with him, which opens the seal.
+			Object.assign((k.systems.guardian ??= {}) as object, { resolved: { troll: { generation: 3, outcome: 'paid' } } });
 		});
 		g.do('enterRoom', 'river-seal');
 		g.ctx.run.pouch = 37;

@@ -5,6 +5,8 @@ import './home.css';
 
 /** The question takes no answer this soon after it appears, so a press already on its way can't choose. */
 export const HOME_ARM_MS = 500;
+/** The most of the picture's height its words may take, so that at large text on a phone they stay off the faces. */
+const WORDS_MAX = 0.55;
 /** When each of the scene's three lines comes, as a share of the scene. */
 const LINES_AT = [0.03, 0.34, 0.66] as const;
 
@@ -127,6 +129,10 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 			const text = lines[linesAt.filter((at) => now >= at).length - 1] ?? '';
 			if (caption.textContent === text) return;
 			caption.textContent = text;
+			for (let size = 1; size > 0.5; size -= 0.1) {
+				caption.style.fontSize = size === 1 ? '' : `${1.4 * size}em`;
+				if (caption.offsetHeight <= scene.clientHeight * WORDS_MAX) break;
+			}
 			// Each line fades in afresh.
 			caption.style.animation = 'none';
 			void caption.offsetWidth;

@@ -183,8 +183,12 @@ export function createGenerationSystem(): GameSystem {
 		const names = (slice.grudgeNames ??= []);
 		const room = ROOMS[roomId];
 		const stateId = save.rooms[roomId]?.stateId ?? 'base';
-		const wearer = room && wearerFor(room, stateId, spawnsIn(room, stateId, dangerLevel(save), save.seed), killerId(sourceId).slice(roomId.length + 1));
-		const next = grudgeAfter(save, { roomId, area: room?.area, sourceId, wearer, kind: ctx.entities.damageables.get(killerId(sourceId))?.subkind }, names);
+		const killer = killerId(sourceId);
+		const spawns = room ? spawnsIn(room, stateId, dangerLevel(save), save.seed) : [];
+		const wearer = room && wearerFor(room, stateId, spawns, killer.slice(roomId.length + 1));
+		// A rusher that is only weak on a first look at the river takes a cape like any other.
+		const full = spawns.find((s) => `${roomId}:${s.id}` === killer)?.kind === 'rusher';
+		const next = grudgeAfter(save, { roomId, area: room?.area, sourceId, wearer, kind: full ? 'rusher' : ctx.entities.damageables.get(killer)?.subkind }, names);
 		if (next === (save.grudge ?? null)) return;
 		stoodOff = !!wearer;
 		if (next) names.push(next.name);

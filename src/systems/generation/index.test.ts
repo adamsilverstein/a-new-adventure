@@ -482,6 +482,20 @@ describe('a guardian that falls after the heir (#659)', () => {
 		expect(s.kingdom.get().inheritedChest.note!.short).not.toContain('Bramblejaw');
 	});
 
+	it('gives the cape to a rusher that is weak on a first look at the river, but not to one that always is (#783)', () => {
+		const felledBy = (roomId: string, spawnId: string) => {
+			const s = setup();
+			s.bus.emit('game:ready', { seed: 5 });
+			s.kingdom.update((k) => void (k.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'A', outcome: 'spared' }));
+			s.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			s.entities.damageables.add({ id: `${roomId}:${spawnId}`, kind: 'enemy', subkind: 'weak-rusher' } as never);
+			s.bus.emit('player:died', { ...died(roomId), sourceId: `${roomId}:${spawnId}` });
+			return s.kingdom.get().grudge ?? null;
+		};
+		expect(felledBy('mill-race', 'race-rusher-1')).toMatchObject({ kind: 'rusher', roomId: 'mill-race', spawnId: 'race-rusher-1' });
+		expect(felledBy('otter-holt', 'west-weak')).toBeNull();
+	});
+
 	it.each([
 		['who stays with the cape and coins (#715)', 'sunken-path', 'danger-stayed'],
 		['and leaves both with the rusher that lives there (#725)', 'mushroom-ring', 'ring-rusher-1'],

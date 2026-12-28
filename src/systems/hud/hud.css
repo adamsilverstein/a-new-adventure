@@ -1153,6 +1153,11 @@
 	border: 0.12em dashed var(--hud-fg);
 }
 
+/* Not while an enemy is about (the boat): there, but not to be pressed yet. */
+.hud-interact[data-waits='true'] > * {
+	opacity: 0.5;
+}
+
 .hud-interact-cost {
 	display: flex;
 	flex-basis: 100%;

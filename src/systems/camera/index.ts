@@ -230,7 +230,7 @@ export function createCameraSystem(): GameSystem {
 			}
 		},
 		frame(_alpha, realDt) {
-			if (foeId) clear.follow(ctx.overlay, realDt, snap, beheld.length > 0);
+			if (foeId || ctx.entities.outlook) clear.follow(ctx.overlay, realDt, snap, beheld.length > 0);
 			// A fight that has just ended leaves the picture where it was eased to.
 			if (!foe) focus.copy(shown);
 			const want = desiredFocus(realDt);
@@ -261,7 +261,7 @@ export function createCameraSystem(): GameSystem {
 			if (!on) fallFrom = null;
 			const { view, outlook } = ctx.entities;
 			const steady = !view && outlook !== null;
-			follow = viewing.blend(gamePose(shown, distance), view ?? outlook, player.position, ctx.camera.aspect, realDt, roomSize?.width, steady);
+			follow = viewing.blend(gamePose(shown, distance), view ?? outlook, player.position, ctx.camera.aspect, realDt, roomSize?.width, steady ? clear.now : undefined);
 			// For what is drawn to suit the usual picture: the arrows to the doors would loom in this one. A room's own picture keeps them.
 			ctx.camera.userData.viewing = viewing.on && !steady;
 			let pose = cinematic ? cinematic.pose(follow) : follow;

@@ -1,6 +1,7 @@
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, Group, TorusGeometry } from 'three';
 import { PALETTE } from '../../palette';
 import { lumpy, type Parts, shape } from '../parts';
+import type { Pane } from '../buildings/shapes';
 import { parts, RIVER } from './common';
 import { block, board, Faces, lashing, masonry, mounted, pebble, type Point, pole, turned } from './joinery';
 
@@ -133,13 +134,14 @@ function addGable(p: Parts, sx: number, out: number, span: number, rise: number,
 }
 
 /** A four-pane window with open shutters and a sill, facing `yaw`, centred at [along, up] on the wall. */
-function addWindow(p: Parts, yaw: number, out: number, u: number, y: number, w = 0.6, h = 0.62): void {
+function addWindow(p: Parts, yaw: number, out: number, u: number, y: number, w = 0.6, h = 0.62, shutters = true): void {
 	const at = (du: number, dy: number, o: number): Point => [Math.sin(yaw) * (out + o) + Math.cos(yaw) * (u + du), y + dy, Math.cos(yaw) * (out + o) - Math.sin(yaw) * (u + du)];
 	p.add(mounted(w + 0.16, h + 0.16, 0.08), { color: PALETTE.timberDark, top: PALETTE.timber, at: at(0, 0, 0.02), rot: [0, yaw, 0] });
 	p.add(mounted(w, h, 0.03), { color: DARK, top: 0x3a4a50, at: at(0, 0, 0.055), rot: [0, yaw, 0] });
 	p.add(mounted(0.05, h, 0.03), { color: PALETTE.timber, at: at(0, 0, 0.075), rot: [0, yaw, 0] });
 	p.add(mounted(w, 0.05, 0.035), { color: PALETTE.timber, at: at(0, 0.02, 0.075), rot: [0, yaw, 0] });
 	p.add(mounted(w + 0.3, 0.07, 0.2), { color: PALETTE.timber, top: 0xa8743e, at: at(0, -h / 2 - 0.1, 0.09), rot: [0, yaw, 0] });
+	if (!shutters) return;
 	for (const s of [-1, 1]) {
 		p.add(mounted(w / 2, h + 0.08, 0.05), { color: 0x35553f, top: 0x5a8462, at: at(s * (w * 0.75 + 0.1), 0, 0.07), rot: [0, yaw + s * 0.22, 0] });
 		p.add(mounted(w / 2 - 0.02, 0.06, 0.03), { color: 0x2c4634, at: at(s * (w * 0.75 + 0.1), 0.04, 0.105), rot: [0, yaw + s * 0.22, 0] });
@@ -163,6 +165,7 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 	const p = parts(seed, burnt);
 	const h1 = h * 0.48;
 	const doorX = -w * 0.3;
+	const panes: Pane[] = [];
 	// Ground storey: coursed stone, left open where the door goes and plain at the back, which stands to the trees.
 	masonry(p, { w, h: h1, d, at: [0, 0, 0], sides: [0, 1, 3], course: 0.5, stone: Math.max(0.9, w * 0.2), open: (side, u, y) => side === 0 && Math.abs(u - doorX) < 0.62 && y < 1.7 });
 
@@ -183,9 +186,18 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 		const bay = (run - 0.14) / bays;
 		for (const s of [-1, 1]) timber(p, yaw, out - 0.01, [s * (run / 2 - 0.12), y0 + 0.05], [s * (run / 2 - bay), y1 - 0.12], 0.12, 0.08);
 		timber(p, yaw, out - 0.005, [-run / 2, y1 - 0.08], [run / 2, y1 - 0.08], 0.16, 0.12);
-		// None at the back or behind the flume.
-		if (side === 0 || side === 3) addWindow(p, yaw, out + 0.02, side === 0 ? doorX : 0, h1 + (h - h1) * 0.56, 0.56, Math.min(0.62, (h - h1) * 0.36));
-		const joists = Math.min(5, Math.round(run));
+		// None at the back or the far end, which the camera never sees.
+		if (side === 0) addWindow(p, yaw, out + 0.02, doorX, h1 + (h - h1) * 0.56, 0.56, Math.min(0.62, (h - h1) * 0.36));
+		if (side === 0) panes.push({ x: doorX, y: h1 + (h - h1) * 0.56, z: out + 0.02 + 0.09, w: 0.56, h: Math.min(0.62, (h - h1) * 0.36) });
+		// The flume's end turns to the camera at the mill-race: two windows between its posts, clear of the wheel.
+		if (side === 1) {
+			for (const s of [-1, 1]) {
+				const [u, y, wide, tall] = [(s * bay) / 2, h1 + (h - h1) * 0.56, 0.56, Math.min(0.62, (h - h1) * 0.36)];
+				addWindow(p, yaw, out + 0.02, u, y, wide, tall, false);
+				panes.push({ x: out + 0.02 + 0.09, y, z: -u, w: wide, h: tall, yaw });
+			}
+		}
+		const joists = side === 2 ? 0 : Math.min(5, Math.round(run));
 		for (let i = 0; i < joists; i++) {
 			const u = -run / 2 + ((i + 0.5) * run) / joists;
 			p.add(mounted(0.13, 0.13, 0.16), { color: 0x3a2416, top: PALETTE.timberDark, at: [Math.sin(yaw) * (out + 0.08) + Math.cos(yaw) * u, h1 - 0.03, Math.cos(yaw) * (out + 0.08) - Math.sin(yaw) * u], rot: [0, yaw, 0] });
@@ -273,6 +285,7 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 	wheel.rotation.y = Math.PI / 2;
 	wheel.add(q.build('kit:mill:wheel'));
 	group.add(wheel);
+	group.userData.panes = burnt ? [] : panes;
 	return { group, wheel };
 }
 

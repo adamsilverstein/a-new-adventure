@@ -25,7 +25,7 @@ import { Footfalls } from './footfalls';
 import { INDOOR_ROOMS } from './indoors';
 import { lightRoom, type RoomLights } from './lamps';
 import { nextProject, projectStep } from '@core/village';
-import { wildness } from './wildness';
+import { KEY_LIGHTS, wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
@@ -145,7 +145,7 @@ export function createWorldSystem(): GameSystem {
 		const lit = () => {
 			if (!room || !built || !lights) return;
 			lights.group.removeFromParent();
-			lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), given);
+			lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), built.group, given);
 			built.group.add(lights.group);
 			relight(lights.glows);
 		};
@@ -201,11 +201,11 @@ export function createWorldSystem(): GameSystem {
 			state,
 		);
 		// Its own group in the room's, so the lights go when the room does.
-		lights = lightRoom(def, state, ctx.kingdom.get().given);
+		lights = lightRoom(def, state, built.group, ctx.kingdom.get().given);
 		built.group.add(lights.group);
 		waveGrass(def.spawn, 0, 0);
 		enterAir(
-			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, doors: def.doors.map((d) => doorPosition(def, d)) },
+			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)) },
 			newRun,
 		);
 		built.living?.setLevel(quality);

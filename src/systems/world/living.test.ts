@@ -6,7 +6,7 @@ const FRAME = 1 / 60;
 
 function camp() {
 	const def = ROOMS['woodcutter-camp']!;
-	return buildLiving({ def, state: def.states.base!, look: 'forest', seed: 1, cut: [], wet: false, decks: [], stones: [], sills: [] }, null);
+	return buildLiving({ def, state: def.states.base!, look: 'forest', seed: 1, cut: [], shores: [], wet: false, decks: [], stones: [], sills: [] }, null);
 }
 
 describe('warnings and the grass', () => {

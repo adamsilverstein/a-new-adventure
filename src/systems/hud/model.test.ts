@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { wantsClubHint, actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, steadyCap, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeFightLine, placeLetter, type FightLinePlace, type LetterPlace, showsPrompt, THIN_HOLD_SECONDS, thinLeft } from './model';
+import { wantsClubHint, actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, steadyCap, CARD_FITS, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeFightLine, placeLetter, type FightLinePlace, type LetterPlace, showsPrompt, THIN_HOLD_SECONDS, thinLeft } from './model';
 
 describe('wantsClubHint', () => {
 	it('is once a life, for an heir who has yet to strike Old Tollan while he lies open (#748)', () => {
@@ -192,10 +192,21 @@ describe('showsPrompt (#703)', () => {
 describe('cardFits', () => {
 	it('is parts that are whole on screen and off each other, in any order', () => {
 		const line = { top: 60, bottom: 100 };
-		expect(cardFits([line, { top: 0, bottom: 60 }, { top: 110, bottom: 320 }], 320)).toBe(true);
-		expect(cardFits([line, { top: 0, bottom: 61 }], 320)).toBe(false);
-		expect(cardFits([line, { top: -1, bottom: 50 }], 320)).toBe(false);
-		expect(cardFits([line, { top: 110, bottom: 321 }], 320)).toBe(false);
+		expect(cardFits([line, { top: 0, bottom: 60 }, { top: 110, bottom: 320 }], 0, 320)).toBe(true);
+		expect(cardFits([line, { top: 0, bottom: 61 }], 0, 320)).toBe(false);
+		expect(cardFits([line, { top: -2, bottom: 50 }], 0, 320)).toBe(false);
+		expect(cardFits([line, { top: 110, bottom: 322 }], 0, 320)).toBe(false);
+	});
+
+	it('keeps to the padding, give or take a pixel of rounding', () => {
+		const parts = [{ top: 6, bottom: 60 }, { top: 60, bottom: 305 }];
+		expect(cardFits(parts, 6.4, 304)).toBe(true);
+		expect(cardFits(parts, 6.4, 303)).toBe(false);
+		expect(cardFits(parts, 8, 304)).toBe(false);
+	});
+
+	it('gives up space, then the river mark, then the painted side', () => {
+		expect(CARD_FITS.map((f) => [f.room, f.turn].join())).toEqual([',full', 'tight,full', 'tight,name', 'tight,heard', 'wide,heard']);
 	});
 });
 

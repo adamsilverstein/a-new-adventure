@@ -21,6 +21,8 @@ export const RUNAWAY = {
 	reach: 1.4,
 	/** It has to pass at least this near the heir, metres, by the time its way is found. */
 	near: 6,
+	/** Seconds the heir may run on as they were when it breaks out, with the picture following them: its way has to stay in view then too. */
+	runOn: 0.8,
 	/** Metres between two clinks of the coins. */
 	stride: 1.5,
 } as const;
@@ -85,7 +87,19 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 		if (!search) {
 			const view = stage()?.view();
 			const good = (px: number, pz: number) => dry(px, pz) && foes.every((f) => Math.hypot(f.x - px, f.z - pz) >= SURPRISE.clear);
-			search = searchRoute(room, stateId, { x, z }, seed + generation(), view?.eyes, good, view?.body);
+			// As they run now: the search takes a few steps.
+			const { x: vx, z: vz } = ctx.entities.player!.velocity;
+			const [w, d] = [room.size.width / 2, room.size.depth / 2];
+			/** How far the picture has moved with an heir who runs on, once it has run `far` metres itself. */
+			const drift = (far: number) => {
+				const t = Math.min(far / RUNAWAY.speed, RUNAWAY.runOn);
+				return { x: Math.max(-w, Math.min(w, x + vx * t)) - x, z: Math.max(-d, Math.min(d, z + vz * t)) - z };
+			};
+			const shown = view && ((p: Spot, far: number) => {
+				const by = drift(far);
+				return view.body(p) && view.body({ x: p.x - by.x, z: p.z - by.z });
+			});
+			search = searchRoute(room, stateId, { x, z }, seed + generation(), view?.eyes, good, shown);
 		}
 		const { done, value: route } = search.next();
 		if (!done) return null;

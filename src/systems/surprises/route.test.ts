@@ -69,3 +69,14 @@ describe('where a chest that got away lies', () => {
 		expect(wrong).toEqual([]);
 	});
 });
+
+describe('a way that has to stay in the picture', () => {
+	it('is judged by where the picture is once the runaway gets there', () => {
+		const { room, s, heir } = places.flatMap((p) => heirs(p).map((h) => ({ ...p, heir: h }))).find((p) => runawayRoute(p.room, p.s, p.heir, 3))!;
+		const asked: number[] = [];
+		const way = runawayRoute(room, s, heir, 3, undefined, undefined, (_, far) => (asked.push(far), true))!;
+		expect(Math.max(...asked)).toBeGreaterThan(lengthOf(way.path) - 1);
+		// Out of sight after 10 m: too short a look at any of them.
+		expect(runawayRoute(room, s, heir, 3, undefined, undefined, (_, far) => far < 10)).toBeNull();
+	});
+});

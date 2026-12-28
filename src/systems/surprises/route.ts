@@ -15,6 +15,8 @@ const CELL = 0.5;
 const EACH = 200;
 
 type Dry = (x: number, z: number) => boolean;
+/** Whether a spot is in the picture by the time it has run `far` metres. */
+type Shown = (p: Spot, far: number) => boolean;
 
 export interface Route {
 	/** The place in the hedge it breaks out of, and the one it dives into. */
@@ -100,12 +102,14 @@ export function nearest(path: readonly Spot[], at: Spot): number {
 }
 
 /** Metres of a line of corners that are in the picture. */
-function lengthIn(path: readonly Spot[], shown: (p: Spot) => boolean): number {
+function lengthIn(path: readonly Spot[], shown: Shown): number {
+	let run = 0;
 	return path.slice(1).reduce((sum, b, i) => {
 		const a = path[i]!;
 		const far = gap(a, b);
 		const n = Math.ceil(far / CELL);
-		const seen = Array.from({ length: n }, (_, k) => (k + 0.5) / n).filter((k) => shown({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }));
+		const seen = Array.from({ length: n }, (_, k) => (k + 0.5) / n).filter((k) => shown({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }, run + far * k));
+		run += far;
 		return sum + (n ? (far * seen.length) / n : 0);
 	}, 0);
 }
@@ -117,7 +121,7 @@ export const lengthOf = (path: readonly Spot[]) => path.slice(1).reduce((sum, p,
  * into another, both on dry ground, and long enough in the picture (`shown`). Only over floor the heir can walk to. Null where no such way exists from here.
  * It is a long search for one frame, so it stops for breath on the way, and after each start it tries.
  */
-export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true, dry: Dry = () => true, shown: (p: Spot) => boolean = () => true): Steps<Route | null> {
+export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true, dry: Dry = () => true, shown: Shown = () => true): Steps<Route | null> {
 	const state = room.states[stateId] ?? room.states.base;
 	const spots = floorSpots(room, state, heir);
 	yield;

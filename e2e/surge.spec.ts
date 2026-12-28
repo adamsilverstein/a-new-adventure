@@ -39,9 +39,11 @@ test('the river rises with each stuck club, great and then low, and is gone when
 		const programs = g.ctx.renderer.info.programs.length;
 		await stick();
 		const first = { up: g.surge!.t !== null, great: g.surge!.great };
-		let late = false;
+		// The wave is shorter than the opening (surge.test.ts), so it is over in time if it never falls behind the fight.
+		const stuck = g.ctx.time.elapsed;
+		let behind = 0;
 		while (g.guardian!.state === 'stuck') {
-			late = g.surge!.t !== null;
+			if (g.surge!.t !== null) behind = Math.max(behind, g.ctx.time.elapsed - stuck - g.surge!.t);
 			await frame();
 		}
 		await frame();
@@ -52,10 +54,10 @@ test('the river rises with each stuck club, great and then low, and is gone when
 		for (let n = 0; n < 200 && g.guardian!.state === 'stuck'; n++) g.do('hurtGuardian', 100);
 		await frame();
 		await frame();
-		return { first, late, after, second, state: g.guardian!.state, yielded: g.surge!.t, built: g.ctx.renderer.info.programs.length - programs };
+		return { first, behind, after, second, state: g.guardian!.state, yielded: g.surge!.t, built: g.ctx.renderer.info.programs.length - programs };
 	});
 	expect(seen.first).toEqual({ up: true, great: true });
-	expect(seen.late).toBe(false);
+	expect(seen.behind).toBeLessThan(0.05);
 	expect(seen.after).toBeNull();
 	expect(seen.second).toEqual({ up: true, great: false });
 	expect(seen.state).not.toBe('stuck');

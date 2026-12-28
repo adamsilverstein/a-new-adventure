@@ -230,8 +230,9 @@ export function createGenerationSystem(): GameSystem {
 		// Only this heir's own: an older one has been told already.
 		const thief = save.grudge?.generation === save.generation ? { name: save.grudge.name, coins } : undefined;
 		// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).
-		const letter = heirNote(ROOMS, roomId, changes, tellTurn(turn, save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home, thief);
-		const short = shortNote(ROOMS, { fellIn: roomId, home, changes, turn: turn.filter((c) => save.rooms[c.roomId]?.visited), seals: sealsBrokenBy(save), stashes: save.stashes, generation: save.generation, thief: thief?.name });
+		const boat = save.rooms['fishers-hut']?.firstVisitedIn === save.generation;
+		const letter = heirNote(ROOMS, roomId, changes, tellTurn(turn, save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home, thief, boat);
+		const short = shortNote(ROOMS, { fellIn: roomId, home, changes, turn: turn.filter((c) => save.rooms[c.roomId]?.visited), seals: sealsBrokenBy(save), stashes: save.stashes, generation: save.generation, boat, thief: thief?.name });
 		return { region, changes, note: { text: letter, short, author: save.heir.name } };
 	}
 

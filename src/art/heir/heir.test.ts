@@ -6,6 +6,7 @@ import { buildHeir } from './build';
 import { CLIP_NAMES } from './clips';
 import { atAge, lookFor } from './look';
 import { BONES } from './rig';
+import { OAR, oarTurn, stroke } from './stroke';
 
 describe('lookFor', () => {
 	it('is deterministic per seed and generation', () => {
@@ -101,6 +102,27 @@ describe('buildHeir', () => {
 			const shares = [w.getX(i), w.getY(i), w.getZ(i), w.getW(i)];
 			expect(Math.min(...shares)).toBeGreaterThanOrEqual(0);
 			expect(shares.reduce((sum, x) => sum + x, 0)).toBeCloseTo(1, 5);
+		}
+	});
+
+	it('holds the oars all through a stroke, at every age, with no sword in hand', () => {
+		for (const age of ['young', 'adult', 'old'] as const) {
+			const heir = buildHeir(lookFor(5, 2, age));
+			for (let u = 0; u < 1; u += 0.1) {
+				heir.pose('row', u * heir.clips.row.duration);
+				heir.group.updateMatrixWorld(true);
+				const { sweep, droop } = oarTurn(stroke(u));
+				const out = new Vector3(Math.cos(sweep) * Math.cos(droop), -Math.sin(droop), Math.sin(sweep) * Math.cos(droop));
+				const grip = new Vector3(...OAR.at).addScaledVector(out, -OAR.hold);
+				const hand = heir.rig.bones['Hand.L'].getWorldPosition(new Vector3()).multiplyScalar(1.15);
+				expect(hand.distanceTo(grip), `${age} ${u.toFixed(1)}`).toBeLessThan(0.16);
+			}
+			const all = heir.mesh.geometry.getAttribute('position').count;
+			const bare = heir.emptyHanded();
+			expect(bare.index!.count).toBeLessThan(all);
+			expect(bare.index!.count).toBeGreaterThan(all * 0.8);
+			expect(heir.emptyHanded()).toBe(bare);
+			heir.dispose();
 		}
 	});
 

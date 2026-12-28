@@ -155,6 +155,10 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 	// Lit waystones (D35): world/ lights a pair when its seal breaks, or at the next run start for an older save.
 	for (const [id, w] of Object.entries(save.waystones)) if (w.lit) f[`waystone:${id}`] = true;
 
+	// Minnow's boat (#724) lies at the willow gate once an earlier heir has been to the hut, as world/ has it.
+	const hut = save.rooms['fishers-hut'];
+	if (hut?.visited && (hut.firstVisitedIn ?? 1) < generation) f.boat = true;
+
 	// The river's turns (D37). This handoff's turn is saved before generation:started, so the
 	// chronicle sees it. Like changedPlace, only a room an heir has seen is named.
 	const turns = save.regionEvents.filter((e) => e.area === 'river');

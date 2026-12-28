@@ -169,15 +169,15 @@ for (const view of VIEWS) {
 			await bootGame(page, `qa-l4-${view.width}-${textScale}`, `room=weir${UNDRAWN}`);
 			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
 			await warmShots(page);
-			// On the islet by the east wall, hit with coins in the pouch.
+			// On the islet by the east wall, hit with coins in the pouch. With the caster there up, it would be said by the pouch (#709).
 			await page.evaluate(() => {
 				const g = window.__game as Hook;
+				g.do('clearEnemies');
 				g.ctx.run.pouch = 60;
 				g.ctx.entities.player.teleport({ x: 9.3, y: 0, z: 2 });
 				g.step(2);
 				g.emit('player:damaged', { hearts: 2, amount: 1, maxHearts: 3, sourceId: 'weir:caster', position: { x: 9.3, y: 0, z: 2 } });
 			});
-			// A caster on the islet may land a hit of its own and spill a second line: each one must read in full.
 			// Read as soon as a frame has placed them, before any fades out.
 			const handle = await page.waitForFunction(() => {
 				const els = [...document.querySelectorAll<HTMLElement>('.loot-float > div')].filter((e) => e.textContent?.includes('grab them') && e.style.left);

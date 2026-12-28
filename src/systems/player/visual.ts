@@ -4,7 +4,7 @@ import { HEIR_ORDER } from '@art/strokes';
 import { prefersReducedMotion } from '@core/motion';
 import type { HeirGift } from '@core/kingdom';
 import type { HeirLook } from '@core/types';
-import { type AnimationAction, type BufferGeometry, Group, LoopOnce, Mesh, type MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
+import { type AnimationAction, type BufferGeometry, Group, LoopOnce, LoopRepeat, Mesh, type MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { Ghosts } from './ghosts';
 
 /** Body half-height plus radius: the collider's centre sits this high above the feet. */
@@ -69,6 +69,8 @@ const ONE_SHOTS: Record<OneShotClip, { start: number; rate: number; length: numb
 	guard: { start: 0, rate: 1, length: 0.3, fadeIn: 0.016, fadeOut: 0.12 },
 	// Down over 0.48 s, held, then up.
 	kneel: { start: 0, rate: 1, length: 1.2, fadeIn: 0.08, fadeOut: 0.3 },
+	// Over and over, for as long as they are in the boat. In and out at once: the picture is dark at one end, and the step aboard is at the other.
+	row: { start: 0, rate: 1, length: Infinity, fadeIn: 0.05, fadeOut: 0.01 },
 };
 
 /** How a swing is drawn: the clip, its frames, and the arc's roll about facing. */
@@ -116,6 +118,12 @@ export class HeirVisual {
 	private walk: AnimationAction | null = null;
 	/** Walk playback rate per metre per second, for this heir's legs and gait. */
 	private walkRate = 0;
+	/** How fast the game runs, so that whoever rows keeps time with the boat. */
+	pace = 1;
+	/** The model's own geometry, sword and all, once it has been swapped. */
+	private armed: BufferGeometry | null = null;
+	/** At the oars, whatever clip plays: a blow there plays its own over the row. */
+	private seated = false;
 	private oneShot: OneShot | null = null;
 	/** Two actions per one-shot (the second on a copy of the clip), so a clip can restart while its last play fades out. */
 	private shots: Record<OneShotClip, [AnimationAction, AnimationAction]> | null = null;
@@ -225,6 +233,8 @@ export class HeirVisual {
 		model.mesh.renderOrder = 1;
 		this.upright.add(model.group);
 		this.model = model;
+		this.armed = null;
+		this.seated = false;
 		this.ghosts.setHeir(model.mesh);
 		const front = this.material.clone();
 		// clone() leaves these behind; without them the copy would be lit differently.
@@ -248,7 +258,7 @@ export class HeirVisual {
 		this.walk.setEffectiveWeight(0);
 		this.walkRate = model.clips.walk.duration / (model.body.legLen * STRIDE_LEGS);
 		const pair = (clip: OneShotClip): [AnimationAction, AnimationAction] => [model.mixer.clipAction(model.clips[clip]), model.mixer.clipAction(model.clips[clip].clone())];
-		this.shots = { dash: pair('dash'), attack: pair('attack'), backhand: pair('backhand'), slam: pair('slam'), thrust: pair('thrust'), hurt: pair('hurt'), guard: pair('guard'), kneel: pair('kneel') };
+		this.shots = { dash: pair('dash'), attack: pair('attack'), backhand: pair('backhand'), slam: pair('slam'), thrust: pair('thrust'), hurt: pair('hurt'), guard: pair('guard'), kneel: pair('kneel'), row: pair('row') };
 		this.oneShot = null;
 		this.fading = [];
 	}
@@ -299,7 +309,8 @@ export class HeirVisual {
 		const busy = (a: AnimationAction) => a === last?.action || this.fading.some((f) => f.action === a);
 		const action = this.shots[clip].find((a) => !busy(a)) ?? this.shots[clip][0];
 		this.fading = this.fading.filter((f) => f.action !== action);
-		action.reset().setLoop(LoopOnce, 1);
+		if (clip === 'row') action.reset().setLoop(LoopRepeat, Infinity);
+		else action.reset().setLoop(LoopOnce, 1);
 		action.clampWhenFinished = true;
 		action.time = def.start;
 		action.timeScale = def.rate;
@@ -372,6 +383,23 @@ export class HeirVisual {
 		} else if (this.oneShot?.clip === 'kneel') this.oneShot.left = 0;
 	}
 
+	/** At the oars, the sword and the shield put away, until set false (a cinematic whose id ends `:row`, #724). */
+	get rowing(): boolean {
+		return this.seated;
+	}
+
+	set rowing(on: boolean) {
+		if (on === this.seated || !this.model) return;
+		this.seated = on;
+		if (on) this.play('row');
+		else if (this.oneShot?.clip === 'row') this.oneShot.left = 0;
+		const { mesh } = this.model;
+		this.armed ??= mesh.geometry;
+		mesh.geometry = on ? this.model.emptyHanded() : this.armed;
+		if (this.over) this.over.geometry = mesh.geometry;
+		if (this.shield) this.shield.visible = !on;
+	}
+
 	/** Draw the heir over the fight's marks for a moment: a blow landed, and its star may lie between them and the camera. */
 	drawOver(seconds = OVER_TIME): void {
 		this.overLeft = seconds;
@@ -392,6 +420,7 @@ export class HeirVisual {
 	}
 
 	reset(): void {
+		this.rowing = false;
 		this.dead = false;
 		this.fallen = 0;
 		if (this.stride > 0) this.model?.rig.bones.Cape.quaternion.copy(this.capeRest);
@@ -439,6 +468,7 @@ export class HeirVisual {
 		}
 		this.moving = this.dead ? 0 : smooth((speed - 0.3) / 2.2);
 		this.walk.timeScale = Math.max(0.5, speed * this.walkRate);
+		if (this.seated && !this.oneShot) this.play('row');
 		const shot = this.oneShot;
 		let over = 0;
 		// Replaced one-shots fade out underneath the current one (crossfade).
@@ -447,6 +477,7 @@ export class HeirVisual {
 		this.fading = this.fading.filter((f) => f.weight > 0);
 		if (shot) {
 			const def = ONE_SHOTS[shot.clip];
+			if (shot.clip === 'row') shot.action.timeScale = this.pace;
 			shot.weight = shot.left > 0 ? Math.min(1, shot.weight + dt / def.fadeIn) : Math.max(0, shot.weight - dt / def.fadeOut);
 			shot.left -= dt;
 			if (shot.weight <= 0 && shot.left <= 0) {

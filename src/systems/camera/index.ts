@@ -7,6 +7,7 @@ import { ROOMS } from '../world/rooms';
 import { blendPose, type CameraPose, Cinematic, gamePose, posePosition } from './cinematic';
 import { ClearArea } from './clear';
 import { Cutaway } from './cutaway';
+import { Sight } from './sight';
 import { FOE_SIZE, type Foe, frameDuel, holdHeir } from './duel';
 import { clampToRoom, groundHalfExtents, lensClear, RIG } from './framing';
 import { FOLLOW_RATE, Lead } from './lead';
@@ -48,7 +49,9 @@ export function createCameraSystem(): GameSystem {
 	const desired = new Vector3();
 	const cutaway = new Cutaway();
 	const lead = new Lead();
-	const targets = [new Vector3(), new Vector3()];
+	const sees = new Sight();
+	const heirAt = new Vector3();
+	const targets = sees.middle;
 	let warmUp: Group | null = null;
 	/** Frames left to draw it for. */
 	let warm = 0;
@@ -249,10 +252,9 @@ export function createCameraSystem(): GameSystem {
 			// A shot that flies past the heir would fill the picture with the back of their head.
 			const inLens = !on && !!cinematic?.request.path && Math.hypot(at.x - player.position.x, at.y - 1, at.z - player.position.z) < (inFall ? FALL_CLEAR : LENS_CLEAR);
 			if (inLens !== lensCleared) player.object.visible = !(lensCleared = inLens);
-			const p = player.object.getWorldPosition(targets[0]!);
+			const p = player.object.getWorldPosition(heirAt);
 			const { facing: f } = player;
-			targets[1]!.set(p.x, 1.7, p.z);
-			targets[0]!.set(p.x, 0.6, p.z);
+			sees.aim({ x: p.x, z: p.z }, ctx.camera.quaternion);
 			// Lying down, it is their length along the ground that has to be seen.
 			if (on) FALLEN_AT.forEach((d, i) => targets[i]!.set(p.x + f.x * d, 0.3, p.z + f.z * d));
 			if (warm > 0) {
@@ -263,7 +265,7 @@ export function createCameraSystem(): GameSystem {
 				warmUp = null;
 			}
 			const sight = cinematic?.request.sight?.map((s) => new Vector3(s.x, s.y, s.z)) ?? [];
-			cutaway.update(ctx.scene, ctx.camera, sight.length ? [...targets, ...sight] : targets, player.object, realDt, beheld, inFall);
+			cutaway.update(ctx.scene, ctx.camera, sight.length ? [...targets, ...sight] : targets, player.object, realDt, beheld, inFall, on || cinematic ? null : sees);
 			player.behindFigure = cutaway.figureCut;
 
 			// juice/ writes a shake offset here each frame, before this runs.

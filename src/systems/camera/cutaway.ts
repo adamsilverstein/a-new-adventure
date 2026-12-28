@@ -14,6 +14,12 @@ const RECAST_METRES = 0.25;
 /** Ignore small things (debris, coins, pots): they never hide the heir for long. */
 const MIN_RADIUS = 0.75;
 
+/** Points round the heir that scenery fades for, and those just past them that keep it faded. */
+export interface Edges {
+	rim: readonly Vector3[];
+	past: readonly Vector3[];
+}
+
 /** `beheld`: scenery in front of a kneeling guardian. */
 type Kind = 'scenery' | 'figure' | 'rim' | 'beheld';
 
@@ -74,8 +80,9 @@ export class Cutaway {
 	/**
 	 * Cast from the camera to each target point; fade what's in the way. `steady`, for a shot of a figure going
 	 * down: that figure stays solid, and scenery once cut stays cut, or a post would come back across the lens.
+	 * `edges` are the heir's shins and sides: only scenery fades for them, as an enemy beside the heir hides one often.
 	 */
-	update(scene: Object3D, camera: Camera, targets: Vector3[], exclude: Object3D | null, dt: number, beheld: readonly Vector3[] = [], steady = false): void {
+	update(scene: Object3D, camera: Camera, targets: Vector3[], exclude: Object3D | null, dt: number, beheld: readonly Vector3[] = [], steady = false, edges: Edges | null = null): void {
 		scene.updateMatrixWorld();
 		// Sprite.raycast reads the camera; without it any sprite in the scene throws.
 		this.ray.camera = camera;
@@ -100,6 +107,13 @@ export class Cutaway {
 					if (across.get(figure) === targets.length) this.addWhole(mesh, hits);
 				}
 			}
+		}
+		if (edges) {
+			// Whatever a line has found already needs no other.
+			const scenery = candidates.filter((m) => !hits.has(m) && !figureOf(m));
+			for (const target of edges.rim) for (const mesh of this.between(camera, target, scenery)) hits.add(mesh);
+			const faded = scenery.filter((m) => this.cut.has(m) && !hits.has(m));
+			if (faded.length) for (const target of edges.past) for (const mesh of this.between(camera, target, faded)) hits.add(mesh);
 		}
 		if (beheld.length) {
 			this.behold(camera, beheld, candidates);

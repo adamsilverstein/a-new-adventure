@@ -1,6 +1,8 @@
 import { BoxGeometry, BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, Sprite, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { Cutaway } from './cutaway';
+import { RIG, rigOffset } from './framing';
+import { Sight } from './sight';
 
 function setup() {
 	const scene = new Scene();
@@ -250,5 +252,81 @@ describe('Cutaway through a shot of a fall (#637)', () => {
 		figure.position.x = 40;
 		cut.update(scene, camera, targets, heir, 1);
 		expect(wall.material).toBe(shared);
+	});
+});
+
+describe('scenery over the heir\'s shins or one side (#631)', () => {
+	/** A stone 0.9 m wide with the heir behind it, seen from the game's camera `aside` metres off to the right. */
+	function behind({ tall, back, off = 0, aside = 0 }: { tall: number; back: number; off?: number; aside?: number }) {
+		const scene = new Scene();
+		const camera = new PerspectiveCamera(RIG.fovDeg, 16 / 9, 0.1, 200);
+		const { y, z } = rigOffset(RIG);
+		const stone = new Mesh(new BoxGeometry(0.9, tall, 0.5), new MeshStandardMaterial());
+		stone.position.set(0, tall / 2, 0);
+		const heir = new Group();
+		scene.add(stone, heir);
+		const at = { x: off, z: -0.25 - back };
+		const sight = new Sight();
+		const cut = new Cutaway();
+		const look = (dt = 1 / 60) => {
+			camera.position.set(at.x + aside, y, at.z + z);
+			camera.lookAt(at.x + aside, 0.8, at.z);
+			camera.updateMatrixWorld();
+			sight.aim(at, camera.quaternion);
+			cut.update(scene, camera, sight.middle, heir, dt, [], false, sight);
+			return cut.count;
+		};
+		/** How much of the heir the stone covers, 0 to 1. */
+		const hidden = () => {
+			const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+			let n = 0;
+			for (const side of [-0.24, -0.12, 0, 0.12, 0.24]) for (let up = 0.1; up < 1.8; up += 0.25) {
+				const to = new Vector3(at.x + right.x * side, up, at.z + right.z * side).sub(camera.position);
+				if (new Raycaster(camera.position, to.clone().normalize(), 0, to.length()).intersectObject(stone).length) n++;
+			}
+			return n / 35;
+		};
+		return { stone, at, cut, look, hidden };
+	}
+
+	it.each([
+		{ why: 'its top is just under the waist', tall: 1.98, back: 1.1 },
+		{ why: 'its top is just under the waist, further off', tall: 2.78, back: 1.75 },
+		{ why: 'it covers one side', tall: 2.8, back: 0.55, off: 0.42, aside: 2 },
+		{ why: 'it covers the other side', tall: 2.8, back: 0.55, off: -0.42, aside: -2 },
+	])('fades a stone when $why', ({ why: _, ...o }) => {
+		const { look, hidden } = behind(o);
+		const count = look();
+		expect(hidden()).toBeGreaterThan(0.15);
+		expect(count).toBe(1);
+	});
+
+	it('leaves at most a small part of the heir behind a solid stone, wherever they stand', () => {
+		for (const tall of [1.2, 1.7, 2.2, 2.8, 3.4]) for (const aside of [-2, 0, 2]) for (let back = 0.4; back < 2.6; back += 0.2) for (let off = -1; off <= 1.001; off += 0.1) {
+			const { look, hidden } = behind({ tall, back, off, aside });
+			if (!look()) expect(hidden(), JSON.stringify({ tall, aside, back, off })).toBeLessThan(0.25);
+		}
+	});
+
+	it('does not fade an enemy that only stands beside the heir', () => {
+		const { look, stone } = behind({ tall: 2.8, back: 0.55, off: 0.42, aside: 2 });
+		stone.userData.cutawayWhole = true;
+		expect(look()).toBe(0);
+	});
+
+	it('never blinks as the heir walks past, or wavers at its edge', () => {
+		for (const back of [0.4, 0.8, 1.2]) {
+			const { look, at } = behind({ tall: 2.8, back });
+			let turns = 0;
+			let was = 0;
+			for (let i = 0; i < 400; i++) {
+				// Four metres to the right, three steps on and two back all the way.
+				at.x = -2 + i / 100 + 0.15 * Math.sin(i / 9);
+				const now = look();
+				if (now !== was) turns++;
+				was = now;
+			}
+			expect(turns, `${back}`).toBe(2);
+		}
 	});
 });

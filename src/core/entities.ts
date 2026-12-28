@@ -154,6 +154,11 @@ export class Entities {
 	stopAtDoors: ((from: Vec2, to: Vec2) => Vec2) | null = null;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
+
+	/** An enemy in the heir's room is up and about. */
+	foeUp(): boolean {
+		return this.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === this.currentRoomId && d.health > 0 && (d.awake?.() ?? true));
+	}
 }
 
 /**

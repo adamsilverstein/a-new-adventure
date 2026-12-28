@@ -29,7 +29,8 @@ const base: RoomStateDef = {
 		{ id: 'yard-crate', kind: 'crate', x: 6, z: -3, loot: 3 },
 	],
 	spawns: [
-		{ id: 'race-rusher-1', kind: 'rusher', x: 3, z: 4.5 },
+		// The one real opponent on a first look: with two weak rushers a new heir walked straight through (#792).
+		{ id: 'race-rusher-1', kind: 'rusher', x: 3, z: 4.5, firstLook: 'full' },
 		{ id: 'race-rusher-2', kind: 'rusher', x: -0.5, z: 1 },
 	],
 };

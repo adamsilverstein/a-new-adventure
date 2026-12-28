@@ -188,6 +188,14 @@ describe('the tale', () => {
 		expect(plan.pages.at(-1)!.text).toContain(n === 1 ? 'One heir, one fire.' : `${n} heirs, one fire.`);
 	});
 
+	it('never calls the village square a room somebody saw first', () => {
+		const save = family(2);
+		for (const id of ['village', 'weir']) save.rooms[id] = { stateId: 'base', changedInGeneration: 0, visited: true, firstVisitedIn: 1, cleared: [], scuffs: [] };
+		expect(said(save)[0]).toBe('Heir1 was the first to see the weir.');
+		delete save.rooms.weir;
+		expect(said(save)[0]).toBe('Heir1 got as far as the weir.');
+	});
+
 	it('has words for every deed', () => {
 		const save = family(3);
 		for (const id of ['troll', 'old-stag']) {

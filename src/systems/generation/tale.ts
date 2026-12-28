@@ -1,7 +1,7 @@
 import type { GameEvents } from '@core/events';
 import type { KingdomSave } from '@core/kingdom';
 import { t } from '@core/strings';
-import { ROOMS } from '../world/rooms';
+import { ROOMS, START_ROOM } from '../world/rooms';
 import { roomName } from './notes';
 
 /** The seal whose breaking the family is told of (#803). */
@@ -44,7 +44,7 @@ export function deedsOf(save: Readonly<KingdomSave>, generation: number): Deed[]
 	if (find) add('found', { item: t(`item.${find.itemId}`).replace(/^./, (c) => c.toLowerCase()) });
 	const gift = records.find((r) => r.gift)?.gift;
 	if (gift) add('gift', { other: gift.to });
-	const first = Object.entries(save.rooms).filter(([id, r]) => id !== TALE_SEAL && r.visited && r.firstVisitedIn === generation).at(-1)?.[0];
+	const first = Object.entries(save.rooms).filter(([id, r]) => id !== START_ROOM && id !== TALE_SEAL && r.visited && r.firstVisitedIn === generation).at(-1)?.[0];
 	if (first) add('first', { room: roomName(ROOMS, first) });
 	const coins = records.reduce((n, r) => n + r.coinsBanked, 0);
 	if (coins > 0) add('coins', { coins }, coins === 1 ? 'coins.one' : 'coins');

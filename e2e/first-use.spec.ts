@@ -449,6 +449,8 @@ for (const [area, room, x, z] of [
 				g.do('setSettings', { damageTaken: 0 });
 				g.do('clearEnemies');
 				f.place(x, z);
+				// The camera eases after the heir, and can bring a door's arrow into view.
+				f.tick(40);
 				g.do('armSurprise');
 				// What the room keeps ready is drawn as it is entered.
 				f.tick(12);

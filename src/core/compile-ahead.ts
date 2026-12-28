@@ -7,6 +7,8 @@ export type Piece = Object3D | (() => Object3D | Object3D[]);
 
 /** Frames may take this long over pieces whose shaders are there already, ms. */
 const STEP_MS = 3;
+/** Frames to leave the game to itself at the start: they run long enough with the first room's own shaders. */
+const SETTLE = 60;
 
 /**
  * Builds the shaders of things not yet seen, one a frame, so the first frame to show one doesn't stop for it.
@@ -28,6 +30,7 @@ export class CompileAhead {
 		private readonly renderer: Renderer,
 		private readonly scene: Scene,
 		private readonly camera: Camera,
+		private settle = SETTLE,
 	) {
 		scene.onBeforeRender = (_renderer, _scene, _camera, target) => void (this.target = target as unknown as WebGLRenderTarget | null);
 	}
@@ -51,7 +54,7 @@ export class CompileAhead {
 
 	/** Build one shader, or one piece. Call it on a frame with time to spare. */
 	step(): void {
-		if (this.target === undefined) return;
+		if (this.target === undefined || this.settle-- > 0) return;
 		const until = performance.now() + STEP_MS;
 		const programs = this.renderer.info.programs;
 		const had = programs?.length;

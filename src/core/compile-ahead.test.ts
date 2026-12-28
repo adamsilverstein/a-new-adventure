@@ -2,7 +2,7 @@ import { Camera, Group, Mesh, type Object3D, Scene, type WebGLRenderer, WebGLRen
 import { describe, expect, it } from 'vitest';
 import { CompileAhead } from './compile-ahead';
 
-function rig() {
+function rig(settle = 0) {
 	const scene = new Scene();
 	const calls: { object: Object3D; target: unknown; scene: unknown }[] = [];
 	let target: WebGLRenderTarget | null = null;
@@ -19,7 +19,7 @@ function rig() {
 			return new Set();
 		},
 	};
-	const ahead = new CompileAhead(renderer as unknown as WebGLRenderer, scene, new Camera());
+	const ahead = new CompileAhead(renderer as unknown as WebGLRenderer, scene, new Camera(), settle);
 	const draw = (into: WebGLRenderTarget | null) => scene.onBeforeRender(renderer as never, scene, new Camera() as never, into as never, null as never, null as never);
 	return { ahead, known, scene, calls, draw, target: () => target };
 }
@@ -77,5 +77,15 @@ describe('CompileAhead', () => {
 		expect(calls).toHaveLength(3);
 		expect(calls[0]!.object.children).toEqual([]);
 		expect(calls.slice(1).map((call) => call.object)).toEqual([child, twin]);
+	});
+
+	it('leaves the first frames of the game alone', () => {
+		const { ahead, calls, draw } = rig(3);
+		ahead.add(new Mesh());
+		draw(null);
+		for (let i = 0; i < 3; i++) ahead.step();
+		expect(calls).toEqual([]);
+		ahead.step();
+		expect(calls).toHaveLength(1);
 	});
 });

@@ -824,7 +824,7 @@ export function createHudSystem(): GameSystem {
 
 	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
 	function drawTeach(realDt: number): void {
-		if (!paused) dread = Math.max(0, dread - realDt);
+		if (!paused) dread = Math.max(0, dread - realDt * ctx.time.speed);
 		const hold = holdTeach();
 		// The press that raised the bubble or the note is read on this same frame, so it still counts: talking is the first thing Use does.
 		const starting = hold && !teachHolding;
@@ -1046,7 +1046,8 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('cinematic:started', ({ id }) => (kneeling = id.endsWith(':kneel')));
 			c.bus.on('cinematic:ended', () => (kneeling = false));
 			c.bus.on('run:started', () => (kneeling = false));
-			c.bus.on('surprise:warned', () => (dread = Infinity));
+			// The river's wave sends nobody, so nothing would end the wait before the wave is over.
+			c.bus.on('surprise:warned', ({ event }) => void (event === 'ambush' && (dread = Infinity)));
 			// The leap out of the hedge, and then it is a fight like any other.
 			c.bus.on('enemy:reinforce', () => (dread = Math.min(dread, LANDING_SECONDS)));
 			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => (dread = 0));

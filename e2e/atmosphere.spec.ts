@@ -36,7 +36,7 @@ const frames = (page: Page, n = 2) =>
 type Air = { mood: { saturation: number; mist: number }; time: number; still: boolean };
 const air = (page: Page) => page.evaluate(() => (window.__game as unknown as { air: unknown }).air) as Promise<Air>;
 
-/** The heir's middle on screen, as its average red, green and blue. */
+/** The heir's pixels on screen, by where they are: red, green and blue. */
 const heir = async (page: Page) => {
 	const at = await page.evaluate(() => {
 		const { camera } = window.__game!.ctx as unknown as { camera: Camera };
@@ -72,16 +72,13 @@ const heir = async (page: Page) => {
 				}),
 			);
 			const isHeir = (i: number) => [0, 1, 2].reduce((d, c) => d + Math.abs((a![i + c] ?? 0) - (b![i + c] ?? 0)), 0) > 30;
-			const sum = [0, 0, 0];
-			let n = 0;
+			const pixels: Record<number, number[]> = {};
 			for (let i = 0; i < a!.length; i += 4) {
 				// Not their edge, where a pixel is half ground.
 				if (![0, -4, 4, -width * 4, width * 4].every((d) => isHeir(i + d))) continue;
-				n++;
-				for (const c of [0, 1, 2]) sum[c]! += a![i + c]!;
+				pixels[i] = [a![i]!, a![i + 1]!, a![i + 2]!];
 			}
-			if (n < 20) throw new Error(`only ${n} pixels of the heir`);
-			return sum.map((c) => c / n);
+			return pixels;
 		},
 		[clip.width, there.toString('base64'), gone.toString('base64')] as const,
 	);
@@ -172,6 +169,18 @@ test('the painted light draws in old-shrine at every quality step; darkening it 
 	expect(await dim()).toBe(0);
 	expect(errors).toEqual([]);
 });
+
+for (const room of ['reed-shallows', 'mossy-bridge']) {
+	// Without `air=1`, as a machine without a GPU draws it, and CI is one: the water's own shader has to do without the painted light's.
+	test(`the water in ${room} draws without the painted light`, async ({ page }) => {
+		const errors = complaints(page);
+		await bootGame(page, `no-air-${room}`, `room=${room}`);
+		const programs = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string }[] } } }).renderer.info.programs.map((p) => p.name));
+		await expect.poll(programs, { timeout: 60_000 }).toContain('art:water');
+		await frames(page, 3);
+		expect(errors).toEqual([]);
+	});
+}
 
 test('the painted light draws in the village at every quality step, and stepping builds no shader, so a slow machine never stops for one mid-fight', async ({ page }) => {
 	const errors = complaints(page);
@@ -274,7 +283,7 @@ test("the last quality step keeps the heir's own colours in a dull place", async
 		const real = window.requestAnimationFrame.bind(window);
 		window.requestAnimationFrame = (cb) => real(() => cb(0));
 	});
-	const seen: number[][] = [];
+	const shots: Record<number, number[]>[] = [];
 	// CI has no GPU, so the second is the plain light on its own.
 	for (const [at, air] of [['heir-last', 'air=1&'], ['heir-plain', '']] as const) {
 		await bootGame(page, at, `${air}quality=4&room=reed-shallows`);
@@ -283,8 +292,12 @@ test("the last quality step keeps the heir's own colours in a dull place", async
 			window.__game!.step(120);
 		});
 		await frames(page, 3);
-		seen.push(await heir(page));
+		shots.push(await heir(page));
 	}
+	// The same pixels of both: how many of them differ from the ground depends on the ground's colour.
+	const both = Object.keys(shots[0]!).map(Number).filter((i) => shots[1]![i]);
+	expect(both.length).toBeGreaterThanOrEqual(20);
+	const seen = shots.map((shot) => [0, 1, 2].map((c) => both.reduce((sum, i) => sum + shot[i]![c]!, 0) / both.length));
 	// Nearly the same colours, and up to a third brighter: the room's own tone makes the ground dimmer (#668). Washed out, blue would run away from red.
 	const by = seen[0]!.map((c, i) => c / seen[1]![i]!);
 	for (const k of by) {

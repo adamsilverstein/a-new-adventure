@@ -73,6 +73,14 @@ describe('watchCalm (#573)', () => {
 		expect(calm()).toBe(true);
 	});
 
+	it('is not while a runaway is on its way with the chest, though it is no enemy and comes unannounced', () => {
+		const about = { event: 'runaway', roomId: 'old-shrine', generation: 1 } as const;
+		bus.emit('surprise:started', about);
+		expect(calm()).toBe(false);
+		bus.emit('surprise:ended', { ...about, won: false });
+		expect(calm()).toBe(true);
+	});
+
 	it('is not behind the generation card, nor while the heir cannot move', () => {
 		bus.emit('generation:started', { generation: 2, heirName: 'Bryn', changedRooms: [] });
 		expect(calm()).toBe(false);

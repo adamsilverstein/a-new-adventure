@@ -24,6 +24,8 @@ export interface AirRoom {
 	halfWidth: number;
 	halfDepth: number;
 	glows: readonly Glow[];
+	/** Its one strong light: a point the middle of it crosses, half its width in metres and its strength, 0 to 1. */
+	lane?: { x: number; z: number; w: number; strength?: number };
 	/** Where its doorways stand. */
 	doors?: readonly { x: number; z: number }[];
 }
@@ -64,6 +66,9 @@ export function enterAir(room: AirRoom, atOnce = false): void {
 	// `from` is what is on screen, so a room left dark eases into the next one.
 	Object.assign(dim, { from: 0, to: 0, now: 0, t: 1 });
 	for (let i = 0; i < MAX_DOORS; i++) ATMOSPHERE.atmDoors.value[i]!.set(room.doors?.[i]?.x ?? 1e4, room.doors?.[i]?.z ?? 1e4);
+	const { lane } = room;
+	if (lane) ATMOSPHERE.atmLane.value.set(lane.x, lane.z, lane.w, lane.strength ?? 1);
+	else ATMOSPHERE.atmLane.value.w = 0;
 	relight(room.glows);
 	moved = true;
 }
@@ -74,7 +79,7 @@ export function relight(glows: readonly Glow[]): void {
 }
 
 /**
- * Take the light out of the room over `seconds` of game time: 0 is its own light, 1 is about as dark as the ruined bridge.
+ * Take the light out of the room over `seconds` of game time: 0 is its own light, 1 is night, whatever the room.
  * It lasts until it is changed or the heir enters a room. Only for looks: without a GPU, or on the last quality step, it doesn't show.
  */
 export function dimAir(amount: number, seconds = 1): void {
@@ -144,6 +149,7 @@ export function stepAir(scene: Scene, dt: number): boolean {
 	}
 	m.ramp.forEach((c, i) => u.atmRamp.value[i]!.copy(c));
 	u.atmVeil.value.copy(m.veil);
+	u.atmLaneColor.value.copy(m.lane).multiplyScalar(m.laneStrength);
 	u.atmGobo.value.set(m.goboSize, m.goboCover, m.goboSoft, m.goboDrift);
 	u.atmMistLow.value.copy(m.mistLow);
 	u.atmMistHigh.value.copy(m.mistHigh);
@@ -153,7 +159,7 @@ export function stepAir(scene: Scene, dt: number): boolean {
 	u.atmFooting.value = m.footing;
 	u.atmInk.value = 1 + (1 - m.saturation) * 1.4;
 	// The duller the place, the brighter and wider the heir's own edge.
-	RIM.rimStrength.value = 1.5 + (1 - m.saturation) * 4;
+	RIM.rimStrength.value = 1.2 + (1 - m.saturation) * 3.2;
 	RIM.rimPower.value = 2.1;
 	if (state.room) u.atmRoom.value.set(state.room.halfWidth, state.room.halfDepth);
 	return true;

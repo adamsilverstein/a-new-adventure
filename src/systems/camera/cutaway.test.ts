@@ -96,7 +96,7 @@ describe('Cutaway', () => {
 		expect(wall.material).toBe(shared);
 		expect(cut.figureCut).toBe(false);
 		// It stays clear while the camera holds still, without looking again, and one point is looked at a frame.
-		const looks = vi.spyOn(Raycaster.prototype, 'intersectObjects');
+		const looks = vi.spyOn(Raycaster.prototype, 'set');
 		const beheld = [new Vector3(20, 0.6, -2), new Vector3(20, 1, -2), new Vector3(20, 1.4, -2)];
 		for (let i = 0; i < 30; i++) cut.update(scene, camera, [], heir, 1 / 60, beheld);
 		expect(looks).toHaveBeenCalledTimes(3);

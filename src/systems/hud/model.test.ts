@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, steadyCap, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace, showsPrompt } from './model';
+import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, steadyCap, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeFightLine, placeLetter, type FightLinePlace, type LetterPlace, showsPrompt } from './model';
 
 describe('leanedOn', () => {
 	const bramble = (id: string, x: number, z: number) => ({ id, radius: 0.5, position: () => ({ x, z }) });
@@ -713,5 +713,46 @@ describe('headRoom', () => {
 		expect(headRoom([hearts, coins(120), name], 844, 10)).toEqual({ left: 130, right: 740 });
 		expect(headRoom([hearts, coins(141), name], 844, 10)).toEqual({ left: 151, right: 740 });
 		expect(headRoom([], 844, 10)).toEqual({ left: 10, right: 834 });
+	});
+});
+
+describe('placeFightLine (#711)', () => {
+	const screen = { width: 844, height: 390 };
+	const size = { width: 280, height: 50 };
+	const hearts = { left: 10, top: 10, right: 200, bottom: 90 };
+	const bar = { left: 240, top: 350, right: 600, bottom: 370 };
+	const buttons = { left: 660, top: 280, right: 830, bottom: 370 };
+	const hud = [hearts, bar, buttons];
+	const NEW: FightLinePlace = { slot: null, waited: LETTER_RETURN_SECONDS };
+	const place = (fight: { left: number; top: number; right: number; bottom: number }[], was = NEW, dt = 1 / 60) => placeFightLine(was, dt, size, screen, hud, fight, 16);
+	const foot = { left: 400, top: 290, right: 430, bottom: 340 };
+
+	it('is over the guardian\'s bar at the foot, else at the head, else at a side', () => {
+		expect(place([])).toEqual({ slot: 0, waited: 0, at: { x: 282, y: 292 } });
+		expect(place([foot])).toMatchObject({ slot: 1, at: { x: 282, y: 8 } });
+		expect(place([foot, { left: 400, top: 20, right: 430, bottom: 70 }])).toMatchObject({ slot: 2, at: { x: 8, y: 170 } });
+	});
+
+	it('goes under the coins at a side, when large text brings their row down that far', () => {
+		const coins = { left: 10, top: 150, right: 200, bottom: 190 };
+		const middle = { left: 400, top: 20, right: 430, bottom: 340 };
+		expect(placeFightLine(NEW, 1 / 60, size, screen, [hearts, coins, bar], [middle], 16)).toMatchObject({ slot: 2, at: { x: 8, y: 198 } });
+	});
+
+	it('stays while its place is clear, though an earlier one is too, and leaves it for a near miss only', () => {
+		const at = place([foot]);
+		expect(place([], at).slot).toBe(1);
+		const brushing = { left: 400, top: 60, right: 430, bottom: 100 };
+		expect(place([brushing], at).slot).toBe(1);
+		expect(place([{ ...brushing, top: 50 }], at).slot).not.toBe(1);
+	});
+
+	it('goes with no place clear, and comes back once one has been for a moment', () => {
+		const everywhere = { left: 0, top: 0, right: 844, bottom: 390 };
+		const gone = place([everywhere], place([]));
+		expect(gone.slot).toBeNull();
+		const soon = place([], gone);
+		expect(soon.slot).toBeNull();
+		expect(place([], soon, LETTER_RETURN_SECONDS).slot).toBe(0);
 	});
 });

@@ -44,6 +44,7 @@ import {
 import { framesDoor, namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, signSpot, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { BOAT_ID } from './rooms/boats';
 import { buildGlint } from './glint';
 import { floorPlan, groundInput, pitDepth, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
@@ -53,7 +54,7 @@ import { INDOOR_ROOMS } from './indoors';
 import { homeLights } from './lamps';
 import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
-import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
+import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, wholeInView, type Animator } from './tells';
 import { showsSeal } from './seals';
 import { LANDMARKS, wildness } from './wildness';
 import { waystonesIn, type WaystoneDef } from './waystones';
@@ -82,6 +83,10 @@ const CHANNEL_LEVEL = -0.24;
 const MILL_WHEEL_SPEED = 0.6;
 
 /** A plank's id: its block id, or its place for an unnamed one. */
+/** How long the chest's picture hangs over the door back, and how long it takes to come and go. */
+const CHEST_PIN_SECONDS = 4;
+const CHEST_PIN_EASE = 0.25;
+
 export const plankId = (b: BlockDef): string => b.id ?? `plank:${b.x}:${b.z}`;
 
 /** A door tell's caption shows while the heir is this close to the door, metres. */
@@ -103,6 +108,8 @@ export interface BuildEnv {
 	viaDoor?: string | null;
 	/** True while a cinematic runs, an heir lies fallen, or the camera is off on a view of its own (`entities.view`): exit markers, edge pins and door labels hide. */
 	inCinematic?(): boolean;
+	/** True while the ancestor's letter is up: a door's words wait, its picture stays (#726). */
+	reading?(): boolean;
 	/** True while a guardian kneels and the heir has yet to spare or slay it: the goal star goes, and any door's arrow that would sit on the choice. */
 	choosing?(): boolean;
 	/** True while a guardian hunts from the trees: no arrow to a door lies over its warning or the heir. */
@@ -183,6 +190,8 @@ export interface BuiltRoom {
 	readyDoors(): void;
 	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
 	point(target: GoalTarget | null): void;
+	/** Hang the picture of the family's chest over this door for a moment: it was left shut (#726). */
+	remind(doorId: string): void;
 	/** Show the family house mended this far, with this many of its lights lit (#700), and the sign where the next coins go. */
 	mendHouse(step: number, lit: number, next: VillageProjectId | null): void;
 	/** Mark the guardian the heir fights while it is out of the picture (#651), or stop. */
@@ -733,8 +742,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					// The icon steps off the heir too: at an east or west door it sat on an arriving heir's head (#241 review).
 					if (icon && iconHome) placeClearOfHeir(icon, iconHome, heirAt, ctx.camera, dt, TELL_ICON_SIZE);
 					if (!caption || !captionHome) return;
-					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE;
-					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
+					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE && !env.reading?.();
+					if (!caption.visible) return;
+					placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
+					caption.visible = wholeInView(caption as Sprite, ctx.camera);
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
 				const anchor = shown.group.getObjectByName('tell-icon-anchor');
@@ -1359,7 +1370,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				return riverKit.sandbar(f);
 			case 'boat':
 			case 'capsized-boat': {
-				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', seed: f.seed });
+				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', loose: block.id === BOAT_ID, seed: f.seed });
 				if (f.w > f.d) boat.rotation.y = Math.PI / 2;
 				return boat;
 			}
@@ -1569,11 +1580,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			return ns ? { x0: r.x + b.from, x1: r.x + b.to, z0: r.z + edge, z1: r.z + edge } : { x0: r.x + edge, x1: r.x + edge, z0: r.z + b.from, z1: r.z + b.to };
 		}),
 	);
-	// Reeds and willows stand in it on stems too thin to part it.
-	const standing = state.blocks.filter((b) => !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
+	// Reeds and willows stand in it on stems too thin to part it, and Minnow's boat leaves.
+	const standing = state.blocks.filter((b) => b.id !== BOAT_ID && !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
 	const water = currents.length ? stream({ w: width, d: depth, water: currents, banks, posts: [...inWater.posts, ...standing], stones: inWater.stones }) : null;
 	let goal: { pin: GoalPin; doorId: string | null; spawn: boolean } | null = null;
 	let goalAt: { x: number; y: number; edge: boolean } | null = null;
+	/** The chest left shut, until `until` on this room's clock; it starts on the first frame drawn. */
+	let chest: { pin: GoalPin; until: number | null } | null = null;
 	let goalBoxes: ScreenBox[] = [];
 	let goalBoxesAt = -Infinity;
 	/** The screen's height in pixels, read with the boxes. */
@@ -1641,6 +1654,24 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		}
 		foe.pin.group.scale.setScalar(foeSize(goalFrame, at?.windingUp ?? false));
 		foe.pin.place(foeAt, ctx.camera);
+	}
+
+	/** Over the door the heir came in by, or at the edge with an arrow to it. */
+	function drawChest(t: number, hide: boolean, bottom: number): void {
+		if (!chest) return;
+		if (hide) return chest.pin.place(null, ctx.camera);
+		chest.until ??= t + CHEST_PIN_SECONDS;
+		const at = clearSpot(chest.pin.aim(ctx.camera), taken(), bottom);
+		if (t >= chest.until) {
+			chest.pin.dispose();
+			chest = null;
+			return;
+		}
+		chest.pin.animate(t);
+		// It grows in and shrinks away.
+		const age = CHEST_PIN_SECONDS - (chest.until - t);
+		chest.pin.group.scale.setScalar(Math.min(1, age / CHEST_PIN_EASE, (chest.until - t) / CHEST_PIN_EASE) * foeSize(pinFrame.height || ctx.overlay.clientHeight, false));
+		chest.pin.place(at, ctx.camera);
 	}
 
 	/** Drawn last, so it steps round the other pins rather than moving them. */
@@ -1718,6 +1749,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			goalBoxesAt = -Infinity;
 		},
 		mendHouse: (step, lit, next) => mendHouse(step, lit, next),
+		remind(doorId) {
+			const door = def.doors.find((d) => d.id === doorId);
+			if (!door || chest) return;
+			const at = doorPosition(def, door);
+			chest = { pin: buildGoalPin(mats, { x: at.x, y: 2.2, z: at.z }, 'chest'), until: null };
+			group.add(chest.pin.group);
+		},
 		oppose(now) {
 			foe?.pin.dispose();
 			foe = foeAt = null;
@@ -1767,6 +1805,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const bottom = pins.length ? pinBottom : PIN_EDGE.bottom;
 			foe?.pin.animate(t);
 			drawFoe(hide || choosing, bottom);
+			drawChest(t, hide || choosing, bottom);
 			drawGoal(hide || choosing, bottom);
 		},
 		dispose() {

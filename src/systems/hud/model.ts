@@ -364,6 +364,60 @@ export function placeLetter(was: LetterPlace, dt: number, freeAt: (at: LetterPla
 	return waited >= (was.free > 0 ? LETTER_FLICKER_SECONDS : LETTER_RETURN_SECONDS) ? { at: other, shown: false, free: 0, waited: 0 } : { at, shown: false, free: 0, waited };
 }
 
+/** Where a line said in a guardian's fight stands (#711): one of a few fixed places, or null while none is clear. */
+export interface FightLinePlace {
+	slot: number | null;
+	/** Out of sight: seconds since a place was last clear for long enough, or since it went. */
+	waited: number;
+	/** The top left corner, in px. Kept while it is out of sight. */
+	at?: { x: number; y: number };
+}
+
+/** The middle of the foot and the head first, then the sides. The foot's corners come last: on a phone the thumbs are there. */
+const FIGHT_SLOTS = [
+	['foot', 'middle'],
+	['head', 'middle'],
+	['half', 'left'],
+	['half', 'right'],
+	['head', 'left'],
+	['head', 'right'],
+	['foot', 'left'],
+	['foot', 'right'],
+] as const;
+
+/**
+ * The place for a line of `size`. It stays put while its place is clear of `fight` (the bodies, and the warnings on
+ * the ground), and else takes the first that is clear by an em, so that it doesn't hop from one near thing to the
+ * next. `hud` are the boxes it stands above at the foot and under at the head. Gone, it is back as soon as a place
+ * has been clear for a moment.
+ */
+export function placeFightLine(was: FightLinePlace, dt: number, size: { width: number; height: number }, screen: { width: number; height: number }, hud: ScreenRect[], fight: ScreenRect[], em: number): FightLinePlace {
+	const edge = em / 2;
+	const low = hud.filter((r) => r.top + r.bottom > screen.height);
+	const high = hud.filter((r) => r.top + r.bottom <= screen.height);
+	const spot = (slot: number, room: number): { x: number; y: number } | null => {
+		const [row, side] = FIGHT_SLOTS[slot]!;
+		const x = side === 'middle' ? (screen.width - size.width) / 2 : side === 'left' ? edge : screen.width - edge - size.width;
+		const [left, right] = [x, x + size.width];
+		const y = row === 'half' ? Math.max((screen.height - size.height) / 2, clearBelow(left, right, high, edge, edge)) : row === 'foot' ? clearAbove(left, right, low, screen.height - edge, edge) - size.height : clearBelow(left, right, high, edge, edge);
+		const box = { left, right, top: y, bottom: y + size.height };
+		const near = { left: left - room, right: right + room, top: y - room, bottom: box.bottom + room };
+		if (y < 0 || box.bottom > screen.height || x < 0 || hud.some((r) => crosses(box, r)) || fight.some((r) => crosses(near, r))) return null;
+		return { x, y };
+	};
+	if (was.slot !== null) {
+		const at = spot(was.slot, 0);
+		if (at) return { slot: was.slot, waited: 0, at };
+	}
+	for (let slot = 0; slot < FIGHT_SLOTS.length; slot++) {
+		const at = spot(slot, em);
+		if (!at) continue;
+		const waited = was.waited + dt;
+		return was.slot !== null || waited >= LETTER_RETURN_SECONDS ? { slot, waited: 0, at } : { slot: null, waited, at: was.at };
+	}
+	return { slot: null, waited: 0, at: was.at };
+}
+
 /**
  * The interact prompt slid sideways off the HUD boxes in `clear` it would cross, rather than pushed down under them
  * (#515): at 200% text on a small phone, under the coins and "30 needed" the toll prompt sat on the heir. Returns the

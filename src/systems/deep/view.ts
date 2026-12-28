@@ -34,7 +34,7 @@ void main() {
 	d = min(d, limb(p, vec2(0.42, 0.12 - 0.12 * stroke), vec2(0.13, 0.38), -0.35 - 0.2 * stroke));
 	d = min(d, limb(p, vec2(-0.17, -0.62), vec2(0.13, 0.3), 0.12 + 0.12 * stroke));
 	d = min(d, limb(p, vec2(0.17, -0.62), vec2(0.13, 0.3), -0.12 + 0.12 * stroke));
-	float body = smoothstep(1.14, 0.8, d) * 0.94;
+	float body = smoothstep(1.14, 0.8, d) * 0.86;
 	vec3 colour = vec3(0.004, 0.018, 0.045);
 	// Two eyes that open and shut from the lids in.
 	vec2 e = vec2(abs(at.x) - 0.085, at.y - 0.6);

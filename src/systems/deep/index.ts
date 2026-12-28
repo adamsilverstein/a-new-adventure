@@ -38,7 +38,9 @@ export function createDeepSystem(): GameSystem {
 		if (!p?.controllable || card || cinematics.size || (ctx.entities.damageables.get('player')?.health ?? 0) <= 0) return false;
 		if ([...lines.values()].some((until) => until > ctx.time.elapsed)) return false;
 		const room = ctx.entities.currentRoomId;
-		return !ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === room && d.health > 0 && (d.awake?.() ?? true));
+		if (ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === room && d.health > 0 && (d.awake?.() ?? true))) return false;
+		// A lesson has no event for its end, so ask the screen.
+		return !ctx.overlay?.querySelector('.hud-teach')?.checkVisibility();
 	}
 
 	function clear(): void {

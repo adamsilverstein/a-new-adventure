@@ -216,6 +216,6 @@ URL options: `?seed=` (RNG), `?skipIntro=1` (no title, no generation card), `?ti
 
 `window.__game` exposes live values: `ready`, `seed`, `tick`, `currentRoom`, `roomState`, `generation`, `heir`, `playerPosition`, `pouch`, `bank`, `hearts`, `settings`, `kingdom`, `staleSave`, `run`, `events` (recent event names), `telemetry`, `quality`, plus `ctx`, `bus`, `step(n)`, `emit(type, payload)`, `press(action, down)`, `move(x, y)`, `state()` and `do(action, ...args)` (`enterRoom`, `damagePlayer`, `bank`, `nextGeneration`, `setSettings`). Add yours with `ctx.debug.expose()` / `ctx.debug.action()`.
 
-Put unit tests next to code (`*.test.ts`) and e2e specs in `e2e/<system>.spec.ts` (one file per system to avoid conflicts). Use a unique `?kingdom=` per test with `fresh=1`.
+Put unit tests next to code (`*.test.ts`) and e2e specs in `e2e/<system>.spec.ts` (one file per system to avoid conflicts). Use a unique `?kingdom=` per test with `fresh=1`. A test fails if any frame of the game failed while it ran (`Frame failed` in the console), whatever else it checks.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and build in one job and e2e in twelve Playwright shards side by side, on demand, not on every push: add the `run-ci` label to a PR, or `gh workflow run ci.yml --ref <branch>`. The shards are split by time, with weights in the workflow: when one gets slow, `npm run shards -- refresh` works them out again from the last runs on main. Run the same checks locally while developing.

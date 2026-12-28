@@ -449,7 +449,9 @@ test.describe('hud', () => {
 				);
 			}
 		};
-		await handoff(page);
+		// A real death: `handoff` leaves the old heir up and playing, and they dash with every A (#775).
+		await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+		await page.waitForFunction(() => window.__game!.events.includes('generation:started'));
 		const prompt = page.getByRole('button', { name: /^Continue as / });
 		for (let i = 0; i < 60 && !(await prompt.isVisible()); i++) await tapA();
 		await expect(prompt).toBeVisible();
@@ -469,10 +471,17 @@ test.describe('hud', () => {
 			await expect(prompt).toBeVisible();
 		}
 		// Past the lockout, a fresh A confirms; run:continue waits for its release.
+		// On a slow frame the tap above can come past it too and confirm. Another would then be the next heir's own dash.
 		await page.waitForTimeout(400);
-		await tapA();
+		if (!(await page.evaluate(() => window.__game!.events.includes('run:continue')))) await tapA();
 		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
-		expect(await page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue')))).not.toContain('player:dash');
+		// The next heir can act from here on. A press that got through to them would be a dash on their first step.
+		const later = await page.evaluate(async () => {
+			for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
+			return window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue'));
+		});
+		expect(later).toContain('run:started');
+		expect(later).not.toContain('player:dash');
 	});
 
 	test('Interact skips the card only after its 0.5 s lockout', async ({ page }) => {

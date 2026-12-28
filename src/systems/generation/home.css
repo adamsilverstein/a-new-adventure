@@ -59,6 +59,10 @@
 	justify-items: center;
 	padding: 0 calc(1.5em + var(--safe-right)) calc(7vh + var(--safe-bottom)) calc(1.5em + var(--safe-left));
 	background: #0b0a0d;
+}
+
+/* index.html gives everything in the overlay the finger, by id: a tap here belongs to touch/, which skips the scene with it. */
+#overlay > .home-fire {
 	pointer-events: none;
 }
 

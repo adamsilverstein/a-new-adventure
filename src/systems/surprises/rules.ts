@@ -41,6 +41,8 @@ export const SURPRISE = {
 	/** And sooner, counted the same way, when water lies between the heir and everyone left and none of them is shooting over it. */
 	apart: 5,
 	near: 4,
+	/** Metres inside the bridge foot at which those the heir ran past catch up. */
+	caughtGap: 2.5,
 	/** Hearts back for seeing it through. */
 	heal: 1,
 } as const;
@@ -66,6 +68,12 @@ export interface SurprisesSlice {
 	traveller?: TravellerRecord | null;
 	/** The life each kind was last met in. */
 	met?: Partial<Record<SurpriseKind, number>>;
+	/** River rooms this heir last left with somebody standing who could have followed (#747). */
+	ranPast?: RoomId[];
+	/** And they have caught up with them. */
+	caught?: boolean;
+	/** Or have let them go, too hurt to be caught. */
+	letGo?: boolean;
 	/** What runaways got away with, each until a later heir finds it. */
 	hoards?: Hoard[];
 }
@@ -92,6 +100,15 @@ export interface TravellerRecord extends Spot {
 	/** Where they are in the room as it was when last looked: looking takes a while. */
 	rest?: { stateId: RoomStateId; at: Spot | null };
 }
+
+/** Where both ways along the river meet, and whoever an heir ran past on them catches up (#747). */
+export const CATCH_UP: RoomId = 'bridge-foot';
+/** Rooms with somebody left standing before that happens. */
+const RAN_PAST = 3;
+
+/** Whether those the heir ran past catch up with them: once in a life, whatever surprise it has held, unless they let the heir go for being too hurt, and never again once the family has met Old Tollan, so the walk back to him stays free. */
+export const catchesUp = (s: SurprisesSlice, guardians: Record<string, { met: readonly number[] }>): boolean =>
+	!s.caught && !s.letGo && (s.ranPast?.length ?? 0) >= RAN_PAST && !guardians.troll?.met.length;
 
 /**
  * Rooms, by state, where a runaway finds a way past the heir, 2.5 seconds of it in the picture, from hardly anywhere they may stand, at most 3 of 20 places at 1280x720:

@@ -159,17 +159,18 @@ export { SEAL_KEEPERS } from '../world/rooms/keepers';
  * seal with a way on beyond it, what in its room the light runs to: a block
  * (the river seal's castle portcullis) or a door (the forest seal's, to the river).
  */
-export const SEAL_NEXT: Record<string, { caption: string; gate?: string; door?: string }> = {
+export const SEAL_NEXT: Record<string, { caption: string | null; gate?: string; door?: string }> = {
 	'seal-stone': { caption: 'seal.after.forest', door: 'river' },
-	'river-seal': { caption: 'seal.after.river', gate: 'portcullis' },
+	// No caption: generation/ takes the heir home to tell the family (#803).
+	'river-seal': { caption: null, gate: 'portcullis' },
 };
 
 /**
- * The caption key for a seal just broken. The forest seal's names the river door and the
+ * The caption key for a seal just broken, or null for none. The forest seal's names the river door and the
  * waystone (#334), so it waits for the river: while that is shut it is the plain one.
  */
-export function sealCaption(sealId: string, riverOpen: boolean): string {
-	const next = SEAL_NEXT[sealId]?.caption ?? 'seal.after';
+export function sealCaption(sealId: string, riverOpen: boolean): string | null {
+	const next = sealId in SEAL_NEXT ? SEAL_NEXT[sealId]!.caption : 'seal.after';
 	return next === 'seal.after.forest' && !riverOpen ? 'seal.after' : next;
 }
 

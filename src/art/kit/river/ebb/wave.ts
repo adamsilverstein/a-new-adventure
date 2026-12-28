@@ -89,6 +89,7 @@ uniform vec3 waveMid;
 uniform vec3 waveGlow;
 uniform float waveFoam;
 uniform float waveTime;
+uniform float waveWhite;
 ${WIND_GLSL}
 float waveHash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -147,11 +148,12 @@ const PAINT = /* glsl */ `
 	float web = abs(waveNoise(q * 1.1 + 2.0) - 0.5) + abs(waveNoise(q * 2.3) - 0.5) * 0.35;
 	foam = max(foam, back * 0.85 * waveCrisp(0.03 + 0.09 * waveFoam * (0.4 + waveRow.z) - web));
 	foam *= waveFoam;
-	diffuseColor.rgb = mix(water, mix(vec3(0.80, 0.95, 1.0), vec3(0.42, 0.86, 0.84), thin), clamp(foam, 0.0, 1.0));
+	diffuseColor.rgb = mix(water, mix(vec3(0.80, 0.95, 1.0) * waveWhite, vec3(0.42, 0.86, 0.84), thin), clamp(foam, 0.0, 1.0));
 	float through = face * smoothstep(0.35, 0.8, high) * (1.0 - foam);
 `;
 
-export function riverWave(reach: EbbReach): Wave {
+/** `white`: how bright its foam is. Under 1 where a white wave would outshine what stands beside it. */
+export function riverWave(reach: EbbReach, white = 1): Wave {
 	const count = ROWS * COLUMNS;
 	const position = new BufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage);
 	const normal = new BufferAttribute(new Float32Array(count * 3), 3);
@@ -183,15 +185,16 @@ export function riverWave(reach: EbbReach): Wave {
 			waveGlow: { value: new Color(0x58d0c2) },
 			waveFoam: foaming,
 			waveTime: time,
+			waveWhite: { value: white },
 		});
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', '#include <common>\nattribute vec3 waveCut;\nvarying vec3 waveAt;\nvarying vec3 waveRow;')
-			.replace('#include <begin_vertex>', '#include <begin_vertex>\nwaveAt = (modelMatrix * vec4(position, 1.0)).xyz;\nwaveRow = waveCut;');
+			.replace('#include <begin_vertex>', '#include <begin_vertex>\nwaveAt = position;\nwaveRow = waveCut;');
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', `#include <common>\n${FRAGMENT}`)
 			.replace('#include <color_fragment>', PAINT)
 			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, clamp(foam, 0.0, 1.0));')
-			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (waveGlow * 0.6 * through + waveMid * 0.35 * face * (1.0 - foam) + vec3(0.05, 0.11, 0.13) * foam);\n#ifdef USE_FOG\ntotalEmissiveRadiance += atmOn * (waveGlow * 0.22 * face * (1.0 - foam) + vec3(0.30, 0.34, 0.33) * foam);\n#endif');
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (waveGlow * 0.6 * through + waveMid * 0.35 * face * (1.0 - foam) + vec3(0.05, 0.11, 0.13) * waveWhite * foam);\n#ifdef USE_FOG\ntotalEmissiveRadiance += atmOn * (waveGlow * 0.22 * face * (1.0 - foam) + vec3(0.30, 0.34, 0.33) * waveWhite * foam);\n#endif');
 	};
 	material.customProgramCacheKey = () => `ana-river-wave:${atmosphereKey(material)}`;
 	const mesh = new Mesh(geometry, material);

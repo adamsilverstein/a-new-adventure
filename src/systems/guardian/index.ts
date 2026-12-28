@@ -1265,9 +1265,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				dressHunt(g, realDt * ctx.time.speed);
 				g.view.animate(bodyDt, b.state, tellProgress(b), speed);
 				growBed(g, bodyDt);
-				// Whatever ends the opening ends the waves: his yield above all.
+				// Whatever ends the opening sinks the waves: his yield above all.
 				if (surge) {
-					if (b.state !== 'stuck') surge.stop();
+					if (b.state !== 'stuck') surge.sink();
 					surge.frame(realDt * ctx.time.speed);
 				}
 			}

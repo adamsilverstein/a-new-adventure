@@ -17,6 +17,8 @@ const MENU = '.touch-menu-button';
 
 /** The free part never shrinks past these, whatever text size makes of the HUD: the camera has to have somewhere to put the heir. */
 const LEAST = { top: 0.4, bottom: 0.3, left: 0.4, right: 0.4 };
+/** The same under a kneeling guardian's choice, which stands higher than its bar did. */
+const LEAST_KNEELING = 0;
 
 /** Kept between the heir and a box, as a share of the half-screen, so their feet don't stand on its edge. */
 export const GAP = 0.03;
@@ -24,7 +26,7 @@ export const GAP = 0.03;
 const usual = (): Clear => ({ ...OPEN, thumbs: { ...OPEN.thumbs }, menu: { ...OPEN.menu } });
 
 /** What the boxes leave free of a screen `width` by `height`, or `OPEN` where that is less. */
-export function clearOf(width: number, height: number, bands: readonly Box[], left: Box | null, right: readonly Box[], menuButtons: readonly Box[] = []): Clear {
+export function clearOf(width: number, height: number, bands: readonly Box[], left: Box | null, right: readonly Box[], menuButtons: readonly Box[] = [], kneeling = false): Clear {
 	const out = usual();
 	const { thumbs, menu } = out;
 	for (const b of bands) {
@@ -39,7 +41,8 @@ export function clearOf(width: number, height: number, bands: readonly Box[], le
 		menu.above = Math.min(menu.above, 1 - (2 * b.bottom) / height - GAP);
 	}
 	menu.left = Math.max(menu.left, LEAST.left);
-	for (const side of ['top', 'bottom'] as const) out[side] = Math.max(out[side], LEAST[side]);
+	out.top = Math.max(out.top, LEAST.top);
+	out.bottom = Math.max(out.bottom, kneeling ? LEAST_KNEELING : LEAST.bottom);
 	for (const side of ['left', 'right'] as const) thumbs[side] = Math.max(thumbs[side], LEAST[side]);
 	return out;
 }
@@ -57,11 +60,11 @@ export class ClearArea {
 	private wait = 0;
 
 	/** `snap` takes a change up at once, as when a room opens. */
-	follow(overlay: HTMLElement, dt: number, snap: boolean): Clear {
+	follow(overlay: HTMLElement, dt: number, snap: boolean, kneeling = false): Clear {
 		this.wait -= dt;
 		if (snap || this.wait <= 0) {
 			this.wait = EVERY;
-			this.want = this.read(overlay);
+			this.want = this.read(overlay, kneeling);
 		}
 		const k = snap ? 1 : 1 - Math.exp(-RATE * dt);
 		for (const side of ['top', 'bottom', 'left', 'right'] as const) this.now[side] += (this.want[side] - this.now[side]) * k;
@@ -70,7 +73,7 @@ export class ClearArea {
 		return this.now;
 	}
 
-	private read(overlay: HTMLElement): Clear {
+	private read(overlay: HTMLElement, kneeling: boolean): Clear {
 		const frame = overlay.getBoundingClientRect();
 		if (!frame.width || !frame.height) return usual();
 		const boxes = (selector: string) =>
@@ -80,6 +83,6 @@ export class ClearArea {
 			});
 		const right = boxes(RIGHT);
 		this.rest = right.length ? (boxes(LEFT)[0] ?? this.rest) : null;
-		return clearOf(frame.width, frame.height, boxes(BANDS), this.rest, right, boxes(MENU));
+		return clearOf(frame.width, frame.height, boxes(BANDS), this.rest, right, boxes(MENU), kneeling);
 	}
 }

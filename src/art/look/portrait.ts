@@ -53,9 +53,10 @@ function sky(): Mesh {
 	const col = new Float32Array(pos.count * 3);
 	const stops: [number, number][] = [
 		[-0.1, 0xffcc77],
-		[0.08, 0xff9955],
-		[0.25, 0xcc6655],
-		[0.5, 0x553355],
+		[0.05, 0xff9955],
+		[0.12, 0xaa5566],
+		// Violet behind the head, so skin and hair stand out from it.
+		[0.24, 0x553355],
 		[1, 0x1a1a33],
 	];
 	const c = new Color();
@@ -116,7 +117,7 @@ export function buildPortrait(look: HeirLook, framing: PortraitFraming = 'card')
 	scene.background = new Color(0x1a1a33);
 	scene.add(sky(), landscape());
 	// Low gold key from the left, a cool sky fill, and a hot rim from the setting sun behind.
-	const key = new DirectionalLight(0xffcc88, 3.2);
+	const key = new DirectionalLight(0xffdfb8, 2.9);
 	key.position.set(-4, 3, 5);
 	const rim = new DirectionalLight(0xff9955, 2.6);
 	rim.position.set(3, 2, -6);

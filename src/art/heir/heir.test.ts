@@ -59,6 +59,15 @@ describe('the family likeness (#800)', () => {
 		}
 	});
 
+	it('gives no young or grown heir the hair of the last two of their age', () => {
+		for (let seed = 1; seed <= 20; seed++) {
+			for (const [first, age] of [[1, 'young'], [2, 'adult']] as const) {
+				const hair = Array.from({ length: 8 }, (_, i) => bodyFor(lookFor(seed, first + i * 3, age)).hair);
+				hair.forEach((style, i) => expect(hair.slice(Math.max(0, i - 2), i), `seed ${seed}, ${age}`).not.toContain(style));
+			}
+		}
+	});
+
 	it('keeps an heir saved before it as they were', () => {
 		const saved = { height: 0.3, build: 0.7, hairTone: 0.2, skinTone: 0.6, tunicShade: 0.4, hairStyle: 0.8, beard: 0.7 };
 		const body = bodyFor({ seed: 4, age: 'adult', params: saved });

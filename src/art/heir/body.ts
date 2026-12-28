@@ -76,7 +76,7 @@ export const FAMILY = {
 
 /** The wider run of colours heirs have had since #800, all still of one house: red in the hair, warmth in the skin. */
 const TONES = {
-	hair: [0xc98a48, 0xb4551f, 0x9a3e1c, 0x6e2e18, 0x3c2118],
+	hair: [0xdcae42, 0xbc4a18, 0x8f3418, 0x5c2a18, 0x2c1a16],
 	skin: [0xf0bc96, 0xe0a27a, 0xc98a60, 0xa86c46],
 	eyes: [0x1c1410, 0x4a2f16, 0x2f5a48, 0x2f5578],
 } as const;

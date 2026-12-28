@@ -7,6 +7,8 @@ const KIN: readonly LookParam[] = ['hairTone', 'nose', 'droop', 'broad', 'jaw', 
 /** How much of the family's features an heir takes over, and by how much such a feature may differ. */
 const TAKES = 0.4;
 const DRIFT = 0.08;
+/** The cut moves on by this each time, so that no young or grown heir has the hair of the last two of their age. */
+const NEXT_CUT = 0.46;
 
 /**
  * The look for one heir. Deterministic: the same family seed and generation
@@ -20,11 +22,13 @@ export function lookFor(seed: number, generation: number, age: HeirAge): HeirLoo
 	let own = family;
 	// Every hundredth heir starts from nobody, so a broken save's huge generation can't hang the game.
 	const first = generation - ((((generation - 1) % 100) + 100) % 100);
+	const firstCut = family.fork('cut').next();
 	for (let g = first; g <= generation; g++) {
 		own = family.fork(`heir:${g}`);
 		const parent = params;
 		params = {} as Record<LookParam, number>;
 		for (const key of LOOK_PARAMS) params[key] = own.next();
+		params.cut = (firstCut + g * NEXT_CUT) % 1;
 		if (g > first) {
 			const kin = family.fork(`kin:${g}`);
 			const takes = KIN.map(() => kin.next() < TAKES);

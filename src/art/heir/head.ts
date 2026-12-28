@@ -150,7 +150,7 @@ export function addHead(skin: Skin, p: Body): void {
 	} else if (p.hair === 'curls') {
 		// A thick head of curls, each its own size.
 		cap(1.38);
-		for (const [row, b, r] of [[1, 0.12, 0.3], [6, 0.48, 0.27], [10, 0.85, 0.25], [13, 1.2, 0.22], [12, 1.55, 0.21], [8, 1.88, 0.2]] as const) {
+		for (const [row, b, r] of [[1, 0.12, 0.34], [7, 0.46, 0.31], [11, 0.82, 0.29], [15, 1.16, 0.26], [13, 1.5, 0.27], [8, 1.84, 0.27]] as const) {
 			for (let i = 0; i < row; i++) {
 				const a = ((i + (row % 2) / 2) / row) * Math.PI * 2 + jitter(0.12);
 				// Off the brow, and only at the back further down.
@@ -169,7 +169,7 @@ export function addHead(skin: Skin, p: Body): void {
 				const low = -0.95 - 0.35 * back + jitter(0.08);
 				const [x, , z] = [Math.sin(a) * 1.02, 0, Math.cos(a) * 1.02];
 				const front = Math.min(z, 0.42);
-				strand([at(s * 0.05, 1.1, 0.42 - i * 0.12), at(x * 0.62, 0.98, z * 0.62), at(x * 1.04, 0.42, Math.min(z, 0.72) * 1.05), at(x * 1.1, -0.2, front * 1.05), at(x * 1.02, low * 0.7, front - 0.06), at(x * 0.95 + jitter(0.06), low, front - 0.12)], 0.24, 0.1, 0.3);
+				strand([at(s * 0.05, 1.1, 0.42 - i * 0.12), at(x * 0.62, 0.98, z * 0.62), at(x * 1.04, 0.42, Math.min(z, 0.72) * 1.05), at(x * 1.05, -0.2, front * 1.05), at(x * 1.02, low * 0.7, front - 0.06), at(x * 0.95 + jitter(0.06), low, front - 0.12)], 0.24, 0.1, 0.3);
 			}
 		}
 		for (let i = 0; i < 4; i++) strand([at(0, 1.13, 0.1 - i * 0.2), at(jitter(0.2), 1.0, -0.55 - i * 0.1), at((i - 1.5) * 0.25, 0.35, -1.12), at((i - 1.5) * 0.28, -0.6, -1.12), at((i - 1.5) * 0.26, -1.2, -1.0)], 0.26, 0.1, 0.3);
@@ -179,7 +179,7 @@ export function addHead(skin: Skin, p: Body): void {
 		const tie = [0, 0.12, -1.12] as const;
 		for (let i = 0; i < 17; i++) {
 			const a = (i / 16 - 0.5) * 4.4;
-			const b = fall(a, 0.9, 1.4, 1.8);
+			const b = fall(a, p.hair === 'braid' ? 1.08 : 0.9, 1.4, 1.8);
 			const from = [Math.sin(b) * Math.sin(a), Math.cos(b), Math.sin(b) * Math.cos(a)] as const;
 			strand(
 				[0, 0.2, 0.45, 0.7, 0.88, 1].map((t) => {

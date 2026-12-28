@@ -164,8 +164,9 @@ describe('rowing', () => {
 	it('can always be freed: whoever keeps it can be walked to from beside it, in every state and with an ambush', () => {
 		for (const [roomId, { block }] of Object.entries(BOAT)) {
 			const room = ROOMS[roomId]!;
-			const heir = { x: block.x, z: block.z + 2 };
+			const heir = { x: block.x, z: block.z + ROW.beside };
 			for (const stateId of Object.keys(room.states)) {
+				expect(cutOff(room, stateId, heir, [{ x: 3, z: -7.6 }]), `${roomId}/${stateId}: the far bank`).toBe(true);
 				for (const seed of [1, 2, 3])
 					for (const level of [0, 1, 2, 3]) {
 						const there = [...room.states[stateId]!.spawns, ...dangerSpawns(room, stateId, level, seed), ...[0, 1].flatMap((wave) => ambushWave(room, stateId, level, wave, heir, seed))];

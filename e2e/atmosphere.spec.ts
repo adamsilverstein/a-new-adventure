@@ -367,7 +367,10 @@ test('each hour of an heir\'s life draws without building a shader, rain falls o
 	};
 	await load();
 	expect(await hour()).toBe('day');
-	await page.evaluate(() => {
+	// Before the game reads it: the page saves as it goes, over anything written while it runs.
+	await page.addInitScript(() => {
+		if (sessionStorage.getItem('aged')) return;
+		sessionStorage.setItem('aged', '1');
 		const key = 'ana:kingdom:air-hours';
 		const save = JSON.parse(localStorage.getItem(key)!) as { generation: number; heir: { generation: number } };
 		save.generation = save.heir.generation = 2;

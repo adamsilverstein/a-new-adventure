@@ -1,4 +1,4 @@
-import { BoxGeometry, type BufferGeometry, Color, CustomBlending, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, OneFactor, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector3, ZeroFactor } from 'three';
+import { BoxGeometry, type BufferGeometry, Color, CustomBlending, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, OneFactor, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector3, ZeroFactor } from 'three';
 import { waveGrass } from '@art/kit/living/wave';
 import { materials } from '@art/materials';
 import { type Bloom, createBloom } from './bloom';
@@ -252,6 +252,8 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 	way.visible = false;
 	const rails: Mesh[] = [];
 	let face: Group | null = null;
+	const barMat = new MeshBasicMaterial({ color: 0x0c0a10, transparent: true, opacity: 0, depthWrite: false });
+	const behind = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false });
 	if (gate) {
 		const length = Math.hypot(gate.dx, gate.dz);
 		way.rotation.y = Math.atan2(gate.dx, gate.dz);
@@ -269,20 +271,37 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 		face.position.z = length - 0.04;
 		face.rotation.y = gate.open?.facing ?? 0;
 		way.add(face);
-		const bar = (w: number, h: number, x: number, y: number) => {
-			const m = new Mesh(wayGeometry, wayMat);
+		const bar = (w: number, h: number, x: number, y: number, mat = barMat) => {
+			const m = new Mesh(wayGeometry, mat);
 			m.name = 'guardian:seal-way:bar';
 			m.scale.set(w, h, 0.05);
 			m.position.set(x, y, 0);
 			end.add(m);
 		};
 		if (gate.open) {
-			for (const side of [-1, 1]) bar(0.12, gate.h, (side * gate.w) / 2, gate.h / 2);
-			bar(gate.w + 0.12, 0.12, 0, gate.h);
+			for (const side of [-1, 1]) bar(0.12, gate.h, (side * gate.w) / 2, gate.h / 2, wayMat);
+			bar(gate.w + 0.12, 0.12, 0, gate.h, wayMat);
 		} else {
-			const bars = Math.max(3, Math.round(gate.w / 0.6));
-			for (let i = 0; i < bars; i++) bar(0.08, gate.h - 0.3, -gate.w / 2 + ((i + 0.5) * gate.w) / bars, (gate.h - 0.3) / 2);
-			for (const y of [0.9, gate.h - 0.5]) bar(gate.w, 0.08, 0, y);
+			// Shut (#835): the light is behind the bars, brightest at the sill, and they stay dark in front of it.
+			const tall = gate.h - 0.3;
+			const shine = new PlaneGeometry(gate.w - 0.4, tall, 6, 4);
+			const at = shine.getAttribute('position');
+			shine.setAttribute('color', new Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => {
+				const up = at.getY(i) / tall + 0.5;
+				const side = Math.abs(at.getX(i)) / (gate.w / 2);
+				const k = (1 - 0.72 * up) * (1 - 0.55 * side * side);
+				return [1.25 * k, 0.78 * k, 0.34 * k];
+			}).flat(), 3));
+			owned.push(shine);
+			const glowing = new Mesh(shine, behind);
+			glowing.name = 'guardian:seal-way:shine';
+			glowing.position.set(0, tall / 2, 0.03);
+			glowing.renderOrder = -1;
+			behind.side = DoubleSide;
+			end.add(glowing);
+			const bars = Math.max(3, Math.round(gate.w / 0.46));
+			for (let i = 0; i < bars; i++) bar(0.15, tall, -gate.w / 2 + ((i + 0.5) * gate.w) / bars, tall / 2);
+			for (let y = 0.45; y < tall; y += 0.62) bar(gate.w - 0.3, 0.13, 0, y);
 		}
 		group.add(way);
 	}
@@ -345,6 +364,8 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 			if (way.visible && lit) {
 				// A slow pulse, well under the flash limit.
 				wayMat.opacity = lit.glow * (0.6 + Math.sin(clock * 2.4) * 0.15);
+				behind.opacity = lit.glow * (0.85 + Math.sin(clock * 2.4) * 0.1);
+				barMat.opacity = Math.min(1, lit.glow * 1.6);
 				for (const rail of rails) {
 					const len = Math.max(0.001, (rail.userData.length as number) * lit.run);
 					rail.scale.set(0.12, 0.03, len);
@@ -412,6 +433,8 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 			card.dispose();
 			ground.dispose();
 			wayMat.dispose();
+			barMat.dispose();
+			behind.dispose();
 			wayGeometry.dispose();
 			torus.dispose();
 		},

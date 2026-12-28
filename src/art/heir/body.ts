@@ -137,7 +137,7 @@ const AGES: Record<HeirAge, AgeBase> = {
 		age: 'old',
 		legLen: 0.76,
 		torsoLen: 0.53,
-		neckLen: 0.045,
+		neckLen: 0.03,
 		headR: 0.112,
 		shoulderW: 0.19,
 		upperArm: 0.28,

@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
+import { DANGER, dangerLevel } from '@core/danger';
 import { Debug } from '@core/debug';
 import { Entities, newRunState } from '@core/entities';
 import type { GameEvents } from '@core/events';
 import { KINGDOM_SAVE_VERSION, KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { lookFor } from '@art/index';
-import { changeableRooms } from '../world/rooms';
+import { ROOMS, canReach, changeableRooms, spawnsIn, thiefSpawn } from '../world/rooms';
 import { HANDOFF_DELAY_S, createGenerationSystem } from '.';
 import { HEIRLOOM } from './notes';
 import type { RoomDeeds } from './rules';
@@ -494,6 +495,32 @@ describe('a guardian that falls after the heir (#659)', () => {
 		};
 		expect(felledBy('mill-race', 'race-rusher-1')).toMatchObject({ kind: 'rusher', roomId: 'mill-race', spawnId: 'race-rusher-1' });
 		expect(felledBy('otter-holt', 'west-weak')).toBeNull();
+	});
+
+	it('gives the cape to a stand-in from a first look that fells its heir once danger has grown to have a caster there (#783)', () => {
+		let rooms = 0;
+		for (const room of Object.values(ROOMS).filter((r) => r.area === 'river'))
+			for (let seed = 1; seed <= 4; seed++) {
+				const casters = new Set(spawnsIn(room, 'base', 2, seed).filter((e) => e.kind === 'caster').map((e) => e.id));
+				const standIn = spawnsIn(room, 'base', 1, seed).find((e) => e.kind === 'rusher' && casters.has(e.id));
+				if (!standIn) continue;
+				rooms++;
+				const s = setup();
+				s.bus.emit('game:ready', { seed });
+				s.kingdom.update((k) => {
+					k.seed = seed;
+					k.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'A', outcome: 'spared' };
+					for (const id of DANGER.majorItems) if (dangerLevel(k) < 2) k.items.push(id);
+				});
+				expect(dangerLevel(s.kingdom.get())).toBe(2);
+				s.bus.emit('room:entered', { roomId: room.id, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+				s.entities.damageables.add({ id: `${room.id}:${standIn.id}`, kind: 'enemy', subkind: 'weak-rusher' } as never);
+				s.bus.emit('player:died', { ...died(room.id), sourceId: `${room.id}:${standIn.id}` });
+				const { grudge } = s.kingdom.get();
+				expect(grudge, `${room.id} ${seed}`).toMatchObject({ roomId: room.id });
+				expect(thiefSpawn(grudge!, spawnsIn(room, 'base', 2, seed), canReach(room, 'base')), `${room.id} ${seed}: who wears it`).not.toBeNull();
+			}
+		expect(rooms).toBeGreaterThan(0);
 	});
 
 	it.each([

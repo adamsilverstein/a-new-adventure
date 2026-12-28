@@ -24,6 +24,7 @@ const STRINGS: Record<string, string> = {
 	'item.heartwood-acorn.desc': 'Adds half a heart.',
 	'item.ancestor-blade.desc': 'Your sword hits harder.',
 	'prompt.shrine': 'Receive',
+	'prompt.rest': 'Rest',
 };
 
 /**
@@ -55,7 +56,9 @@ const RIVER_ITEM_STRINGS: Record<string, string> = {
 };
 
 /** How close the heir must stand to a shrine to use it. */
-const SHRINE_REACH = 1.6;
+const SHRINE_REACH = 2;
+/** Rooms whose shrine is the rest before a guardian (#806), and the hearts it gives each heir, once. */
+const RESTS: Readonly<Record<RoomId, number>> = { 'mushroom-ring': 1 };
 /** Frames the first cast's shapes are drawn at no size for, in a new room: as enemies/ and juice/ do. */
 const WARM_FRAMES = 4;
 
@@ -71,12 +74,17 @@ interface ShrineSlice {
 interface MagicSlice extends ShrineSlice {
 	/** Optional: M2 saves lack it. */
 	river?: ShrineSlice;
+	/** The last generation that rested in each room of `RESTS`. */
+	rested?: Record<RoomId, number>;
 }
 
 interface LiveBolt {
 	bolt: Bolt;
 	view: BoltView;
 }
+
+/** The find that gives the heir a spell. */
+const FIRST_CHARM = 'ember-charm';
 
 /**
  * magic/ (#56, #64): the family's items and what they add up to. Records every
@@ -119,6 +127,20 @@ export function createMagicSystem(): GameSystem {
 	const poolOf = (room: RoomId): ShrinePool => shrinePoolFor(ROOMS[room]?.area);
 	const shrineTaken = (pool: ShrinePool = 'forest') => (shrineSlice(pool).taken ?? []).includes(ctx.kingdom.get().generation);
 
+	/** Whether a rest here would do the heir good, and is still theirs to take. */
+	function restWaits(room: RoomId): boolean {
+		const heir = ctx.entities.damageables.get('player');
+		return room in RESTS && !!heir && heir.health > 0 && heir.health < heir.maxHealth && slice.rested?.[room] !== ctx.kingdom.get().generation;
+	}
+
+	/** Kept for later by an heir with nothing to mend. */
+	function rest(room: RoomId): void {
+		if (!restWaits(room)) return;
+		(slice.rested ??= {})[room] = ctx.kingdom.get().generation;
+		ctx.bus.emit('heal:request', { amount: RESTS[room]!, sourceId: `shrine:${room}` });
+		ctx.kingdom.save();
+	}
+
 	/** world/ builds the shrine's plinth; magic/ makes it usable, since it owns the offer. */
 	function registerShrines(room: RoomId, stateId: string): void {
 		for (const off of shrines) off();
@@ -134,9 +156,13 @@ export function createMagicSystem(): GameSystem {
 					roomId: room,
 					position: () => position,
 					radius: SHRINE_REACH,
-					prompt: 'prompt.shrine',
-					enabled: () => !shrineTaken(poolOf(room)),
-					interact: () => ctx.bus.emit('chest:opened', { chestId: prop.id, kind: 'shrine', roomId: room, position }),
+					get prompt() {
+						return shrineTaken(poolOf(room)) ? 'prompt.rest' : 'prompt.shrine';
+					},
+					// In words on touch too: a bare hand by an old stone says nothing (#806).
+					labelled: true,
+					enabled: () => !shrineTaken(poolOf(room)) || restWaits(room),
+					interact: () => shrineTaken(poolOf(room)) ? rest(room) : ctx.bus.emit('chest:opened', { chestId: prop.id, kind: 'shrine', roomId: room, position }),
 				}),
 			);
 		}
@@ -150,6 +176,7 @@ export function createMagicSystem(): GameSystem {
 		if (taken.includes(generation)) return;
 		taken.push(generation);
 		grant(offerFor(generation, pool), 'shrine');
+		rest(room);
 	}
 
 	function cast(origin: Vec3, direction: Vec3): void {
@@ -185,6 +212,16 @@ export function createMagicSystem(): GameSystem {
 		const ray = new physics.rapier.Ray({ x, y: BOLT.height, z }, { x: dx, y: 0, z: dz });
 		const hit = physics.world.castRay(ray, distance + BOLT.radius, true, physics.rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.projectile, Layer.static));
 		return hit ? hit.timeOfImpact : null;
+	}
+
+	/** How far a bolt rises over a low wall, which doesn't stop it (#748): highest above the wall itself. */
+	function liftOf({ x, z, dx, dz }: Bolt): number {
+		const { physics } = ctx;
+		if (!physics) return 0;
+		const { near, height } = BOLT.hop;
+		const ray = new physics.rapier.Ray({ x: x - dx * near, y: BOLT.height, z: z - dz * near }, { x: dx, y: 0, z: dz });
+		const hit = physics.world.castRay(ray, near * 2, true, physics.rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.static, Layer.static), undefined, undefined, (c) => (c.collisionGroups() & Layer.projectile) === 0);
+		return hit ? height * (1 - Math.abs(hit.timeOfImpact - near) / near) : 0;
 	}
 
 	/** Anything the heir could hit, in this room, that the bolt hasn't already struck. */
@@ -262,7 +299,10 @@ export function createMagicSystem(): GameSystem {
 		const offers = shrineSlice(pool).offers;
 		let offer = offers[generation];
 		if (!offer) {
-			offer = shrineOffer(ctx.kingdom.get().seed, generation, stacks(), pool);
+			const save = ctx.kingdom.get();
+			// The waystone leads past the ember charm's own chest (#802), so the ring makes good a charm nobody took.
+			const charm = pool === 'forest' && save.rooms['guardian-glade']?.visited && !stacks()[FIRST_CHARM];
+			offer = charm ? FIRST_CHARM : shrineOffer(save.seed, generation, stacks(), pool);
 			offers[generation] = offer;
 		}
 		return offer;
@@ -368,7 +408,7 @@ export function createMagicSystem(): GameSystem {
 			warmUp.visible = warm > 0;
 			warm = Math.max(0, warm - 1);
 			for (const { bolt, view } of bolts.values()) {
-				view.place(bolt.x, bolt.z, bolt.dx, bolt.dz);
+				view.place(bolt.x, bolt.z, bolt.dx, bolt.dz, liftOf(bolt));
 				view.animate(realDt);
 			}
 			for (let i = bursts.length - 1; i >= 0; i--) {

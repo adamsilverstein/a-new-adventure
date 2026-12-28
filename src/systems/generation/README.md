@@ -4,7 +4,7 @@ Run lifecycle and the heir handoff: starts runs, ends them on death or by the fi
 
 | | |
 |---|---|
-| Emits | `generation:started`, `region:event` (the river's turn, right after `generation:started`), `room:changed` (one per change, after those), `run:started`, `run:ended`, `item:granted`, `note:shown`, and for the stash: `cinematic:request`, `chest:opened` (`kind: 'stash'`), `stash:opened`, `bark:show`; and for coming home: `home:offered`, `home:asked`, `home:answered`, `home:fire`, `bank:request`, `cinematic:started` / `cinematic:ended` (`home-ask`, `home-fire`) |
+| Emits | `generation:started`, `region:event` (the river's turn, right after `generation:started`), `room:changed` (one per change, after those), `run:started`, `run:ended`, `item:granted`, `note:shown`, and for the stash: `cinematic:request`, `chest:opened` (`kind: 'stash'`), `stash:opened`, `bark:show`; and for coming home: `home:offered`, `home:asked`, `home:answered`, `home:fire`, `home:telling`, `home:return`, `heal:request`, `bank:request`, `cinematic:started` / `cinematic:ended` (`home-ask`, `home-fire`, `home-telling`) |
 | Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, `room:entered` / `room:exited` (stash chests), and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `spell:attack`, `room:entered`, `guardian:resolved`, `loot:banked`, `grudge:beaten`, `kingdom:reset`; `gift:blocked` is combat/'s, which also writes `kingdom.gift.left` |
 | Writes | `kingdom.generation`, `.heir` (with `.look`), `.history` (with each heir's `look` and `changes`), `.inheritedChest`, `kingdom.room(id).stateId` / `.changedInGeneration`, `.regionEvents`, slice `systems.generation` (with the flood clock, `riverReachedIn`, the living heir's `deeds` and their `run` so far), and `save()` after a guardian deed and on `pagehide` / `visibilitychange` while anything is unsaved, the time played included |
 | Reads | `world/rooms` (`ROOMS`, `changeableRooms()`), `ctx.run.pouch` and `.roomsVisited` at death |
@@ -64,6 +64,15 @@ flowchart LR
 - **Reloads.** The question is not saved: a reload forgets it. Staying is saved before the scene starts, so a reload mid-scene lands on the next heir with the shield.
 - **The scene** is painted by `core/setpiece.ts` (`hearth`), 11 s, skippable after 0.8 s, one still under reduced motion. With `renderer=none` only its captions show.
 - `tests/homecoming-balance.test.ts` plays ten generations of staying against dying. `SHOW_BALANCE=1` prints the table.
+
+## Telling the family (#803)
+
+The river seal is the last one there is, so breaking it has an ending: by the fire that evening the living heir tells the whole family's story, then stands before the house in the village and plays on. Words, order and timing in `tale.ts` (pure), the flow in `home.ts`, the picture is `buildTelling` in `art/look/hearth.ts`.
+
+- **When.** On the step after the seal's shot ends or is skipped. If the heir fell first, the page was reloaded, or the seal was broken before this existed, the door glows and its prompt is "Tell the family", ahead of "Rest by the fire". Once per kingdom: `slice.told` is saved as the scene ends, so a reload in the middle asks at the door again.
+- **What it says.** One deed an heir, oldest first, from what the save keeps anyway (`deedsOf`, best first): a seal, a guardian, a cape brought home, a find, a shield made, a room first seen, coins, how far they got. Two neighbours don't get the same kind if the second has another. Up to 10 heirs have a page each, up to 20 share by twos, up to 30 by threes; in a longer family the oldest are named only. Pages with more than one heir use the shorter `.short` lines.
+- **How long.** 30 s for eight heirs, never over 45 s. One press goes to the last picture, a second ends it.
+- **What it changes.** The heir is healed as it starts. The life goes on: pouch, rooms and everything else stay as they were. `home:return` asks world/ to set the heir down in the village.
 
 ## Which rooms change
 
@@ -169,4 +178,4 @@ Author it in `world/rooms/variants.ts` or the room's file (see world/'s README).
 
 ## Debug
 
-`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.do('continueRun')` (press continue), `__game.do('homeAnswer', stay)` (answer the question), `__game.home` (`phase`, `open`, `seconds`), `__game.awaitingContinue` (generation waiting on continue, or null), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (the living heir's, per room, from the save), `__game.runSoFar` (their banked coins and time played, from the save), `__game.history`, `__game.changeableRooms`, `__game.regionEvents`, `__game.riverReachedIn` (the flood clock). Stashes are in `__game.kingdom.stashes`.
+`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.do('continueRun')` (press continue), `__game.do('homeAnswer', stay)` (answer the question), `__game.home` (`phase`, `open`, `seconds`, `untold`, `closeAt`), `__game.awaitingContinue` (generation waiting on continue, or null), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (the living heir's, per room, from the save), `__game.runSoFar` (their banked coins and time played, from the save), `__game.history`, `__game.changeableRooms`, `__game.regionEvents`, `__game.riverReachedIn` (the flood clock). Stashes are in `__game.kingdom.stashes`.

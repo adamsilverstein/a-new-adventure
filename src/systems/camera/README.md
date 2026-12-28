@@ -17,7 +17,7 @@ Notes
 
 ## Cutaway
 
-Every frame, rays from the camera to the heir's waist and head find meshes in the way. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.2 s after it stops occluding. Shared world materials are never mutated.
+Every frame, rays from the camera to the heir's waist and head find meshes in the way, and rays to the shins and both sides find scenery in the way (`sight.ts`, #631). Scenery up to 1.3 m, like a chest or a crate, stays solid for those, and enemies too, as they stand beside the heir all the time. Faded scenery stays so until it is clear of two more points 0.5 m to either side, so it never blinks at an edge. Shots and falls use the first two alone. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.3 s after it stops occluding (a figure's after 0.2 s). Shared world materials are never mutated.
 
 - `blocks.ts` answers whether a mesh is on a line as three's raycast does, but skips most of a large mesh's triangles: boxes round every 32 of them rule out the rest. Tested whole, the family's house took half of a frame's time on the processor (#740).
 - On a room's first frames every copy it could need is drawn once at no size, so the first wall to fade builds no shader (#604).
@@ -25,6 +25,7 @@ Every frame, rays from the camera to the heir's waist and head find meshes in th
 - **Figures.** `userData.cutawayWhole = true` on the root of a figure made of several meshes (guardian/'s) fades every visible mesh under it, small ones too, when any one is hit. A cut figure stays more solid than a wall (60% against 22%) and writes depth, so its pose reads as one shape. It can, because the heir is drawn over it: camera/ sets `PlayerHandle.behindFigure`, and player/ draws `heir-over` and `shield-over` as if 6 m nearer, which moves nothing on screen. An outline with `userData.cutawayRim = true` keeps its full strength (#610). Its glow is raised by as much as the fade takes away, so a red tell or a hit flash still reads.
 - A cut copy follows its original's emissive, so a tell or a hit flash still shows.
 - **A kneeling guardian** (`guardian:yielded` until `guardian:resolved`) is kept in sight like the heir: scenery in front of it nearly vanishes (6%). It stays solid itself, and thins only if it hides the heir head to foot.
+- `userData.cutawayWithParent = true` on a mesh that stands on another (the stork's nest) fades it with the one below, or by itself when only it is in the way.
 - **Opt out** with `mesh.userData.noCutaway = true` (e.g. a floor, a ceiling you want solid).
 - If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
 - Debug: `__game.camera` gives `position`, `focus`, `cutaway` (count) and `cut` (mesh names).
@@ -38,6 +39,15 @@ Over the first second of `ctx.time.fall` the camera comes in from wherever it is
 From `guardian:encountered` (unless it is friendly) until `guardian:resolved` or the room is left, the follow pose holds the heir and the whole guardian: it moves off the heir, and pulls out to 1.45 times the usual distance at most, by just enough. From 13 m apart that fades, and from 19 m on it follows the heir alone (`DUEL_RANGE`, `DUEL_FADE`), so no step swings the picture. Where even the widest picture can't hold both, it holds on for 1.5 m with only the tips of the guardian cut off, and is back on the heir 5 m after that.
 
 The heir comes first (#651): all through a fight they stay in the part of the screen the HUD leaves free. `clear.ts` measures that four times a second from the real boxes of the guardian's bar, the control hints and the touch buttons, and eases into a change. The sides close in only for an heir as low on the screen as the thumbs' places or as high as the menu buttons, so on a tablet there is still room for the guardian. Lines spoken in the fight don't count; but on the smallest phone a place line sends the control hints away, and the picture eases into the room they leave. `holdHeir()` also corrects the pose as drawn, since following and pulling out both lag: it holds the heir where they are drawn (`heir-rig`), not where the last step left them, or the picture would shake on any screen that isn't at 60 Hz. The mark for a guardian out of the picture is world/'s (`foe-pin`). `__game.camera.distance` is the live distance.
+
+## The kneeling guardian (#750, [`kneel.ts`](kneel.ts))
+
+From `guardian:yielded` until `guardian:resolved` the picture holds the whole guardian and the heir in the part of the screen the HUD leaves free. The heir keeps control throughout.
+
+- Five times a second `clearLook` tries a grid of pictures up to 9 m aside and as wide as a duel's, against the real boxes of the HUD, and takes the one that hides the least of the two. Among equals it prefers a near one with the guardian about the middle. It changes only for a clearly better one, so it doesn't wander.
+- Above the guardian it keeps room for the exit arrows, or for the plea over its head (`ARROWS`, `PLEA`).
+- The heir comes first here too: `holdHeir()` has the last word as in the fight, and `clearLook` judges each picture as that will leave it.
+- The guardian's pull on the picture is whole within 5 m of the heir and gone at 8 m, with no step (`pullAt`). An heir who walks off to spare it is followed as in the fight.
 
 ## Cinematics
 

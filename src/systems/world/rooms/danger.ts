@@ -1,6 +1,7 @@
 import { ADDED_ID } from '@core/danger';
 import { Rng } from '@core/rng';
 import type { RoomArea, RoomStateId } from '@core/types';
+import { waystonesIn } from '../waystones';
 import { NPC_CLEARANCE, SPAWN_CLEARANCE, arrival } from '.';
 import { behindProp, hiddenFrom, propGap } from './footprints';
 import type { PropKind, RoomDef, RoomStateDef, SpawnDef } from './types';
@@ -38,12 +39,13 @@ const LONE_HEALTH = 2;
 
 /**
  * A room's enemies as a first look at the river has them (#783): its rushers are weak ones. The one with an heir's cape
- * (`thief`) has grown since and stays full, and a gentle room was measured for beginners as it is.
+ * (`thief`) has grown since and stays full, and a gentle room was measured for beginners as it is. A spawn's own `firstLook` says otherwise.
  */
 export function onFirstLook(room: RoomDef, spawns: readonly SpawnDef[], thief: string | null): SpawnDef[] {
 	if (room.gentle) return [...spawns];
-	const alone = spawns.filter((s) => s.kind === 'rusher' || s.kind === 'weak-rusher').length === 1;
-	return spawns.map((s) => (s.kind === 'rusher' && s.id !== thief ? { ...s, kind: 'weak-rusher', ...(alone && { health: LONE_HEALTH }) } : s));
+	const here = spawns.filter((s) => s.firstLook !== 'away' || s.id === thief);
+	const alone = here.filter((s) => s.kind === 'rusher' || s.kind === 'weak-rusher').length === 1;
+	return here.map((s) => (s.kind === 'rusher' && s.firstLook !== 'full' && s.id !== thief ? { ...s, kind: 'weak-rusher', ...(alone && { health: LONE_HEALTH }) } : s));
 }
 
 /** Most bodies danger fills a room to: swarm-hive overgrown's ten, the busiest authored room, so no frame costs more than one already shipped. */
@@ -151,7 +153,7 @@ export function dangerSpawns(room: RoomDef, stateId: RoomStateId, level: number,
 	if (!wanted.length) return [];
 
 	const floor = floorSpots(room, state);
-	const doors = room.doors.map((d) => arrival(room, d));
+	const doors = [...room.doors.map((d) => arrival(room, d)), ...waystonesIn(room.id).map((w) => w.arrive)];
 	const mostSeen = inSight(room, state);
 	const rng = new Rng(seed).fork(`danger:${room.id}:${stateId}`);
 	const extra: SpawnDef[] = [];

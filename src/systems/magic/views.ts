@@ -1,5 +1,5 @@
 import { flameGeometry } from '@art/loot';
-import { AdditiveBlending, Group, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
+import { AdditiveBlending, Group, Mesh, MeshBasicMaterial, SphereGeometry, type Vector3 } from 'three';
 
 const CORE = new MeshBasicMaterial({ color: 0xfff1c0, vertexColors: true });
 const GLOW = new MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false });
@@ -26,7 +26,7 @@ export class BoltView {
 	readonly group = new Group();
 	private readonly core = new Mesh(flame, CORE);
 	private readonly trail: Mesh[] = [];
-	private readonly history: { x: number; z: number }[] = [];
+	private readonly history: Vector3[] = [];
 	private age = 0;
 
 	constructor(private readonly height: number) {
@@ -49,16 +49,16 @@ export class BoltView {
 		return this.trail;
 	}
 
-	/** At (x, z), flying along (dx, dz). */
-	place(x: number, z: number, dx: number, dz: number): void {
+	/** At (x, z), flying along (dx, dz), `lift` metres above its usual height. */
+	place(x: number, z: number, dx: number, dz: number, lift = 0): void {
 		this.core.rotation.y = Math.atan2(dx, dz);
-		this.group.position.set(x, this.height, z);
-		this.history.unshift({ x, z });
+		this.group.position.set(x, this.height + lift, z);
+		this.history.unshift(this.group.position.clone());
 		if (this.history.length > TRAIL * 2) this.history.pop();
 		this.trail.forEach((ember, i) => {
 			const at = this.history[(i + 1) * 2 - 1];
 			ember.visible = !!at;
-			if (at) ember.position.set(at.x, this.height, at.z);
+			if (at) ember.position.copy(at);
 		});
 	}
 

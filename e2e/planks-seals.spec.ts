@@ -53,15 +53,17 @@ test('breaking the forest seal opens the river door at once, lights the waystone
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	await bootGame(page, 'planks-seals-waystones', 'room=guardian-glade&renderer=none');
-	expect(await waystones(page)).toEqual({});
+	// In the glade the family has reached the stag, which wakes the way to the ring (#802).
+	const ring = { 'village-square': { lit: true, generation: 1 }, 'mushroom-ring': { lit: true, generation: 1 } };
+	expect(await waystones(page)).toEqual(ring);
 	await breakSeal(page);
 
 	// Unsealed now, not on the next visit; the stones light with the heir's generation.
 	const events = await inGame(page, (g) => g.events as string[]);
 	expect(events).toContain('door:unsealed');
-	expect(events.filter((e) => e === 'waystone:lit')).toHaveLength(2);
+	expect(events.filter((e) => e === 'waystone:lit')).toHaveLength(3);
 	expect(await riverDoor(page)).toMatchObject({ sealed: false, blocked: false });
-	expect(await waystones(page)).toEqual({ 'village-square': { lit: true, generation: 1 }, 'seal-stone': { lit: true, generation: 1 } });
+	expect(await waystones(page)).toEqual({ ...ring, 'seal-stone': { lit: true, generation: 1 } });
 	expect((await world(page)).waystones).toEqual(['seal-stone']);
 
 	await page.waitForFunction(() => window.__game!.events.includes('cinematic:ended'));

@@ -27,6 +27,8 @@ test.describe('teaching the controls', () => {
 		await page.keyboard.up('KeyD');
 		for (const key of ['KeyJ', 'Space']) await page.keyboard.press(key);
 		await expect.poll(async () => (await teach(page)).tried).toEqual(['move', 'attack', 'dash']);
+		// The tick comes with the press, which can be a frame before the dash. A dash still to come would carry the heir off the bank.
+		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('player:dash-ended');
 		// Use counts once it reaches something: the bank box (#449).
 		await game(page, (g) => g.ctx.entities.player.teleport({ x: -5.4, y: 0, z: -2.2 }));
 		await expect.poll(() => game(page, (g) => g.hud.interact)).toBe('E Bank coins');
@@ -34,6 +36,30 @@ test.describe('teaching the controls', () => {
 		// All four tried: the panel lingers a moment, then goes.
 		await expect.poll(async () => (await teach(page)).mode, { timeout: 10_000 }).toBe('none');
 		await expect(page.locator('#hud-teach')).toBeHidden();
+	});
+
+	test('the panel leaves a kneeling guardian the picture until the choice is made (#791)', async ({ page }) => {
+		await bootGame(page, 'teach-kneel', 'renderer=none');
+		const panel = page.locator('#hud-teach');
+		await expect(panel).toBeVisible();
+		const tell = (type: string, more: object = {}) =>
+			page.evaluate(([type, more]) => {
+				const { ctx } = window.__game as unknown as { ctx: { bus: { emit(type: string, payload: unknown): void }; entities: { currentRoomId: string } } };
+				ctx.bus.emit(type, { guardianId: 'old-stag', roomId: ctx.entities.currentRoomId, position: { x: 0, y: 0, z: -6 }, ...more });
+			}, [type, more] as const);
+		await tell('guardian:encountered', { disposition: 'neutral' });
+		await expect(page.locator('.hud-guardian')).toBeVisible();
+		await expect(panel).toBeVisible();
+		await tell('guardian:yielded');
+		await expect(panel).toBeHidden();
+		// The heir is still playing: walking up to it is a step tried.
+		await page.keyboard.down('KeyD');
+		await expect.poll(async () => (await teach(page)).tried).toEqual(['move']);
+		await page.keyboard.up('KeyD');
+		await expect(panel).toBeHidden();
+		await tell('guardian:resolved', { outcome: 'spared' });
+		await expect(panel).toBeVisible();
+		await expect(panel.locator('[data-step="move"]')).toHaveAttribute('data-done', 'true');
 	});
 
 	test('a later heir is not taught again, even after a reload', async ({ page }) => {

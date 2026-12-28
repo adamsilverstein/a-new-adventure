@@ -47,6 +47,21 @@ describe('story system', () => {
 		expect(s.of('bark:show')[0]).toMatchObject({ channel: 'chronicle', speaker: null, position: null, text: expect.stringContaining('Aldric') });
 	});
 
+	it('holds the line for the village back a few seconds after the fireside tale (#803)', () => {
+		const s = setup(undefined, [{ id: 'hello', channel: 'place', when: { here: 'village' }, line: 'story.chronicle.once-upon' }]);
+		const enter = () => s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		s.bus.emit('cinematic:started', { id: 'home-telling' });
+		enter();
+		s.bus.emit('cinematic:ended', { id: 'home-telling' });
+		s.system.update!(4.9);
+		expect(s.of('storylet:fired')).toHaveLength(0);
+		s.system.update!(0.2);
+		s.system.update!(10);
+		expect(s.of('storylet:fired')).toHaveLength(1);
+		enter();
+		expect(s.of('storylet:fired')).toHaveLength(2);
+	});
+
 	it('tells where the last heir fell on the next generation card', () => {
 		const s = setup(fixtureStorage());
 		s.started();
@@ -137,6 +152,19 @@ describe('story system', () => {
 		expect(enter().filter((id) => id === 'place.waystone')).toHaveLength(1);
 		expect(s.of('bark:show').at(-1)).toMatchObject({ text: 'The waystone by the doorstep is lit. It leads to the seal, and the river lies beyond.', speaker: null });
 		expect(enter().filter((id) => id === 'place.waystone')).toHaveLength(1);
+	});
+
+	it('says the waystone leads to the mushroom ring, once, until it leads to the seal (#802)', () => {
+		const said = (sealed: boolean) => {
+			const s = setup(fixtureStorage());
+			s.kingdom.update((k) => {
+				for (const id of ['village-square', 'mushroom-ring', ...(sealed ? ['seal-stone'] : [])]) k.waystones[id] = { lit: true, generation: 2 };
+			});
+			for (let i = 0; i < 2; i++) s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			return s.of('storylet:fired').filter((e) => e.storyletId === 'place.waystone-ring').length;
+		};
+		expect(said(false)).toBe(1);
+		expect(said(true)).toBe(0);
 	});
 
 	it('says the danger has grown, once a level, on the doorstep (#569)', () => {

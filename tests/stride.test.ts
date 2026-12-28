@@ -134,6 +134,30 @@ describe('hitting their stride', () => {
 		}
 	});
 
+	it('comes in a room this heir has been in and left, new or changed though it was to them, until their life ends (#752)', async () => {
+		for (const known of [false, true]) {
+			const s = await setup({ known });
+			if (known) s.kingdom.room(ROOM).changedInGeneration = 2;
+			else s.kingdom.visit(ROOM);
+			const enter = (roomId: string) => {
+				s.bus.emit('room:exited', { roomId: s.entities.currentRoomId! });
+				s.entities.currentRoomId = roomId;
+				s.kingdom.visit(roomId);
+				s.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			};
+			expect(s.run(3), 'first time').toBeLessThanOrEqual(RUN + 1e-3);
+			enter('elsewhere');
+			expect(s.run(3), 'another new room').toBeLessThanOrEqual(RUN + 1e-3);
+			enter(ROOM);
+			expect(s.run(3), 'back again').toBeCloseTo(RUN * 1.25, 1);
+			// The next heir finds it changed: it is new to them.
+			s.kingdom.update((k) => void k.generation++);
+			s.kingdom.room(ROOM).changedInGeneration = 3;
+			s.bus.emit('run:started', { runId: 'next' } as never);
+			expect(s.run(3), 'the next heir').toBeLessThanOrEqual(RUN + 1e-3);
+		}
+	});
+
 	it('ends with a held Attack as with a press, and stays away while its swings go on', async () => {
 		const s = await setup();
 		s.run(3);

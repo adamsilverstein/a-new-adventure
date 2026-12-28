@@ -14,6 +14,8 @@ import {
 	befriendFighter,
 	createFighter,
 	fallFighter,
+	fighterFighting,
+	fighterOpened,
 	guardFighter,
 	hitFighter,
 	isTroll,
@@ -61,6 +63,8 @@ interface Guardian {
 	guardianId: string;
 	roomId: RoomId;
 	disposition: GuardianDisposition;
+	/** The generation it met. */
+	metBy: number;
 	brain: Fighter;
 	view: GuardianView;
 	/** Its fight floor (the troll's deck): leaving it while it kneels spares it. Without one, leaving the room does. */
@@ -147,6 +151,8 @@ const SPENT = 1e6;
 interface Slice {
 	resolved: Record<string, { generation: number; outcome: GuardianOutcome }>;
 	fought: Record<string, number>;
+	/** What is left of a guardian this heir walked out on, and whether its hunt was over (#748). Missing in older saves. */
+	wounds?: Record<string, { generation: number; health: number; hunted: boolean }>;
 }
 
 /**
@@ -229,6 +235,25 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		ctx.kingdom.save();
 	}
 
+	/** The heir walks out on a fight: it keeps its wounds for as long as they live. */
+	function keepWounds(g: Guardian): void {
+		const { body, brain } = g;
+		if (!body || body.health >= body.maxHealth || !fighterFighting(brain)) return;
+		(slice().wounds ??= {})[g.guardianId] = { generation: g.metBy, health: body.health, hunted: !isTroll(brain) && brain.hunted && !brain.hunt };
+		ctx.kingdom.save();
+	}
+
+	/** The health it meets this heir with: what they left it, or all of it. A hunt they walked out of is still to come. */
+	function healthFor(g: Guardian): number {
+		const { brain } = g;
+		const { health } = brain.tuning;
+		const wound = slice().wounds?.[g.guardianId];
+		if (wound?.generation !== generation()) return health;
+		if (isTroll(brain)) return wound.health;
+		brain.hunted = wound.hunted;
+		return Math.max(huntFloor(brain, health), wound.health);
+	}
+
 	function register(g: Guardian): void {
 		if (g.body && !g.unregister) g.unregister = ctx.entities.damageables.add(g.body);
 	}
@@ -242,7 +267,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		const t = g.brain.tuning;
 		const troll = isTroll(g.brain);
 		/** Health before combat/'s cut, which clamps at 0, so the guard can put back what it turned. */
-		let before = t.health;
+		let before = healthFor(g);
 		/** What got through its guard on this hit. */
 		let dealt = 0;
 		const body: Damageable = {
@@ -262,13 +287,15 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			// On guard at its post, or a friend, it is no fight.
 			awake: () => fighting?.guardianId === g.guardianId,
 			maxHealth: t.health,
-			health: t.health,
+			health: before,
 			position: () => ({ x: g.brain.x, y: BODY_Y, z: g.brain.z }),
 			onHit: (hit) => {
 				const b = g.brain;
 				// combat/ took the whole blow; outside an opening its guard turns all but a chip.
 				if (b.state !== 'kneel') {
+					const open = fighterOpened(b);
 					dealt = guardFighter(b, hit.amount);
+					if (dealt > 0) ctx.bus.emit('guardian:struck', { guardianId: g.guardianId, roomId: g.roomId, open });
 					body.health = Math.max(isTroll(b) || !target() ? 0 : huntFloor(b, body.maxHealth), before - dealt);
 				}
 				judge(hit);
@@ -346,7 +373,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		const view = isTroll(brain) ? createTrollView(brain) : createGuardianView(brain.form);
 		view.group.position.set(brain.x, 0, brain.z);
 		ctx.scene.add(view.group);
-		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain), entrance: disposition === 'friendly' ? null : entranceFor(form, m, generation(), prefersReducedMotion()), bed: null, fallenFor: -1, fall: null, landed: false };
+		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, metBy: generation(), brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain), entrance: disposition === 'friendly' ? null : entranceFor(form, m, generation(), prefersReducedMotion()), bed: null, fallenFor: -1, fall: null, landed: false };
 		if (!isTroll(brain)) {
 			// Here from the start, so its shader is built with the room. Where they may stand is settled as it falls.
 			g.bed = createBloom({ ...BED, allows: () => true });
@@ -710,7 +737,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (caption) caption.hidden = true;
 		if (!played) return;
 		if (seal) seal.afterMs = 0;
-		ctx.bus.emit('bark:show', { id: 'seal-after', text: t(sealCaption(seal?.sealId ?? '', RIVER_OPEN)), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
+		const next = sealCaption(seal?.sealId ?? '', RIVER_OPEN);
+		if (next) ctx.bus.emit('bark:show', { id: 'seal-after', text: t(next), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
 	}
 
 	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>, gate?: SealGate): Seal {
@@ -1000,7 +1028,6 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'seal.changed': '{room}: {state}, since {heir}',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
 				'seal.after.forest': 'The seal is broken. The west door stands open to the river. The lit waystone leads home.',
-				'seal.after.river': 'The river seal is broken. The castle past the gate is still to come.',
 			});
 			if (typeof document !== 'undefined') {
 				caption = document.createElement('div');
@@ -1074,6 +1101,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				if (g && !heirDown) {
 					if (g.brain.state === 'kneel') resolve(g.guardianId, g.roomId, 'spared');
 					else if (g.disposition === 'friendly') leftFriendly = { guardianId: g.guardianId, roomId: g.roomId };
+					else keepWounds(g);
 				}
 				clear();
 			});

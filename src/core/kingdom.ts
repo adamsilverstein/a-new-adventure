@@ -2,6 +2,7 @@ import type { EventBus } from './bus';
 import type { GameEvents } from './events';
 import { STORAGE_PREFIX, type KeyValueStorage } from './storage';
 import type { ChangeReason, GuardianDisposition, GuardianOutcome, HeirLook, ItemSource, RoomArea, RoomId, RoomStateId, Vec3 } from './types';
+import type { VillageProjectId } from './village';
 
 /**
  * The kingdom's persistent world-state: everything the next heir inherits.
@@ -21,6 +22,8 @@ export interface KingdomSave {
 	bank: number;
 	/** Coins the family has given to the village (#700), in all. Written by loot/. Absent in older saves: 0. */
 	given?: number;
+	/** The project the last gift went to, and which heir gave it (#749). Written by loot/. Absent until one has. */
+	gaveTo?: { project: VillageProjectId; generation: number };
 	/** What the next heir finds in the inherited chest (written at death or bank, read on the next run). */
 	inheritedChest: InheritedChest;
 	/** Unbanked loot left where heirs fell. */

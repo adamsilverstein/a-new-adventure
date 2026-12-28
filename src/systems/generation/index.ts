@@ -12,6 +12,7 @@ import { createHome, HOME_STRINGS } from './home';
 import { HEIRLOOM, STRINGS, guardianForms, heirNote, sealsBrokenBy, tellTurn } from './notes';
 import { SHORT_STRINGS, openingOf, shortNote } from './notes-short';
 import { planHandoff } from './region';
+import { familyTale, TALE_SEAL, TALE_STRINGS } from './tale';
 import { GUARDIAN_ROOMS, ageFor, emptyDeeds, guardianDeed, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
 import { STASH_STRINGS, createStashes } from './stashes';
 
@@ -58,6 +59,8 @@ interface GenerationSlice {
 	untold?: Applied;
 	/** Every name an enemy with an heir's cape has had (#638), so none comes round again too soon. Absent until the first. */
 	grudgeNames?: string[];
+	/** The family has been told of the river seal by the fire (#803). Absent until it has. */
+	told?: boolean;
 }
 
 /** What a handoff did, for `announceChanges`. */
@@ -186,9 +189,9 @@ export function createGenerationSystem(): GameSystem {
 		const killer = killerId(sourceId);
 		const spawns = room ? spawnsIn(room, stateId, dangerLevel(save), save.seed) : [];
 		const wearer = room && wearerFor(room, stateId, spawns, killer.slice(roomId.length + 1));
-		// A rusher that is only weak on a first look at the river takes a cape like any other.
-		const full = spawns.find((s) => `${roomId}:${s.id}` === killer)?.kind === 'rusher';
-		const next = grudgeAfter(save, { roomId, area: room?.area, sourceId, wearer, kind: full ? 'rusher' : ctx.entities.damageables.get(killer)?.subkind }, names);
+		// Weak on a first look at the river, or a stand-in for a caster there: it takes a cape as the one the next heir finds in its place.
+		const listed = spawns.find((s) => `${roomId}:${s.id}` === killer)?.kind;
+		const next = grudgeAfter(save, { roomId, area: room?.area, sourceId, wearer, kind: listed === 'rusher' || listed === 'caster' ? listed : ctx.entities.damageables.get(killer)?.subkind }, names);
 		if (next === (save.grudge ?? null)) return;
 		stoodOff = !!wearer;
 		if (next) names.push(next.name);
@@ -360,7 +363,7 @@ export function createGenerationSystem(): GameSystem {
 		id: 'generation',
 		init(c) {
 			ctx = c;
-			registerStrings({ ...STRINGS, ...SHORT_STRINGS, ...STASH_STRINGS, ...HOME_STRINGS });
+			registerStrings({ ...STRINGS, ...SHORT_STRINGS, ...STASH_STRINGS, ...HOME_STRINGS, ...TALE_STRINGS });
 			stashes = createStashes(c, () => (slice.pendingGrants ??= []));
 			slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 			if (c.kingdom.get().gift !== undefined) c.kingdom.update((s) => void (s.gift = readGift(s.gift)));
@@ -376,6 +379,22 @@ export function createGenerationSystem(): GameSystem {
 				},
 				stay: stayHome,
 				done: handoff,
+				untold: () => running() && !slice.told && c.kingdom.get().seals[TALE_SEAL]?.broken === true,
+				tale: () => {
+					const save = c.kingdom.get();
+					const looks = new Map(save.history.map((r) => [r.generation, r.look]));
+					const lookOf = (generation: number): HeirLook => looks.get(generation) ?? lookFor(save.seed, generation, ageFor(generation));
+					looks.delete(save.generation);
+					return {
+						deeds: familyTale(save),
+						teller: save.heir.look ?? lookFor(save.seed, save.generation, ageFor(save.generation)),
+						family: [...looks.keys()].sort((a, b) => a - b).map(lookOf),
+					};
+				},
+				told: () => {
+					slice.told = true;
+					c.kingdom.save();
+				},
 			});
 			// A deed saved before a field was added still reads whole.
 			for (const [roomId, d] of Object.entries(deeds())) deeds()[roomId] = { ...emptyDeeds(), ...d };
@@ -559,7 +578,7 @@ export function createGenerationSystem(): GameSystem {
 			}
 			if (handoffAt !== null && ctx.time.elapsed >= handoffAt) handoff();
 			home.update();
-			stashes.update(!home.staying && handoffAt === null && awaitingContinue === null && (ctx.entities.player?.controllable ?? false));
+			stashes.update(!home.staying && !home.telling && handoffAt === null && awaitingContinue === null && (ctx.entities.player?.controllable ?? false));
 		},
 		frame(_alpha, realDt) {
 			stashes.frame(realDt);

@@ -5,12 +5,14 @@ import type { Storylet } from '../storylets';
 export const PLACES: Storylet[] = [
 	// Says the river is open (#334), once: three conditions, so it outranks the doorstep's other lines.
 	{ id: 'place.waystone', channel: 'place', when: { here: 'village', 'seal:seal-stone': true, 'waystone:village-square': true }, line: 'story.place.waystone', once: true },
+	// And that the family needn't walk the whole forest any more (#802), until the seal's own line above.
+	{ id: 'place.waystone-ring', channel: 'place', when: { here: 'village', 'waystone:mushroom-ring': true, 'waystone:seal-stone': { exists: false } }, line: 'story.place.waystone-ring', once: true, weight: 1000 },
 	// Says the danger has grown (#569), once a level. The weight puts it ahead of the flowers, which come back for the next heir.
 	{ id: 'place.danger-1', channel: 'place', when: { here: 'village', danger: 1 }, line: 'story.place.danger-1', once: true, weight: 1000 },
 	{ id: 'place.danger-2', channel: 'place', when: { here: 'village', danger: 2 }, line: 'story.place.danger-2', once: true, weight: 1000 },
 	{ id: 'place.danger-3', channel: 'place', when: { here: 'village', danger: 3 }, line: 'story.place.danger-3', once: true, weight: 1000 },
-	// The family's first sight of the boat (#724), ahead of whatever the river has done to the bank.
-	{ id: 'place.boat', channel: 'place', when: { here: 'willow-gate', boat: true }, line: 'story.place.boat', once: true, weight: 1000 },
+	// The family's first sight of the boat (#724), ahead of whatever the river has done to the bank: the last two hold whenever the boat is there, and put it first.
+	{ id: 'place.boat', channel: 'place', when: { here: 'willow-gate', boat: true, 'visited:fishers-hut': true, generation: { gte: 2 } }, line: 'story.place.boat', once: true, weight: 1000 },
 	{ id: 'place.home', channel: 'place', when: { here: 'village', lastCause: 'died' }, line: 'story.place.home', cooldown: 1 },
 	{ id: 'place.home-fire', channel: 'place', when: { here: 'village', lastCause: 'banked' }, line: 'story.place.home-fire', cooldown: 1 },
 	// Three ways to say it, drawn by seed, so each heir's death spot doesn't read the same (#212).
@@ -35,6 +37,7 @@ export const PLACES: Storylet[] = [
 
 export const PLACE_STRINGS: Record<string, string> = {
 	'story.place.waystone': 'The waystone by the doorstep is lit. It leads to the seal, and the river lies beyond.',
+	'story.place.waystone-ring': 'The waystone by the doorstep has woken. It leads to the mushroom ring, halfway to the stag.',
 	'story.place.danger-1': 'Word of the family has spread past the gate. The wild things hunt in company now.',
 	'story.place.danger-2': 'Fresh tracks circle the forest gate, more than last season. The wilds are wary of the family now.',
 	'story.place.danger-3': 'The whole wild is awake. Whatever waits out there waits in numbers for {heir}.',

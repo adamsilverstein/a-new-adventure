@@ -97,7 +97,10 @@ test('the key never hops as the heir walks by, and keeps off them and the minima
 					g.ctx.entities.player.teleport({ x: door.x - 1.7 + i * 0.07, y: 0, z: door.z + dz });
 					g.step(1);
 					await frame();
-					const c = document.querySelector('#hud-interact')!.getBoundingClientRect();
+					const key = document.querySelector('#hud-interact')!;
+					// It pops in a little larger than it is, for a quarter of a second of the clock.
+					for (const a of key.getAnimations()) a.finish();
+					const c = key.getBoundingClientRect();
 					if (!g.hud.interact || !c.width) {
 						was = null;
 						continue;

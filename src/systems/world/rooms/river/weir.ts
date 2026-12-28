@@ -19,6 +19,8 @@ const base: RoomStateDef = {
 		{ id: 'tailrace', kind: 'gap', x: -4, z: 0, w: 1.5, d: 16 },
 		{ id: 'islet-channel', kind: 'gap', x: 6, z: 2.625, w: 1.5, d: 10.75 },
 		{ id: 'pond', kind: 'water', x: 3.25, z: -5.25, w: 13, d: 5 },
+		// Shades the west door from the pond, so an heir on the way back can look before the first bolt. Out of the landing's way.
+		{ id: 'willow-bank', kind: 'tree', x: -6.3, z: -1.3, w: 1.4, d: 1.4 },
 		{ id: 'weir-post-w', kind: 'pillar', x: -3, z: -3.3, w: 0.5, d: 0.5, h: 1.2 },
 		{ id: 'weir-post-e', kind: 'pillar', x: 9.2, z: -3.3, w: 0.5, d: 0.5, h: 1.2 },
 	],

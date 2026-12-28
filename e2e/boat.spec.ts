@@ -26,16 +26,18 @@ function watch(page: Page): string[] {
 }
 
 /** The second heir at the willow gate, by the boat. */
-const byTheBoat = (page: Page) =>
-	game(page, (g) => {
+const byTheBoat = async (page: Page, enemies = false) => {
+	await game(page, (g) => {
 		g.ctx.kingdom.update((s) => {
 			s.generation = 2;
 			s.rooms['fishers-hut'] = { stateId: 'base', changedInGeneration: 0, visited: true, firstVisitedIn: 1, cleared: [], scuffs: [] };
 		});
+		g.do('setSettings', { damageTaken: 0 });
 		g.do('enterRoom', 'willow-gate');
-		g.do('clearEnemies');
-		g.ctx.entities.player.teleport({ x: 1.6, y: 0, z: -1.4 });
 	});
+	if (!enemies) await game(page, (g) => void g.do('clearEnemies'));
+	await game(page, (g) => g.ctx.entities.player.teleport({ x: 1.6, y: 0, z: -1.4 }));
+};
 
 test('Use rows the heir from the willow gate to the hut and back', async ({ page }) => {
 	const errors = watch(page);
@@ -57,6 +59,28 @@ test('Use rows the heir from the willow gate to the hut and back', async ({ page
 	await expect.poll(() => game(page, (g) => g.hud.interact)).toContain('Row to the gate');
 	await page.keyboard.press('KeyE');
 	await expect.poll(() => game(page, (g) => g.currentRoom)).toBe('willow-gate');
+	expect(errors).toEqual([]);
+});
+
+test('while an enemy keeps the boat its words stay up, dimmed, and a press rows nobody', async ({ page }) => {
+	const errors = watch(page);
+	await bootGame(page, 'boat-waits', 'renderer=none');
+	await byTheBoat(page, true);
+	const prompt = page.locator('#hud-interact');
+	await expect(prompt).toHaveAttribute('data-waits', 'true');
+	await expect(prompt).toBeVisible();
+	await expect(prompt).toContainText('Row to the hut');
+	await page.keyboard.press('KeyE');
+	await page.waitForTimeout(400);
+	expect(await game(page, (g) => g.cinematic)).toBeNull();
+
+	await game(page, (g) => {
+		g.do('clearEnemies');
+		g.ctx.entities.player.teleport({ x: 1.6, y: 0, z: -1.4 });
+	});
+	await expect(prompt).toHaveAttribute('data-waits', 'false');
+	await page.keyboard.press('KeyE');
+	await expect.poll(() => game(page, (g) => g.cinematic)).toBe('boat:row');
 	expect(errors).toEqual([]);
 });
 

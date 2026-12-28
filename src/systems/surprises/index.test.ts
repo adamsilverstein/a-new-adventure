@@ -86,6 +86,20 @@ describe('an ambush', () => {
 		expect(g.log.slice(4)).toEqual(['open', 'heal', 'won']);
 	});
 
+	it('brings a new family\'s waves on a first look at the river, and the forest\'s bigger ones at the same danger (#783)', () => {
+		const waves = (roomId: string) => {
+			const g = setup();
+			g.kingdom.update((k) => void (k.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'A', outcome: 'spared' }));
+			walkTo(g, roomId);
+			g.run(SURPRISE.quiet + SURPRISE.dread + SURPRISE.warning + 0.2);
+			g.clear();
+			g.run(SURPRISE.between + 0.1);
+			return g.log.filter((l) => l.startsWith('wave'));
+		};
+		expect(waves('mushroom-ring')).toEqual(['wave 2', 'wave 3']);
+		expect(waves('mill-race')).toEqual(['wave 2', 'wave 1']);
+	});
+
 	it('comes once in a life, not again after a reload, and not twice running in one room', () => {
 		const storage = new MemoryStorage();
 		const g = setup(storage);

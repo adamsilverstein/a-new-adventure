@@ -1,7 +1,7 @@
 import type { HeirGift } from '@core/kingdom';
 import { lookFor, materials } from '@art/index';
 import { STROKE_ORDER, WARNING_ORDER } from '@art/strokes';
-import { Box3, GreaterDepth, type Mesh, type MeshStandardMaterial, Quaternion, type ShaderMaterial, SkinnedMesh, Vector3 } from 'three';
+import { Box3, type Color, GreaterDepth, type Mesh, type MeshStandardMaterial, Quaternion, type ShaderMaterial, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { HeirVisual } from './visual';
 
@@ -230,18 +230,21 @@ describe('HeirVisual', () => {
 		const v = new HeirVisual();
 		v.setLook(lookFor(5, 2, 'adult'));
 		v.setShield({ tier: 2, left: 2 } as HeirGift);
-		const parts = ['heir-hidden', 'heir-hidden-line'].map((name) => v.rig.getObjectByName(name) as SkinnedMesh);
+		const parts = ['heir-hidden', 'heir-hidden-line', 'heir-hidden-edge'].map((name) => v.rig.getObjectByName(name) as SkinnedMesh);
 		const opacity = () => parts.map((m) => (m.visible ? ((m.material as ShaderMaterial).uniforms.opacity!.value as number) : 0));
 		// Drawn clear at first, so its shader is ready.
 		frames(v, DT);
 		expect(parts.every((m) => m.visible)).toBe(true);
-		expect(opacity()).toEqual([0, 0]);
+		expect(opacity()).toEqual([0, 0, 0]);
 		frames(v, 0.5);
 		expect(parts.some((m) => m.visible)).toBe(false);
 		v.behindFigure = true;
 		frames(v, DT);
 		expect(opacity()[0]).toBeGreaterThan(0.1);
-		expect(opacity()[1]).toBe(1);
+		expect(opacity().slice(1)).toEqual([1, 1]);
+		// One line pale and one dark, so it shows on a guardian who is red, brown or white from a blow.
+		const light = parts.map((m) => ((m.material as ShaderMaterial).uniforms.colour!.value as Color).getHSL({ h: 0, s: 0, l: 0 }).l);
+		expect(light[1]! - light[2]!).toBeGreaterThan(0.6);
 		for (const m of parts) {
 			expect((m.material as ShaderMaterial).depthFunc).toBe(GreaterDepth);
 			// Before the heir, and so before every warning.

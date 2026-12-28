@@ -58,6 +58,8 @@ export interface SurprisesSlice {
 	ranPast?: RoomId[];
 	/** And they have caught up with them. */
 	caught?: boolean;
+	/** Or have let them go, too hurt to be caught. */
+	letGo?: boolean;
 	/** What runaways got away with, each until a later heir finds it. */
 	hoards?: Hoard[];
 }
@@ -90,9 +92,9 @@ export const CATCH_UP: RoomId = 'bridge-foot';
 /** Rooms with somebody left standing before that happens. */
 const RAN_PAST = 3;
 
-/** Whether those the heir ran past catch up with them: once in a life, whatever surprise it has held, and never again once the family has met Old Tollan, so the walk back to him stays free. */
+/** Whether those the heir ran past catch up with them: once in a life, whatever surprise it has held, unless they let the heir go for being too hurt, and never again once the family has met Old Tollan, so the walk back to him stays free. */
 export const catchesUp = (s: SurprisesSlice, guardians: Record<string, { met: readonly number[] }>): boolean =>
-	!s.caught && (s.ranPast?.length ?? 0) >= RAN_PAST && !guardians.troll?.met.length;
+	!s.caught && !s.letGo && (s.ranPast?.length ?? 0) >= RAN_PAST && !guardians.troll?.met.length;
 
 /**
  * Rooms, by state, where a runaway finds a way past the heir from hardly anywhere they may stand, at most 2 of 20 places in play at 1280x720:

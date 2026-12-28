@@ -67,7 +67,7 @@ export function createSurprisesSystem(): GameSystem {
 	function slice(): SurprisesSlice {
 		const s = ctx.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null }));
 		const { generation } = ctx.kingdom.get();
-		if (s.generation !== generation) Object.assign(s, { generation, rooms: 0, done: false, ranPast: [], caught: false });
+		if (s.generation !== generation) Object.assign(s, { generation, rooms: 0, done: false, ranPast: [], caught: false, letGo: false });
 		return s;
 	}
 
@@ -281,6 +281,15 @@ export function createSurprisesSystem(): GameSystem {
 		ctx.bus.emit('enemy:reinforce', { roomId: a.roomId, spawns: a.next.map(({ id, kind, x, z, count, from }) => ({ id, kind: kind as 'rusher', x, z, ...(count !== undefined && { count }), ...(leaps && { from }) })) });
 	}
 
+	/** Too hurt for those they ran past: let off for the rest of this life, or the doors would shut the moment they heal. */
+	function letGo(): void {
+		armed = null;
+		followed = false;
+		slice().letGo = true;
+		// Saved now, so a reload doesn't bring them back.
+		ctx.kingdom.save();
+	}
+
 	/** Keep count of the rooms the heir leaves with somebody standing who could have followed them. */
 	function leave(roomId: RoomId): void {
 		const left = standing;
@@ -409,6 +418,7 @@ export function createSurprisesSystem(): GameSystem {
 			if (!armed) return;
 			if (followed) {
 				if (over) return;
+				if (!fit()) return letGo();
 				if (!ready(armed, SURPRISE.caughtGap)) return;
 				// The doors shut at once, or a runner would be out of the other one; the eyes and the birds still get their full time.
 				spring(armed);

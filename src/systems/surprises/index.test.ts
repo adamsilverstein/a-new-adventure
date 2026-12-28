@@ -675,7 +675,7 @@ describe('those an heir ran past (#747)', () => {
 	const own = (g: ReturnType<typeof setup>) => g.kingdom.slice<SurprisesSlice>('surprises', () => null!);
 	const nextLife = (g: ReturnType<typeof setup>) => {
 		const { generation } = g.kingdom.get();
-		Object.assign(own(g), own(g).generation === generation ? {} : { ranPast: [], caught: false }, { generation, rooms: -20, done: false });
+		Object.assign(own(g), own(g).generation === generation ? {} : { ranPast: [], caught: false, letGo: false }, { generation, rooms: -20, done: false });
 	};
 
 	it('are not counted to the next heir where this one dies: that room is only left once the next life has begun', () => {
@@ -705,6 +705,21 @@ describe('those an heir ran past (#747)', () => {
 		g.kingdom.save();
 		expect(caught(run(['willow-gate', 'ferry-landing'], { storage }))).toBe(false);
 		expect(caught(run(['willow-gate', 'ferry-landing', 'drowned-orchard'], { storage })), 'with a third room of their own').toBe(true);
+	});
+
+	it('let an heir go for good who comes in with less than two hearts: healed there, back again or after a reload', () => {
+		const storage = new MemoryStorage();
+		const g = run(WAY, { storage, before: (h) => void (h.heir.health = 1) });
+		expect(caught(g)).toBe(false);
+		g.heir.health = 3;
+		g.run(1);
+		expect(g.log, 'healed in the room').toEqual([]);
+		g.bus.emit('room:exited', { roomId: 'bridge-foot' });
+		g.enter('bridge-foot');
+		expect(caught(g), 'back again').toBe(false);
+		expect(caught(run([], { storage })), 'after a reload').toBe(false);
+		const next = run(WAY.slice(0, 3), { storage, before: (h) => (h.kingdom.update((k) => void k.generation++), nextLife(h)) });
+		expect(caught(next), 'the next heir').toBe(true);
 	});
 
 	it('are not let off for the next heir by one who falls in the bridge foot before the doors shut', () => {

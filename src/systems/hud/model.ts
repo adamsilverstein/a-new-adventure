@@ -453,6 +453,8 @@ function wayRound(a: Point, b: Point, m: ScreenRect, free: (p: Point) => boolean
 
 /** How far off, in px, an heir coming at the key cap makes it move when it has no room beside it. */
 const CAP_NOTICE = 100;
+/** Room in px the key cap wants above it while it is over the heir. */
+const CAP_HEADROOM = 40;
 
 /**
  * Where the key cap goes this frame (#741): its foot centre was at `was`, and it would hang at `cap`. While the heir is
@@ -483,8 +485,12 @@ export function steadyCap(was: Point | null, cap: ScreenRect, heir: ScreenRect, 
 	const aside = place.x + Math.sign(place.x - (m.left + m.right) / 2) * (m.right - m.left);
 	const near = place.x > m.left - CAP_NOTICE && place.x < m.right + CAP_NOTICE && place.y > m.top && place.y < m.bottom;
 	const over = near && !free({ x: aside, y: place.y }) ? [m.top, m.bottom].map((y) => ({ x: place.x, y })).filter(free).sort((a, b) => far(a) - far(b))[0] : null;
-	if (!over && on(place)) return pushed;
-	const goal = over ?? place;
+	// Over an heir on their way up to the top of the screen, it makes way beside them.
+	const above = on(place) ? pushed : place;
+	const squeezed = above.x > m.left && above.x < m.right && above.y <= m.top + 1 && above.y > m.top - CAP_HEADROOM && !free({ x: above.x, y: above.y - CAP_HEADROOM });
+	const beside = squeezed ? [m.left, m.right].map((x) => ({ x, y: above.y })).filter(free).sort((a, b) => far(a) - far(b))[0] : null;
+	const goal = beside ?? over ?? (on(place) ? null : place);
+	if (!goal) return pushed;
 	let at = pushed;
 	const room = Math.max(step * 0.6, step - far(pushed));
 	let left = room;

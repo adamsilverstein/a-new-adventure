@@ -101,6 +101,17 @@ describe('steadyCap (#741)', () => {
 		}
 	});
 
+	it('makes way beside an heir who walks up to a door at the top of the screen', () => {
+		const door = { ...cap, top: 14, bottom: 44 };
+		let at = steadyCap(null, door, heirAt(610, 220), [], screen, 4, 8, STEP);
+		for (let y = 220; y > 80; y -= 3) {
+			const next = steadyCap(at, door, heirAt(610, y), [], screen, 4, 8, STEP);
+			expect(Math.hypot(next.x - at.x, next.y - at.y), `${y}`).toBeLessThanOrEqual(10);
+			at = next;
+		}
+		expect(at.x).not.toBe(615);
+	});
+
 	it('slides past the corner of a name it was beside', () => {
 		const name = { left: 560, right: 670, top: 268, bottom: 296 };
 		let at = { x: 700, y: 305 };

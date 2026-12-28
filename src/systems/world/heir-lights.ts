@@ -14,7 +14,7 @@ import type { RoomDef, RoomStateDef } from './rooms';
 export const HEIR_LIGHTS_ROOM: RoomId = 'drowned-orchard';
 
 /** Lights that also throw light on the water and the trees: the newest. The rest only glow. */
-export const PAINTED = 4;
+export const PAINTED = 3;
 /** From this many heirs on, all but the newest `NEAR` gather in a drift at the far bank. */
 export const DRIFT_FROM = 20;
 const NEAR = 8;

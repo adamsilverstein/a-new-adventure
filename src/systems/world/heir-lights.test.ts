@@ -46,7 +46,7 @@ describe('a light for every heir (#780)', () => {
 		expect(apart(drift)).toBeGreaterThan(0.2);
 	});
 
-	it('paints four at most, the newest', () => {
+	it('paints three at most, the newest', () => {
 		const lights = heirLights(def, def.states.base, family(30));
 		const glows = heirGlows(lights);
 		expect(glows).toHaveLength(PAINTED);

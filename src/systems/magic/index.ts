@@ -211,6 +211,16 @@ export function createMagicSystem(): GameSystem {
 		return hit ? hit.timeOfImpact : null;
 	}
 
+	/** How far a bolt rises over a low wall, which doesn't stop it (#748): highest above the wall itself. */
+	function liftOf({ x, z, dx, dz }: Bolt): number {
+		const { physics } = ctx;
+		if (!physics) return 0;
+		const { near, height } = BOLT.hop;
+		const ray = new physics.rapier.Ray({ x: x - dx * near, y: BOLT.height, z: z - dz * near }, { x: dx, y: 0, z: dz });
+		const hit = physics.world.castRay(ray, near * 2, true, physics.rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.static, Layer.static), undefined, undefined, (c) => (c.collisionGroups() & Layer.projectile) === 0);
+		return hit ? height * (1 - Math.abs(hit.timeOfImpact - near) / near) : 0;
+	}
+
 	/** Anything the heir could hit, in this room, that the bolt hasn't already struck. */
 	function touches(x: number, z: number, r: number, struck: readonly string[] = []): boolean {
 		const room = ctx.entities.currentRoomId;
@@ -392,7 +402,7 @@ export function createMagicSystem(): GameSystem {
 			warmUp.visible = warm > 0;
 			warm = Math.max(0, warm - 1);
 			for (const { bolt, view } of bolts.values()) {
-				view.place(bolt.x, bolt.z, bolt.dx, bolt.dz);
+				view.place(bolt.x, bolt.z, bolt.dx, bolt.dz, liftOf(bolt));
 				view.animate(realDt);
 			}
 			for (let i = bursts.length - 1; i >= 0; i--) {

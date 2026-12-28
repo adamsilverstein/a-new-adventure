@@ -5,9 +5,9 @@ const STONE = [0x14264a, 0x24466e, 0x47789c, 0xa4d2e2] as const;
 const FAR = [0x1c3058, 0x2a4a76, 0x3f6a92, 0x7fb0ca] as const;
 const ROOF = [0x0e1834, 0x182c54, 0x3a6288] as const;
 const WINDOW = new Color(0xffb450).multiplyScalar(2.2);
-/** How far each part goes towards the colour of the air: the further off, the more, and the foot of it more than the top. The gate keeps its own light. */
-const HAZE = { gate: 0.12, tower: 0.36, keep: 0.42, wall: 0.5, window: 0 } as const;
-const FOOT_HAZE = 0.18;
+/** How far each part goes towards the colour of the air: the walls most, and the foot more than the top. The towers stay dark against the sky, and the gate keeps its own light. */
+const HAZE = { gate: 0.12, tower: 0.25, keep: 0.27, wall: 0.5, window: 0 } as const;
+const FOOT_HAZE = 0.14;
 const FOOT_HEIGHT = 2.6;
 
 type Point = readonly [number, number];
@@ -142,22 +142,21 @@ export interface Castle {
  */
 export function castleCard(seal: number): Castle {
 	const c = new Card();
-	// The keep, off to one side, with a great tower, a turret and a lower tower.
+	// The keep, right of the gate where nothing stands before it, half as tall again as the rest.
 	c.haze = HAZE.keep;
-	c.tower(-1.75, 0.8, 3.45, 0.8, -0.12, FAR);
-	c.box(-0.4, 0, 4.3, 3.95, FAR[2], -0.1, FAR[0]);
-	c.box(3.55, 0, 0.35, 3.95, FAR[3], -0.095, FAR[1]);
-	for (let i = 0; i < 8; i++) c.box(-0.4 + i * 0.57, 3.95, 0.32, 0.24, FAR[2], -0.1);
-	c.tower(3.95, 0.8, 3.95, 0.85, -0.08, FAR);
-	c.tower(1.35, 1.5, 4.25, 0.92, -0.08, FAR);
+	c.box(3.3, 0, 3, 3.3, FAR[1], -0.1, FAR[0]);
+	c.box(6, 0, 0.3, 3.3, FAR[3], -0.095, FAR[1]);
+	for (let i = 0; i < 6; i++) c.box(3.3 + i * 0.54, 3.3, 0.3, 0.22, FAR[2], -0.1);
+	c.tower(6.35, 0.75, 2.75, 0.8, -0.08, FAR);
+	c.tower(4.75, 1.6, 4, 0.95, -0.08, FAR);
 	// The curtain wall and its towers, no two of a height.
 	c.haze = HAZE.wall;
-	c.wall(-9.2, 9.2, 2.35, -0.04, STONE);
+	c.wall(-9.2, 9.2, 1.95, -0.04, STONE);
 	c.haze = HAZE.tower;
-	c.tower(-5.3, 1.35, 3.25, 1.2, 0.02, STONE);
-	c.tower(5.9, 1.1, 2.75, 0.95, 0.02, STONE);
-	c.tower(-8.2, 1, 2.6, 0, 0.02, STONE);
-	c.tower(8.5, 1.1, 3.05, 0, 0.02, STONE);
+	c.tower(-5.3, 1.25, 2.3, 1, 0.02, STONE);
+	c.tower(-3.75, 0.7, 2.05, 0.7, -0.02, STONE);
+	c.tower(-8.2, 1, 2.15, 0, 0.02, STONE);
+	c.tower(8.6, 1.1, 2.5, 0, 0.02, STONE);
 	// The gatehouse, whose pale edge shows how dark and shut the gate in it is.
 	c.haze = HAZE.gate;
 	c.box(-2.05, 0, 4.1, 3.42, STONE[2], 0.05, STONE[1]);
@@ -167,7 +166,7 @@ export function castleCard(seal: number): Castle {
 		c.box(-2.05 + i * 0.62, 3.7, 0.38, 0.05, STONE[3], 0.055);
 	}
 	c.haze = HAZE.window;
-	for (const [x, y] of [[1.1, 4.3], [1.62, 4.02], [0.25, 3.58], [2.75, 3.55], [3.95, 3.7], [-1.75, 3.2], [-5.35, 2.7], [-5.1, 1.9], [5.85, 2.3]] as const) c.window(x, y);
+	for (const [x, y] of [[4.6, 3.95], [5.05, 3.4], [4.4, 2.75], [5.75, 2.75], [3.75, 2.6], [6.35, 2.6], [-5.35, 2.0], [-5.1, 1.35], [-3.75, 1.9], [8.6, 1.9]] as const) c.window(x, y);
 	const group = new Group();
 	group.name = 'castle';
 	const { mesh, tint: tintCard } = c.build();

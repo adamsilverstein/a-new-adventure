@@ -27,6 +27,8 @@ test.describe('teaching the controls', () => {
 		await page.keyboard.up('KeyD');
 		for (const key of ['KeyJ', 'Space']) await page.keyboard.press(key);
 		await expect.poll(async () => (await teach(page)).tried).toEqual(['move', 'attack', 'dash']);
+		// The tick comes with the press, which can be a frame before the dash. A dash still to come would carry the heir off the bank.
+		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('player:dash-ended');
 		// Use counts once it reaches something: the bank box (#449).
 		await game(page, (g) => g.ctx.entities.player.teleport({ x: -5.4, y: 0, z: -2.2 }));
 		await expect.poll(() => game(page, (g) => g.hud.interact)).toBe('E Bank coins');

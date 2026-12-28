@@ -18,6 +18,11 @@ type Hook = GameHook & {
 		entities: { player: { teleport(to: Vec): void }; damageables: Map<string, { position(): Vec }> };
 	};
 };
+type KneelHook = Omit<Hook, 'guardian'> & {
+	guardian: { state: string; x: number; z: number } | null;
+	camera: { focus: Vec };
+	emit(type: string, payload: unknown): void;
+};
 declare global {
 	interface Window {
 		__run(frames: number, ms?: number): void;
@@ -160,6 +165,132 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 				expect.soft(seen.unmarked, `of ${seen.away}`).toEqual([]);
 				expect.soft(seen.stray).toEqual([]);
 				expect(seen.away, 'the test does see the boss out of the picture').toBeGreaterThan(0);
+			});
+		});
+	}
+}
+
+/** Brings the guardian of `room` to its knees, and Tollan at the far end of the bridge first with `north`. */
+async function bringDown(page: Page, room: string, north = false): Promise<void> {
+	await fight(page, room, false);
+	await page.evaluate(({ troll, north }) => {
+		const g = window.__game as unknown as KneelHook;
+		const { player } = g.ctx.entities;
+		const open = troll ? ['stuck', 'lob-recover'] : ['recover', 'dazed'];
+		g.do('setSettings', { damageTaken: 0 });
+		// Baited from where its slam falls short, and struck in its openings.
+		for (let i = 0, telling = 0; i < 9000 && g.guardian!.state !== 'kneel'; i++) {
+			const { state, x, z } = g.guardian!;
+			telling = state === 'slam-tell' ? telling + 1 : 0;
+			if (open.includes(state) && (!north || z < -5.5)) g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			const past = telling > 40 || state === 'slam' ? 8.5 : 4.4;
+			// He follows an heir to the north, and slams towards one to the south, so that the planks hold until he has crossed.
+			const to = !north ? z - past : state === 'stalk' ? Math.max(z - 6, -10.8) : Math.min(z + past, 10.8);
+			player.teleport({ x: 0, y: 0, z: troll ? to : 0 });
+			g.step(1);
+		}
+	}, { troll: room === 'ruined-bridge', north });
+}
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+	for (const { room, name, height: tall } of ROOMS) {
+		test.describe(`on a ${width}x${height} phone, with ${name} on its knees`, () => {
+			test.use({ hasTouch: true, isMobile: true, viewport: { width, height } });
+
+			test('both are clear of the HUD from every side, and stay so until the choice (#750)', async ({ page }) => {
+				test.setTimeout(150_000);
+				await bringDown(page, room);
+				const seen = await page.evaluate(
+					({ tall, width, height }) => {
+						const g = window.__game as unknown as KneelHook;
+						const { player } = g.ctx.entities;
+						const { state, x, z } = g.guardian!;
+						const boxes = () =>
+							[...document.querySelectorAll<HTMLElement>('.hud-hearts, .hud-coins, .hud-tr, .hud-guardian > *, .hud-teach, .hud-bark[data-anchor="world"], .touch-button, .touch-rest, .touch-menu-button')]
+								.filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+								.map((e) => e.getBoundingClientRect())
+								.filter((b) => b.width > 0 && b.height > 0);
+						const hidden = (points: readonly (readonly [number, number, number])[]) => {
+							const taken = boxes();
+							return points.filter((q) => {
+								const p = g.ctx.camera.position.clone().set(...q).project(g.ctx.camera);
+								const [px, py] = [((p.x + 1) * width) / 2, ((1 - p.y) * height) / 2];
+								return px < 0 || px > width || py < 0 || py > height || taken.some((b) => px > b.left && px < b.right && py > b.top && py < b.bottom);
+							}).length;
+						};
+						const body = [[x, 0.6, z], [x, tall - 0.4, z]] as [number, number, number][];
+						for (let a = 0; a < 8; a++) body.push([x + Math.cos((a * Math.PI) / 4) * 1.3, 0.7, z + Math.sin((a * Math.PI) / 4) * 1.3]);
+						const looks = ([[2, 1], [-2, 1], [0, 3], [0, -3.2]] as const).map(([dx, dz]) => {
+							player.teleport({ x: x + dx, y: 0, z: z + dz });
+							window.__run(200);
+							const [hx, hz] = [x + dx, z + dz];
+							return { from: `${dx},${dz}`, state: g.guardian?.state, body: hidden(body), heir: hidden([[hx, 0, hz], [hx, 1, hz], [hx, 1.8, hz]]) };
+						});
+						return { state, looks };
+					},
+					{ tall, width, height },
+				);
+				expect(seen.state).toBe('kneel');
+				for (const look of seen.looks) {
+					expect.soft(look.state, `from ${look.from}`).toBe('kneel');
+					expect.soft(look.heir, `of the heir, from ${look.from}`).toBe(0);
+					// On the smallest phone the edge of Tollan's seat may touch the hints.
+					expect.soft(look.body, `of ten points on the guardian, from ${look.from}`).toBeLessThanOrEqual(width < 600 ? 1 : 0);
+				}
+			});
+
+			test('an heir who walks away to spare it stays in the clear all the way, and the picture never jumps (#750)', async ({ page }) => {
+				test.setTimeout(150_000);
+				await bringDown(page, room, room === 'ruined-bridge');
+				const seen = await page.evaluate(
+					({ troll, width, height }) => {
+						const g = window.__game as unknown as KneelHook;
+						const { x, z } = g.guardian!;
+						g.ctx.entities.player.teleport({ x: troll ? -1.3 : x, y: 0, z: z + 2.5 });
+						window.__run(200);
+						const boxes = () =>
+							[...document.querySelectorAll<HTMLElement>('.hud-hearts, .hud-coins, .hud-tr, .hud-guardian > *, .hud-teach, .touch-button, .touch-rest, .touch-menu-button')]
+								.filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+								.map((e) => ({ name: e.className, b: e.getBoundingClientRect() }))
+								.filter(({ b }) => b.width > 0 && b.height > 0);
+						const hidden: string[] = [];
+						let [furthest, fastest, stride, frames] = [0, 0, 0, 0];
+						let was = { ...g.camera.focus };
+						// By the stick to the south door, as far as the choice.
+						for (; frames < 600 && g.guardian?.state === 'kneel'; frames++) {
+							const p = g.playerPosition!;
+							// Tollan's slams may have broken his bridge: past the hole in the east half, and a dash over the one from rail to rail.
+							const [toX, toZ] = troll && p.z < -1.5 ? [-1.3, -1] : [0, 14];
+							const d = Math.hypot(toX - p.x, toZ - p.z);
+							g.move((toX - p.x) / d, (toZ - p.z) / d);
+							g.press('dash', troll && Math.abs(p.z) < 0.2);
+							window.__run(1);
+							const at = g.playerPosition!;
+							if (g.guardian?.state !== 'kneel') break;
+							stride = Math.max(stride, Math.hypot(at.x - p.x, at.z - p.z));
+							const apart = Math.hypot(at.x - x, at.z - z);
+							furthest = Math.max(furthest, apart);
+							const taken = boxes();
+							const under = [0, 1, 1.8].flatMap((y) => {
+								const q = g.ctx.camera.position.clone().set(at.x, y, at.z).project(g.ctx.camera);
+								const [px, py] = [((q.x + 1) * width) / 2, ((1 - q.y) * height) / 2];
+								if (px < 0 || px > width || py < 0 || py > height) return ['off the screen'];
+								return taken.filter(({ b }) => px > b.left && px < b.right && py > b.top && py < b.bottom).map(({ name }) => name).slice(0, 1);
+							});
+							if (under.length > 1) hidden.push(`${apart.toFixed(1)} m: ${under[0]}`);
+							const now = g.camera.focus;
+							fastest = Math.max(fastest, Math.hypot(now.x - was.x, now.z - was.z));
+							was = { ...now };
+						}
+						g.move(0, 0);
+						return { hidden, furthest, fastest, stride, frames };
+					},
+					{ troll: room === 'ruined-bridge', width, height },
+				);
+				expect(seen.furthest, "it does walk out of the guardian's reach").toBeGreaterThan(12);
+				expect(seen.stride, 'on foot, with no fall on the way').toBeLessThan(0.6);
+				expect.soft(seen.hidden, `metres away with the heir hidden, of ${seen.frames} frames`).toEqual([]);
+				expect.soft(seen.fastest, 'metres in one frame').toBeLessThan(0.6);
 			});
 		});
 	}

@@ -40,6 +40,15 @@ From `guardian:encountered` (unless it is friendly) until `guardian:resolved` or
 
 The heir comes first (#651): all through a fight they stay in the part of the screen the HUD leaves free. `clear.ts` measures that four times a second from the real boxes of the guardian's bar, the control hints and the touch buttons, and eases into a change. The sides close in only for an heir as low on the screen as the thumbs' places or as high as the menu buttons, so on a tablet there is still room for the guardian. Lines spoken in the fight don't count; but on the smallest phone a place line sends the control hints away, and the picture eases into the room they leave. `holdHeir()` also corrects the pose as drawn, since following and pulling out both lag: it holds the heir where they are drawn (`heir-rig`), not where the last step left them, or the picture would shake on any screen that isn't at 60 Hz. The mark for a guardian out of the picture is world/'s (`foe-pin`). `__game.camera.distance` is the live distance.
 
+## The kneeling guardian (#750, [`kneel.ts`](kneel.ts))
+
+From `guardian:yielded` until `guardian:resolved` the picture holds the whole guardian and the heir in the part of the screen the HUD leaves free. The heir keeps control throughout.
+
+- Five times a second `clearLook` tries a grid of pictures up to 9 m aside and as wide as a duel's, against the real boxes of the HUD, and takes the one that hides the least of the two. Among equals it prefers a near one with the guardian about the middle. It changes only for a clearly better one, so it doesn't wander.
+- Above the guardian it keeps room for the exit arrows, or for the plea over its head (`ARROWS`, `PLEA`).
+- The heir comes first here too: `holdHeir()` has the last word as in the fight, and `clearLook` judges each picture as that will leave it.
+- The guardian's pull on the picture is whole within 5 m of the heir and gone at 8 m, with no step (`pullAt`). An heir who walks off to spare it is followed as in the fight.
+
 ## Cinematics
 
 Any system may emit `cinematic:request { id, focus, distance, pushMs, holdMs }`. camera/ emits `cinematic:started { id }`, eases from the game framing to `focus` at `distance` and a 20 degree pitch, or its own `pitchDeg` (`cinematic.ts`), over `pushMs`, holds for `holdMs`, eases back over `pushMs`, then emits `cinematic:ended { id }`. player/ ignores input in between.

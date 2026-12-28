@@ -310,6 +310,8 @@ describe('scenery over the heir\'s shins or one side (#631)', () => {
 
 	it('leaves a chest or a crate solid, which hides no more than the legs', () => {
 		expect(behind({ tall: 0.95, back: 0.45, wide: 1.4 }).look()).toBe(0);
+		// The tallest crate.
+		expect(behind({ tall: 1.26, back: 0.45, wide: 1.4 }).look()).toBe(0);
 	});
 
 	it('fades what stands on a roof by itself, and with the roof', () => {

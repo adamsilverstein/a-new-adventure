@@ -15,7 +15,7 @@ const RECAST_METRES = 0.25;
 /** Ignore small things (debris, coins, pots): they never hide the heir for long. */
 const MIN_RADIUS = 0.75;
 /** Scenery no higher than this hides only legs: a chest or a crate stays solid as the heir comes up behind it. */
-const LEGS = 1.25;
+const LEGS = 1.3;
 
 /** Points round the heir that scenery fades for, and those just past them that keep it faded. */
 export interface Edges {

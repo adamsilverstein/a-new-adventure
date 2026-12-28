@@ -54,6 +54,38 @@ describe('troll brain', () => {
 		expect(tells(run(ready(), DT, { x: 0, z: 2.5, r: 0.45 }))[0]!.durationMs).toBeCloseTo(600);
 	});
 
+	it('throws at an heir on the bank behind the low wall, where the club would reach them and their sword not him (#748)', () => {
+		for (const x of [-3.2, 3.2]) {
+			const b = ready(Math.sign(x) * 1.2, 9.7);
+			const heir = { x, z: 12, r: 0.45 };
+			expect(tells(run(b, 30, heir)).map((a) => a.attack)).toSatisfy((all: string[]) => all.length > 3 && all.every((a) => a === 'lob'));
+		}
+		// In front of the deck they can hit each other.
+		expect(tells(run(ready(0, 9), DT, { x: 0, z: 13.4, r: 0.45 }))[0]).toMatchObject({ attack: 'slam' });
+	});
+
+	it('lets an heir on the bank walk out from under every boulder, half a second late (#748)', () => {
+		const b = ready(-1.2, 9.7);
+		const a = arena();
+		const heir = { x: -3.2, z: 12, r: 0.45 };
+		let late = 0;
+		let way = -1;
+		let landed = 0;
+		for (let i = 0; i < 60 / DT; i++) {
+			for (const act of stepTroll(b, DT, heir, a)) {
+				if (act.type === 'attack' && Math.hypot(act.origin.x - heir.x, act.origin.z - heir.z) <= act.radius + heir.r) landed++;
+			}
+			const at = landing(b);
+			late = at ? late + DT : 0;
+			if (late < 0.5 || Math.hypot(at!.x - heir.x, at!.z - heir.z) > at!.r + heir.r + 0.1) continue;
+			// Along the bank at a run, and back again before its end.
+			if (heir.x < -5) way = 1;
+			if (heir.x > -3) way = -1;
+			heir.x += way * 7 * DT;
+		}
+		expect(landed).toBe(0);
+	});
+
 	it('lands a slam at club length, with a shockwave 3 m along the deck away from it', () => {
 		const b = ready(0, 0);
 		const heir = { x: 0, z: TROLL.holdDistance, r: 0.45 };

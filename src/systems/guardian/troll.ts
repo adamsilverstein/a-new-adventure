@@ -163,10 +163,17 @@ export function landing(b: TrollBrain): { x: number; z: number; r: number } | nu
 /** The landing ring starts this many times its final size and closes. */
 export const LANDING_OPENS = 2.2;
 
-/** Crowded: sweep, with a slam between sweeps. At club length: slam. Far off: a boulder. */
-function choose(b: TrollBrain, heir: Target): TrollAttack {
+/** The heir is past the deck's sides, on the bank behind its low wall, where the club would reach them and their sword not him (#748). */
+function beside(arena: Arena, heir: Target): boolean {
+	const { bounds } = arena;
+	if (!bounds) return false;
+	return deckAxis(arena).z === 1 ? Math.abs(heir.x - bounds.x) > bounds.w / 2 : Math.abs(heir.z - bounds.z) > bounds.d / 2;
+}
+
+/** Crowded: sweep, with a slam between sweeps. At club length: slam. Far off or behind the wall: a boulder. */
+function choose(b: TrollBrain, heir: Target, arena: Arena): TrollAttack {
 	const gap = Math.hypot(heir.x - b.x, heir.z - b.z) - heir.r;
-	if (gap >= b.tuning.lob.range) return 'lob';
+	if (gap >= b.tuning.lob.range || beside(arena, heir)) return 'lob';
 	return gap <= b.tuning.sweep.range && b.sweeps < b.tuning.sweepsPerSlam ? 'sweep' : 'slam';
 }
 
@@ -241,7 +248,7 @@ export function stepTroll(b: TrollBrain, dt: number, heir: Target | null, arena:
 			// A heir standing off (plinking with a spell) draws a boulder soon.
 			if (far) b.cooldown = Math.min(b.cooldown, t.lob.cooldown);
 			if (b.cooldown > 0) break;
-			out.push(start(b, choose(b, heir), heir));
+			out.push(start(b, choose(b, heir, arena), heir));
 			break;
 		}
 		case 'slam-tell': {
@@ -352,7 +359,7 @@ export function stepTroll(b: TrollBrain, dt: number, heir: Target | null, arena:
 			b.timer -= dt;
 			// It answers a broken guard at once, and the answer can't be staggered.
 			if (b.timer <= 0) {
-				if (heir) out.push(start(b, choose(b, heir), heir));
+				if (heir) out.push(start(b, choose(b, heir, arena), heir));
 				else backToStalk(b);
 			}
 			break;

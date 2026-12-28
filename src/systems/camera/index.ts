@@ -10,7 +10,7 @@ import { Cutaway } from './cutaway';
 import { FOE_SIZE } from '@core/foes';
 import { type Foe, frameDuel, holdHeir } from './duel';
 import { clampToRoom, groundHalfExtents, lensClear, RIG } from './framing';
-import { KneelView } from './kneel';
+import { KneelView, type Look, pullAt } from './kneel';
 import { FOLLOW_RATE, Lead } from './lead';
 import { Viewing } from './view';
 
@@ -37,9 +37,8 @@ const WARM_FRAMES = 4;
 const WARM_DRAWN = 2;
 /** How fast it pulls out and back in for a guardian: slower, so a charge doesn't pump the picture. */
 const PULL_RATE = 2.2;
-/** How fast the picture goes to a guardian that has just knelt, and for how many seconds: gently, since nothing presses. */
+/** How fast the picture goes to a kneeling guardian: gently, since nothing presses. */
 const KNEEL_RATE = 2.5;
-const KNEEL_EASE = 1.5;
 /** Metres before the edge of the clear part at which the picture begins to go with an heir in a fight. */
 const HOLD_SOFT = 0.6;
 
@@ -54,6 +53,7 @@ export function createCameraSystem(): GameSystem {
 	/** Where the picture looks: `focus`, but eased towards the edge of the clear part in a fight. */
 	const shown = new Vector3();
 	const desired = new Vector3();
+	const target = new Vector3();
 	const cutaway = new Cutaway();
 	const lead = new Lead();
 	const targets = [new Vector3(), new Vector3()];
@@ -77,8 +77,8 @@ export function createCameraSystem(): GameSystem {
 	const clear = new ClearArea();
 	/** Has a kneeling guardian and the heir in the clear until the choice is made (#750). */
 	const kneel = new KneelView();
-	let kneltFor = 0;
-	let kneeling = false;
+	/** How much of the picture it has, 0 to 1. */
+	let pull = 0;
 	let cinematic: Cinematic | null = null;
 	const viewing = new Viewing();
 	/** Where the camera would be with no cinematic running. */
@@ -125,18 +125,17 @@ export function createCameraSystem(): GameSystem {
 		let z = player.position.z + ahead.z;
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));
 		const against = opponent();
-		if (!against) {
-			kneeling = false;
-			return desired.set(x, RIG.distance, z);
-		}
-		const look = beheld.length ? kneel.follow(ctx.overlay, realDt, { x: shown.x, z: shown.z, distance }, framed, player.position, RIG) : null;
-		// It sets off from the picture as it is.
-		if (look && !kneeling) focus.copy(shown);
-		kneeling = !!look;
-		kneltFor = look ? kneltFor + realDt : 0;
-		if (look) return desired.set(look.x, look.distance, look.z);
+		pull = against && beheld.length ? pullAt(Math.hypot(framed[0]!.x - player.position.x, framed[0]!.z - player.position.z)) : 0;
+		if (!against) return desired.set(x, RIG.distance, z);
 		const view = frameDuel({ x, z }, player.position, against, RIG, ctx.camera.aspect, clear.now);
-		return desired.set(view.x, view.distance, view.z);
+		desired.set(view.x, view.distance, view.z);
+		if (pull === 0) {
+			kneel.clear();
+			return desired;
+		}
+		const hold = (at: Look): Look => ({ ...holdHeir(at, player.position, at.distance, RIG, ctx.camera.aspect, clear.now, HOLD_SOFT), distance: at.distance });
+		const look = kneel.follow(ctx.overlay, realDt, { x: shown.x, z: shown.z, distance }, framed, player.position, RIG, hold);
+		return desired.lerp(target.set(look.x, look.distance, look.z), pull);
 	}
 
 	function fallenPose({ position: p, facing: f }: PlayerHandle): CameraPose {
@@ -228,7 +227,7 @@ export function createCameraSystem(): GameSystem {
 			}
 		},
 		frame(_alpha, realDt) {
-			if (foeId) clear.follow(ctx.overlay, realDt, snap);
+			if (foeId) clear.follow(ctx.overlay, realDt, snap, beheld.length > 0);
 			// A fight that has just ended leaves the picture where it was eased to.
 			if (!foe) focus.copy(shown);
 			const want = desiredFocus(realDt);
@@ -240,13 +239,13 @@ export function createCameraSystem(): GameSystem {
 				distance = wide;
 				snap = false;
 			} else {
-				focus.lerp(want, 1 - Math.exp(-(kneeling && kneltFor < KNEEL_EASE ? KNEEL_RATE : FOLLOW_RATE) * realDt));
+				focus.lerp(want, 1 - Math.exp(-(FOLLOW_RATE + (KNEEL_RATE - FOLLOW_RATE) * pull) * realDt));
 				distance += (wide - distance) * (1 - Math.exp(-PULL_RATE * realDt));
 				if (Math.abs(wide - distance) < 0.01) distance = wide;
 			}
 			const { on, near } = ctx.time.fall;
 			const player = ctx.entities.player!;
-			if (foe && !kneeling) {
+			if (foe) {
 				// It follows and pulls out behind the heir, and neither lag may leave them under the HUD.
 				// Where they are drawn, not where the last step left them: between steps those differ, and the picture would shake.
 				// Kept out of `focus`: easing what was eased the frame before would hang on how long the frames are.

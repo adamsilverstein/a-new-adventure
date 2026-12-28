@@ -1,6 +1,6 @@
 import type { Vec2, Vec3 } from '@core/types';
 import type { Box } from './clear';
-import { DUEL_RANGE, WIDEST } from './duel';
+import { WIDEST } from './duel';
 import type { CameraRig } from './framing';
 
 /** Where the picture looks, and from how far. */
@@ -35,9 +35,9 @@ const WORTH = 0.15;
 /** How far aside it looks for a clear picture, and in what steps, metres. */
 const ASIDE = 9;
 const STEP = 0.75;
-/** Metres from the guardian at which the picture is theirs again, as in the fight, and at which it comes back. */
-const LEAVES = DUEL_RANGE;
-const RETURNS = DUEL_RANGE - 2;
+/** Up to `NEAR` metres from it the picture is the guardian's as much as the heir's, and from `FAR` on the heir's alone, as in the fight: they are walking away to spare it. */
+const NEAR = 5;
+const FAR = 8;
 /** Seconds between looks at the page, as the HUD and the heir move. */
 const EVERY = 0.2;
 
@@ -81,14 +81,23 @@ function costOf(look: Look, from: Look, foe: readonly Vec3[], rig: CameraRig, sc
 	return COSTS.wide * wide + COSTS.off * off + COSTS.metre * Math.hypot(look.x - from.x, look.z - from.z);
 }
 
-/** The best picture within reach of `from` for a kneeling guardian and the heir: first what hides the least of them (#750). */
-export function clearLook(from: Look, foe: readonly Vec3[], heir: Vec2, rig: CameraRig, screen: Screen): { look: Look; cost: number } {
+/** How much of the picture a kneeling guardian has with the heir `apart` metres from it: 1 to 0, with no step anywhere. */
+export function pullAt(apart: number): number {
+	const t = Math.min(1, Math.max(0, (FAR - apart) / (FAR - NEAR)));
+	return t * t * (3 - 2 * t);
+}
+
+/**
+ * The best picture within reach of `from` for a kneeling guardian and the heir: first what hides the least of them (#750).
+ * `hold` is what will become of a picture before it is drawn, to have the heir in the clear: each is judged as it will be seen.
+ */
+export function clearLook(from: Look, foe: readonly Vec3[], heir: Vec2, rig: CameraRig, screen: Screen, hold: (look: Look) => Look = (look) => look): { look: Look; cost: number } {
 	let best = from;
 	let least = Infinity;
 	for (const wide of [1, 1.15, 1.3, WIDEST]) {
 		for (let dx = -ASIDE; dx <= ASIDE; dx += STEP) {
 			for (let dz = -ASIDE; dz <= ASIDE; dz += STEP) {
-				const look = { x: foe[0]!.x + dx, z: foe[0]!.z + dz, distance: rig.distance * wide };
+				const look = hold({ x: foe[0]!.x + dx, z: foe[0]!.z + dz, distance: rig.distance * wide });
 				const cost = costOf(look, from, foe, rig, screen);
 				if (cost >= least) continue;
 				const all = cost + hiddenAt(look, foe, heir, rig, screen);
@@ -104,27 +113,22 @@ export class KneelView {
 	private look: Look | null = null;
 	private rest: Box | null = null;
 	private wait = 0;
-	private away = false;
 
 	clear(): void {
 		this.look = null;
 		this.wait = 0;
-		this.away = false;
 	}
 
-	/** The picture to ease to, or null with the heir too far off. It changes only for a clearly better one. */
-	follow(overlay: HTMLElement, dt: number, from: Look, foe: readonly Vec3[], heir: Vec2, rig: CameraRig): Look | null {
-		const apart = Math.hypot(foe[0]!.x - heir.x, foe[0]!.z - heir.z);
-		this.away = apart > (this.away ? RETURNS : LEAVES);
-		if (this.away) return (this.look = null);
+	/** The picture to ease to. It changes only for a clearly better one. */
+	follow(overlay: HTMLElement, dt: number, from: Look, foe: readonly Vec3[], heir: Vec2, rig: CameraRig, hold: (look: Look) => Look): Look {
 		this.wait -= dt;
 		if (this.look && this.wait > 0) return this.look;
 		this.wait = EVERY;
 		const screen = this.read(overlay);
-		const next = clearLook(this.look ?? from, foe, heir, rig, screen);
-		const now = this.look ? costOf(this.look, this.look, foe, rig, screen) + hiddenAt(this.look, foe, heir, rig, screen) : Infinity;
-		if (next.cost < now - WORTH) this.look = next.look;
-		return this.look;
+		const next = clearLook(this.look ?? from, foe, heir, rig, screen, hold);
+		const now = this.look && hold(this.look);
+		if (!now || next.cost < costOf(now, now, foe, rig, screen) + hiddenAt(now, foe, heir, rig, screen) - WORTH) this.look = next.look;
+		return this.look!;
 	}
 
 	private read(overlay: HTMLElement): Screen {

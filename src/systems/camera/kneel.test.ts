@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Box } from './clear';
 import { RIG } from './framing';
-import { clearLook, hiddenAt, KneelView } from './kneel';
+import { clearLook, hiddenAt, pullAt } from './kneel';
 
 /** The stag's points as camera/ takes them, facing south. */
 const stag = (x: number, z: number) => [[0, 0.6, 0], [0, 2, 0], [1.2, 0.7, 0], [-1.2, 0.7, 0], [0, 0.7, -1.4], [0, 0.6, 1.7], [0.8, 0.5, 2.8], [-0.8, 0.5, 2.8]].map(([dx, y, dz]) => ({ x: x + dx!, y: y!, z: z + dz! }));
@@ -39,11 +39,14 @@ describe('clearLook (#750)', () => {
 	});
 });
 
-describe('KneelView (#750)', () => {
-	it('lets go of an heir who walks off, and takes them back only once they are well within reach', () => {
-		const bare = { getBoundingClientRect: () => ({ left: 0, top: 0, right: 844, bottom: 390, width: 844, height: 390 }), querySelectorAll: () => [], querySelector: () => null } as unknown as HTMLElement;
-		const view = new KneelView();
-		const holds = (apart: number) => !!view.follow(bare, 1, { x: 0, z: 0, distance: RIG.distance }, [{ x: 0, y: 0.6, z: 0 }], { x: apart, z: 0 }, RIG);
-		expect([4, 12.5, 13.5, 12.5, 11.5, 10.5].map(holds)).toEqual([true, true, false, false, false, true]);
+describe('pullAt (#750)', () => {
+	it('has the guardian in the picture near it, and gives all of it back to an heir who walks away, with no step', () => {
+		expect([0, 3, 5].map(pullAt)).toEqual([1, 1, 1]);
+		expect([8, 13, 30].map(pullAt)).toEqual([0, 0, 0]);
+		for (let d = 0; d < 10; d += 0.1) {
+			const step = pullAt(d) - pullAt(d + 0.1);
+			expect(step).toBeGreaterThanOrEqual(0);
+			expect(step).toBeLessThan(0.06);
+		}
 	});
 });

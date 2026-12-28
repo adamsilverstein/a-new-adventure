@@ -45,7 +45,8 @@ From `guardian:yielded` until `guardian:resolved` the picture holds the whole gu
 
 - Five times a second `clearLook` tries a grid of pictures up to 9 m aside and as wide as a duel's, against the real boxes of the HUD, and takes the one that hides the least of the two. Among equals it prefers a near one with the guardian about the middle. It changes only for a clearly better one, so it doesn't wander.
 - Above the guardian it keeps room for the exit arrows, or for the plea over its head (`ARROWS`, `PLEA`).
-- With the heir over 13 m away it follows them as in the fight, and comes back at 11 m.
+- The heir comes first here too: `holdHeir()` has the last word as in the fight, and `clearLook` judges each picture as that will leave it.
+- The guardian's pull on the picture is whole within 5 m of the heir and gone at 8 m, with no step (`pullAt`). An heir who walks off to spare it is followed as in the fight.
 
 ## Cinematics
 

@@ -730,10 +730,11 @@ export function createHudSystem(): GameSystem {
 		const action = bramble ? 'attack' : 'interact';
 		const cap = actionCap(bindings, device, action);
 		const glyph = capId(cap);
+		const line = t(target.prompt, 'promptParams' in target ? target.promptParams : undefined);
 		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
-		const cost = target.id.includes(':toll:') ? promptCost(t(target.prompt)) : null;
+		const cost = target.id.includes(':toll:') ? promptCost(line) : null;
 		const short = cost !== null && ctx.run.pouch < cost;
-		const key = `${target.id}|${target.prompt}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
+		const key = `${target.id}|${line}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
 		if (key !== lastInteract) {
 			if (!lastInteract.startsWith(`${target.id}|`)) promptOff = null;
 			lastInteract = key;
@@ -741,12 +742,12 @@ export function createHudSystem(): GameSystem {
 			// On touch the cap is the Use button's hand, with no key to name (#426).
 			fillCap(interactKey, cap);
 			interactKey.dataset.device = device;
-			interactVerb.textContent = t(target.prompt);
+			interactVerb.textContent = line;
 			interactEl.dataset.labelled = String(!!target.labelled);
 			interactEl.dataset.short = String(short);
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
-			const say = t('hud.interact', { key: capName(cap, action), verb: t(target.prompt).toLowerCase() });
+			const say = t('hud.interact', { key: capName(cap, action), verb: line.toLowerCase() });
 			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		// The line for screen readers has gone out either way.

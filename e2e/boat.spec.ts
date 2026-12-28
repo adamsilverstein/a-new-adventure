@@ -39,7 +39,7 @@ test('Use rows the heir from the willow gate to the hut and back, and a press on
 	await expect.poll(() => game(page, (g) => g.cinematic)).toBe('boat:row');
 	// The oars in hand, and nothing over the picture but a menu.
 	await expect.poll(() => game(page, (g) => g.heirVisual.clip)).toBe('row');
-	await expect(page.locator('.hud-hearts, .hud-controls').first()).toBeHidden();
+	await expect(page.locator('.hud-hearts')).toBeHidden();
 	await expect.poll(() => game(page, (g) => g.currentRoom)).toBe('fishers-hut');
 	await expect.poll(() => game(page, (g) => g.heirVisual.clip)).toBe('idle');
 	const there = await game(page, (g) => ({ z: g.ctx.entities.player.position.z, cinematic: g.cinematic }));
@@ -56,4 +56,25 @@ test('Use rows the heir from the willow gate to the hut and back, and a press on
 	await expect.poll(() => game(page, (g) => g.currentRoom)).toBe('willow-gate');
 	expect(await game(page, (g) => g.events.includes('cinematic:skipped'))).toBe(true);
 	expect(errors).toEqual([]);
+});
+
+test.describe('on a phone', () => {
+	test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
+
+	test('the buttons are out of the picture on the way, and a tap anywhere still skips it', async ({ page }) => {
+		await bootGame(page, 'boat-touch', 'renderer=none');
+		await byTheBoat(page);
+		await expect.poll(() => game(page, (g) => g.hud.interact)).toContain('Row to the hut');
+		const attack = page.locator('.touch-button[data-action="attack"]');
+		await expect(attack).toBeVisible();
+		await page.locator('.touch-button[data-action="interact"]').tap();
+		await expect.poll(() => game(page, (g) => g.cinematic)).toBe('boat:row');
+		await expect(attack).toBeHidden();
+		await page.waitForTimeout(350);
+		await page.touchscreen.tap(740, 330);
+		await expect.poll(() => game(page, (g) => g.events.includes('cinematic:skipped'))).toBe(true);
+		await expect.poll(() => game(page, (g) => g.currentRoom)).toBe('fishers-hut');
+		await expect(page.locator('.hud-hearts')).toBeVisible();
+		await expect(attack).toBeVisible();
+	});
 });

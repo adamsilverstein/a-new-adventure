@@ -458,20 +458,22 @@ export function createHudSystem(): GameSystem {
 	/** The boxes a line said in a fight keeps off, besides the fight itself. */
 	const SAID_CLEAR = '.hud-tl > *, .hud-tr, [data-keep-clear], .hud-guardian > *, .hud-item, .hud-note, .hud-teach, .hud-interact, .touch-stick';
 
+	/** Put the captions back in the toast column, where place lines go. */
+	function endSaid(): void {
+		if (said === null) return;
+		said = null;
+		delete barks.captions.dataset.said;
+		barks.captions.removeAttribute('style');
+		toasts.prepend(barks.captions);
+	}
+
 	/** What is said while a guardian fights (#711), in the first of its places clear of the fight and the HUD. With none it is out of sight, its time waiting. */
 	function placeSaid(dt: number): void {
 		const el = barks.captions;
 		barks.inFight = bossFight && guardian.state !== 'yield' && guardian.state !== 'resolved';
 		// The last line of a fight stays where it is.
 		const on = barks.captioning && (barks.inFight || said !== null);
-		if (!on) {
-			if (said === null) return;
-			said = null;
-			delete el.dataset.said;
-			el.removeAttribute('style');
-			toasts.prepend(el);
-			return;
-		}
+		if (!on) return endSaid();
 		if (said === null) {
 			el.dataset.said = 'true';
 			root.insertBefore(el, veil);
@@ -1102,6 +1104,9 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();
+				// The next room's line may be up before the next frame, and is no part of this fight.
+				bossFight = barks.inFight = false;
+				endSaid();
 				teach.dropLesson('armour');
 				closeNote();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
@@ -1168,9 +1173,10 @@ export function createHudSystem(): GameSystem {
 			};
 			c.bus.on('enemy:hit', fightOn);
 			c.bus.on('enemy:telegraph', fightOn);
-			c.bus.on('guardian:yielded', ({ guardianId }) => {
+			c.bus.on('guardian:yielded', ({ guardianId, position }) => {
 				if (guardianId !== guardian.guardianId) return;
 				guardian.yielded();
+				barks.yielded(position);
 				announce(byForm('hud.announce.yielded', guardianForm, { guardian: guardianName(guardianId, guardianRoom) }), 'lesson', 'yielded');
 			});
 			c.bus.on('cinematic:started', () => void (guardian.held = true));

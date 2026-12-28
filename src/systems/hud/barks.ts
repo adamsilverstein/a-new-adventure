@@ -29,6 +29,8 @@ interface Bubble {
 	/** World anchor, or null for a caption. */
 	position: Vec3 | null;
 	speaker: string | null;
+	/** How high over the ground a speaker's bubble hangs, kept while the line is a caption. */
+	height: number | null;
 	left: number;
 	/** Bubble size and font size in px at its full width, measured once (and again after a text-scale change). */
 	size: { width: number; height: number; em: number } | null;
@@ -86,12 +88,26 @@ export class BarkLayer {
 		this.captions.append(last.el);
 	}
 
+	/**
+	 * The guardian has yielded at `at`: its words belong over it again. story/ may have shown its plea already, on the
+	 * same event, so a line that went to the captions comes back as a bubble.
+	 */
+	yielded(at: Vec3): void {
+		this.fight = false;
+		const b = this.bubbles.find((o) => o.position === null && o.speaker !== null);
+		if (!b) return;
+		b.position = { ...at, y: b.height ?? at.y };
+		b.el.dataset.anchor = 'world';
+		b.el.style.visibility = 'hidden';
+		this.root.append(b.el);
+	}
+
 	show(text: string, speaker: string | null, at: Vec3 | null, durationMs: number, id: string | null = null, bothInSight = false): void {
 		// Only a speaker gets a bubble over them. story/'s place lines carry the room spawn as their position
 		// but no speaker, so they are captions, not a nameless bubble at the heir's feet.
 		const position = speaker !== null && !this.fight ? at : null;
 		// A speaker says one thing at a time; a new caption replaces the last.
-		const same = this.bubbles.findIndex((b) => (position ? b.position !== null && b.speaker === speaker : b.position === null));
+		const same = this.bubbles.findIndex((b) => (position ? b.speaker === speaker : b.position === null));
 		if (same >= 0) this.drop(same);
 		while (this.bubbles.length >= MAX_BUBBLES) this.drop(0);
 
@@ -112,7 +128,7 @@ export class BarkLayer {
 		line.textContent = text;
 		el.append(line);
 		(position ? this.root : this.captions).append(el);
-		this.bubbles.push({ id, el, position: position ? { ...position } : null, speaker, left: durationMs / 1000, size: null, beside: {}, bothInSight, atHead: false });
+		this.bubbles.push({ id, el, position: position ? { ...position } : null, speaker, height: at?.y ?? null, left: durationMs / 1000, size: null, beside: {}, bothInSight, atHead: false });
 	}
 
 	/**

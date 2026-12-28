@@ -810,6 +810,11 @@
 	font-size: min(1em, max(1rem, 5cqb));
 }
 
+/* Rising into place would cross the guardian's name and bar. */
+.hud-captions[data-said='true'] .hud-bark {
+	animation-name: hud-fade;
+}
+
 /* A place line: no speaker, so no tail, and a running stitch for an edge. */
 .hud-bark[data-anchor='caption'] {
 	max-inline-size: 30em;

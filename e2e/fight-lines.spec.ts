@@ -205,3 +205,83 @@ for (const view of VIEWS) {
 		if (view.width > 600) expect(seen.shown).toBeGreaterThan(0);
 	});
 }
+
+for (const textScale of [1, 2]) {
+	test(`a line in the next room stands where place lines do after leaving a fight mid-line, at 568x320 and ${textScale * 100}% text`, async ({ page }) => {
+		await fight(page, { width: 568, height: 320 }, textScale, 'ruined-bridge');
+		const seen = await page.evaluate(async () => {
+			const g = window.__game as Hook;
+			const frame = () => new Promise((done) => requestAnimationFrame(done));
+			const captions = document.querySelector<HTMLElement>('.hud-captions')!;
+			const { x, z } = g.guardian!;
+			g.emit('bark:show', { id: 'fight', text: "Oi. That's my bridge you're stamping on.", speaker: 'Old Tollan', position: { x, y: 3.9, z }, durationMs: 9000, channel: 'bark' });
+			for (let i = 0; i < 5; i++) await frame();
+			const fought = captions.dataset.said === 'true';
+			g.do('enterRoom', 'bridge-foot');
+			// story/ says its line as the room comes up, before the next frame.
+			g.emit('bark:show', { id: 'place', text: 'The river is loud here.', speaker: null, position: null, durationMs: 9000, channel: 'bark' });
+			const out = { fought, said: 0, shown: 0, text: '' };
+			for (let i = 0; i < 120; i++) {
+				await frame();
+				if (captions.dataset.said || !captions.closest('.hud-toasts')) out.said++;
+				const el = captions.querySelector<HTMLElement>('.hud-bark');
+				if (el?.checkVisibility({ visibilityProperty: true })) out.shown++;
+				out.text ||= el?.innerText ?? '';
+			}
+			return out;
+		});
+		expect(seen.fought).toBe(true);
+		expect(seen.said).toBe(0);
+		expect(seen.text).toContain('The river is loud here.');
+		expect(seen.shown).toBeGreaterThan(60);
+	});
+}
+
+test.describe('on the smallest phone', () => {
+	test.use({ hasTouch: true, viewport: { width: 568, height: 320 } });
+
+	for (const textScale of [1, 2]) {
+		test(`the troll's plea is in sight once he yields, at 568x320 and ${textScale * 100}% text`, async ({ page }) => {
+			test.slow();
+			await fight(page, { width: 568, height: 320 }, textScale, 'ruined-bridge');
+			const seen = await page.evaluate(async () => {
+				const g = window.__game as Hook;
+				const pleas: string[] = [];
+				(g.ctx as unknown as { bus: { on(type: string, f: (p: { id: string; text: string }) => void): void } }).bus.on('bark:show', ({ id, text }) => void (id.includes('yield') && pleas.push(text)));
+				// Stand at club length and step aside late, so the club sticks: the one time a blow goes in. Another line of his is
+				// up as it does, and the plea takes its place.
+				const heir = g.ctx.entities.player;
+				let told = 0;
+				for (let i = 0; i < 1500 && !pleas.length; i++) {
+					await new Promise((done) => requestAnimationFrame(done));
+					g.do('healPlayer', 9);
+					const { state, x, z } = g.guardian!;
+					told = state === 'slam-tell' ? told + 1 : 0;
+					if (state === 'stalk') heir.teleport({ x: Math.max(-2, Math.min(2, x)), y: 0, z: Math.min(10, z + 4.4) });
+					if (told === 40) heir.teleport({ x: x > 0 ? -1.9 : 1.9, y: 0, z: z + 2.3 });
+					if (state !== 'stuck') continue;
+					g.emit('bark:show', { id: 'fight', text: "Oi. That's my bridge you're stamping on.", speaker: 'Old Tollan', position: { x, y: 3.9, z }, durationMs: 9000, channel: 'bark' });
+					for (let n = 0; n < 200 && !pleas.length; n++) g.do('hurtGuardian', 100);
+				}
+				const out = { pleas, shown: 0, off: 0, captioned: 0, lines: 0 };
+				for (let i = 0; i < 240; i++) {
+					await new Promise((done) => requestAnimationFrame(done));
+					const all = [...document.querySelectorAll<HTMLElement>('.hud-bark')];
+					out.lines = Math.max(out.lines, all.length);
+					const el = all.find((e) => e.innerText.includes(pleas[0]!));
+					if (!el?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+					out.shown++;
+					if (el.dataset.anchor !== 'world') out.captioned++;
+					const r = el.getBoundingClientRect();
+					if (!el.getAnimations().length && (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight)) out.off++;
+				}
+				return out;
+			});
+			expect(seen.pleas).toHaveLength(1);
+			expect(seen.lines).toBe(1);
+			expect(seen.captioned).toBe(0);
+			expect(seen.off).toBe(0);
+			expect(seen.shown).toBeGreaterThan(200);
+		});
+	}
+});

@@ -243,6 +243,8 @@ export function createHudSystem(): GameSystem {
 	/** Seconds the heir has stood against a bramble. */
 	let leaning = 0;
 	/** What the river's mark on the card was last measured for. */
+	/** That bramble, last frame. */
+	let leantOn: Damageable | null = null;
 	let fitted = '';
 	/** The prompt's size, measured once per new target (and text size), to keep it on screen by a wall. */
 	let promptSize: { width: number; height: number } | null = null;
@@ -616,7 +618,8 @@ export function createHudSystem(): GameSystem {
 	 */
 	function toCut(at: { x: number; z: number }, realDt: number) {
 		if (slice().cutBramble) return null;
-		const found = leanedOn(ctx.entities.damageables.all().filter((d) => d.subkind === 'bramble'), at, ctx.input.move());
+		const found = leanedOn(ctx.entities.damageables.all().filter((d) => d.subkind === 'bramble'), at, ctx.input.move(), leantOn);
+		leantOn = found;
 		leaning = found && !fight() ? leaning + realDt : 0;
 		if (!found || leaning < LEAN_SECONDS) return null;
 		return { id: found.id, position: () => found.position(), prompt: 'hud.cut', labelled: true };

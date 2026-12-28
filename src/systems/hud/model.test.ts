@@ -13,6 +13,19 @@ describe('leanedOn', () => {
 		expect(leanedOn(gate, stopped, { x: 0, y: 0 })?.id).toBe('gate-bramble-2');
 	});
 
+	it('stays with one of two hedges as near while the heir pushes between them, until the other is clearly nearer (#741)', () => {
+		const seen = new Set<string>();
+		let was = null as (typeof gate)[number] | null;
+		// Pressed between the two, the ground pushes the heir a hair to either side by turns.
+		for (let i = 0; i < 40; i++) {
+			was = leanedOn(gate, { x: i % 2 ? 0.02 : -0.02, z: -5.58 }, { x: 0, y: -1 }, was);
+			seen.add(was!.id);
+		}
+		expect(seen.size).toBe(1);
+		expect(leanedOn(gate, { x: 0.6, z: -5.58 }, { x: 0, y: -1 }, gate[0]!)?.id).toBe('gate-bramble-2');
+		expect(leanedOn(gate, { x: 0, z: -4.9 }, { x: 0, y: -1 }, gate[0]!)).toBeNull();
+	});
+
 	it('is none for an heir who walks away or along, or stands a step off', () => {
 		expect(leanedOn(gate, stopped, { x: 0, y: 1 })).toBeNull();
 		expect(leanedOn([bramble('hedge', 0, -6.3)], { x: 0, z: -5.5 }, { x: 1, y: 0 })).toBeNull();

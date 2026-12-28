@@ -109,21 +109,25 @@ export function actionCap(bindings: Bindings, device: InputDevice, action: 'inte
 export const LEAN_SECONDS = 0.5;
 /** Past the bramble's own radius: the heir's, and a little for the gap between the two. */
 const LEAN_REACH = 0.5;
+/** How much nearer, in metres, another bramble must be to take over from the one the heir leans on. */
+const LEAN_KEEP = 0.3;
 
 /**
  * The bramble the heir stands against, or null: the nearest in touch, unless they are walking off or along it.
- * `move` is the way they are pressing, (0, 0) for standing still.
+ * `move` is the way they are pressing, (0, 0) for standing still. `was` is the last frame's: between two hedges as
+ * near, the nearest changed on every frame and the key with it (#741).
  */
-export function leanedOn<T extends { radius: number; position(): { x: number; z: number } }>(brambles: readonly T[], heir: { x: number; z: number }, move: { x: number; y: number }): T | null {
+export function leanedOn<T extends { radius: number; position(): { x: number; z: number } }>(brambles: readonly T[], heir: { x: number; z: number }, move: { x: number; y: number }, was: T | null = null): T | null {
 	let best: T | null = null;
 	let bestD = Infinity;
 	for (const b of brambles) {
 		const p = b.position();
 		const [dx, dz] = [p.x - heir.x, p.z - heir.z];
-		const d = Math.hypot(dx, dz);
-		if (d > b.radius + LEAN_REACH || d >= bestD) continue;
+		const off = Math.hypot(dx, dz);
+		const d = off - (b === was ? LEAN_KEEP : 0);
+		if (off > b.radius + LEAN_REACH || d >= bestD) continue;
 		const speed = Math.hypot(move.x, move.y);
-		if (speed > 0 && d > 0 && (move.x * dx + move.y * dz) / (speed * d) < 0.5) continue;
+		if (speed > 0 && off > 0 && (move.x * dx + move.y * dz) / (speed * off) < 0.5) continue;
 		best = b;
 		bestD = d;
 	}

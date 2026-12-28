@@ -183,7 +183,11 @@ test('the chase: nothing else to use, gold ahead of the crest, and a close escap
 test('the bed, the fish and the wave are drawn in the painted light', async ({ page }) => {
 	test.slow();
 	const errors: string[] = [];
-	page.on('console', (m) => void (/WebGL|GL_INVALID|shader/i.test(m.text()) && ['error', 'warning'].includes(m.type()) && errors.push(m.text().slice(0, 300))));
+	page.on('console', (m) => {
+		// The driver's remarks on speed, about the pictures this test reads back, come only where the browser draws in software.
+		if (/GL Driver Message \([^)]*Performance/.test(m.text())) return;
+		if (/WebGL|GL_INVALID|shader/i.test(m.text()) && ['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 300));
+	});
 	// CI has no GPU, where the game would keep the plain light.
 	await boot(page, 'ebb-light', '&air=1', true);
 	const shares = async (names: string[]) =>

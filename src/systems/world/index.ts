@@ -26,7 +26,7 @@ import { Footfalls } from './footfalls';
 import { INDOOR_ROOMS } from './indoors';
 import { createHeirLights, HEIR_LIGHTS_ROOM, heirGlows, heirLights, type HeirLightsView } from './heir-lights';
 import { lightRoom, type RoomLights } from './lamps';
-import { nextProject, projectStep } from '@core/village';
+import { nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
 import { KEY_LIGHTS, wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { BOAT_ID } from './rooms/boats';
@@ -144,25 +144,35 @@ export function createWorldSystem(): GameSystem {
 		});
 	}
 
-	/** Show the coins given at work: the house a step at a time, its lights one after another, then the lamps. */
-	function mend({ amount, given, landMs }: GameEvents['village:given']): void {
-		const was = projectStep(given - amount, 'house');
+	/** Show the coins given at work: the house a step at a time, its lights one after another, then the lamps. The first change comes with the first coin (#749). */
+	function mend({ amount, given, firstMs, landMs }: GameEvents['village:given']): void {
+		const before = given - amount;
+		const was = projectStep(before, 'house');
 		const house = projectStep(given, 'house');
 		const next = nextProject(given)?.id ?? null;
-		const land = landMs / 1000;
+		const first = firstMs / 1000;
+		const pour = (landMs - firstMs) / 1000;
 		works = [];
 		const at = (seconds: number, show: () => void) => void works.push({ at: clock + seconds, show });
-		const lit = () => {
+		const light = (coins: number) => {
 			if (!room || !built || !lights) return;
 			lights.group.removeFromParent();
-			lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), built.group, given);
+			lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), built.group, coins);
 			built.group.add(lights.group);
 			relight(lights.glows);
 		};
-		for (let step = was + 1; step <= Math.min(house, 2); step++) at((land * (step - was)) / (house - was), () => built?.mendHouse(step, 0, 'house'));
-		if (house === 3 && was < 3) for (let i = 1; i <= HOUSE_LIGHTS; i++) at(land * 0.5 + (i - 1) * LIGHT_GAP_S, () => built?.mendHouse(3, i, i < HOUSE_LIGHTS ? null : next));
-		at(works.length ? works[works.length - 1]!.at - clock : land, lit);
-		if (was === 3) at(land, () => built?.mendHouse(3, HOUSE_LIGHTS, next));
+		if (was < 3) {
+			for (let step = was + 1; step <= Math.min(house, 2); step++) at(first + (pour * (step - was - 1)) / (house - was), () => built?.mendHouse(step, 0, 'house'));
+			const lit = first + (was < 2 ? pour * 0.5 : 0);
+			if (house === 3) for (let i = 1; i <= HOUSE_LIGHTS; i++) at(lit + (i - 1) * LIGHT_GAP_S, () => built?.mendHouse(3, i, i < HOUSE_LIGHTS ? null : next));
+			at(works.length ? works[works.length - 1]!.at - clock : first, () => light(given));
+		} else {
+			// One post after another, the first with the first coin.
+			const price = nextProject(0)!.needs;
+			const posts = VILLAGE_PROJECTS.find(({ id }) => id === 'lamps')!.steps.map((s) => price + s).filter((s) => s > before && s <= given);
+			posts.forEach((coins, i) => at(first + (pour * i) / posts.length, () => light(coins)));
+			at(first + pour, () => built?.mendHouse(3, HOUSE_LIGHTS, next));
+		}
 		works.sort((a, b) => a.at - b.at);
 	}
 

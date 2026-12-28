@@ -33,11 +33,21 @@ export function projectStep(given: number, project: VillageProjectId): number {
 	return 0;
 }
 
-/** One press: from the bank to the project standing unfinished, never more than it needs. Returns the coins given. */
+/** An heir gives to one project, as often as it needs (#749). True once theirs is done: the next one waits for the next heir. */
+export function gaveTheirs({ given, gaveTo, generation }: KingdomSave): boolean {
+	return gaveTo?.generation === generation && nextProject(given ?? 0)?.id !== gaveTo.project;
+}
+
+/** What one press gives: all the bank holds, never more than the project standing unfinished needs. */
+export function gift(save: KingdomSave): number {
+	return gaveTheirs(save) ? 0 : Math.min(save.bank, nextProject(save.given ?? 0)?.needs ?? 0);
+}
+
+/** One press: from the bank to the village. Returns the coins given. */
 export function give(save: KingdomSave): number {
-	const next = nextProject(save.given ?? 0);
-	const amount = Math.min(save.bank, next?.needs ?? 0);
+	const amount = gift(save);
 	if (amount <= 0) return 0;
+	save.gaveTo = { project: nextProject(save.given ?? 0)!.id, generation: save.generation };
 	save.bank -= amount;
 	save.given = (save.given ?? 0) + amount;
 	return amount;

@@ -78,6 +78,8 @@ export interface Interactable {
 	radius: number;
 	/** Short string-table key for a prompt, e.g. `prompt.open`. */
 	prompt: string;
+	/** Fills the `{tokens}` in the prompt's line. */
+	promptParams?: Record<string, string | number>;
 	/** Show the prompt's verb beside the key cap, for things a stranger wouldn't guess (the bank). Wordless otherwise. */
 	labelled?: boolean;
 	/** Whether it can be used right now. */
@@ -154,6 +156,11 @@ export class Entities {
 	stopAtDoors: ((from: Vec2, to: Vec2) => Vec2) | null = null;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
+
+	/** An enemy in the heir's room is up and about. */
+	foeUp(): boolean {
+		return this.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === this.currentRoomId && d.health > 0 && (d.awake?.() ?? true));
+	}
 }
 
 /**

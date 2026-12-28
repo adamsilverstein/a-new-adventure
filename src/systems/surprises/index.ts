@@ -2,7 +2,7 @@ import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
-import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, landInSight, type Ambusher } from '../world/rooms';
+import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, isFirstLook, landInSight, type Ambusher } from '../world/rooms';
 import { SURPRISE, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 import { createStage, type Stage } from './stage';
 import { RUNAWAY_STRINGS, createRunaway } from './runaway';
@@ -137,7 +137,9 @@ export function createSurprisesSystem(): GameSystem {
 
 	/** The dread: birds go up, the grass leans in, eyes open in the hedge and the edges darken. */
 	function spring(roomId: RoomId): void {
-		ambush = { roomId, level: dangerLevel(ctx.kingdom.get()), wave: 0, wait: 0, next: [], from: null, shut: false, age: 0, flown: false, alone: 0 };
+		const level = dangerLevel(ctx.kingdom.get());
+		// A first look at the river brings the waves a new family gets.
+		ambush = { roomId, level: isFirstLook(ROOMS[roomId]!.area, level) ? 0 : level, wave: 0, wait: 0, next: [], from: null, shut: false, age: 0, flown: false, alone: 0 };
 		lurk(ambush, SURPRISE.dread);
 		stage?.dim(true);
 		ctx.bus.emit('surprise:warned', { event: 'ambush', roomId, seconds: SURPRISE.dread });

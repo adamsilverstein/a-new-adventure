@@ -5,7 +5,7 @@ import { lyingRelics, type Relic } from '@core/kingdom';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId, Vec3 } from '@core/types';
-import { give, nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
+import { gaveTheirs, gift, give, nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
 import { GIVE_SPOTS, PATH_POSTS, ROOMS, START_ROOM, type PropDef } from '../world/rooms';
 import { CoinField, type SpawnOptions, type Stretch } from './coins';
 import { addRelic, canSpend, clampToRoom, overThrown, relicFromCarried, relicPayout, spillAmount, splitValue, uniqueRelicId, type Carried } from './rules';
@@ -20,7 +20,7 @@ import {
 	SPILL,
 	enemyLoot,
 } from './tuning';
-import { BankFx, FloatText, PouchSack, RelicMarker } from './visuals';
+import { BankFx, FLIGHT_S, FloatText, PouchSack, RelicMarker } from './visuals';
 
 /** Prop by id in any state of a room: ids are unique across states, so a smashed id maps back whatever the state. */
 function findProp(roomId: RoomId, propId: string): PropDef | undefined {
@@ -85,6 +85,8 @@ export function createLootSystem(): GameSystem {
 
 	/** A fight with a guardian is on. */
 	let bossFight = false;
+	/** The line over the heir about coins knocked out. */
+	let spillLine: HTMLElement | null = null;
 
 	function drop(sourceId: string, value: number, position: Vec3, opts?: SpawnOptions): string | null {
 		const amount = Math.floor(value);
@@ -136,7 +138,7 @@ export function createLootSystem(): GameSystem {
 		const post = PATH_POSTS[Math.min(projectStep(ctx.kingdom.get().given ?? 0, 'lamps'), PATH_POSTS.length - 1)]!;
 		const to = project === 'house' ? { x: spot.x, y: 2.6, z: spot.z - 0.8 } : { x: post.x, y: 1.2, z: post.z };
 		const landMs = bankFx.stream({ x: bankSpot.x, y: 0.9, z: bankSpot.z }, to, Math.min(amount, BANK_STREAM_MAX));
-		ctx.bus.emit('village:given', { amount, given: ctx.kingdom.get().given ?? 0, landMs });
+		ctx.bus.emit('village:given', { amount, given: ctx.kingdom.get().given ?? 0, firstMs: FLIGHT_S * 1000, landMs });
 		ctx.bus.emit('fx:rumble', { strong: 0.15, weak: 0.5, durationMs: 220 });
 	}
 
@@ -170,9 +172,14 @@ export function createLootSystem(): GameSystem {
 				id: `${id}:give-${project}`,
 				roomId: id,
 				radius: GIVE_RADIUS,
-				/** With nothing banked it says what is wanted instead. */
+				/** The coins it takes; with nothing banked, what is wanted; once this heir's project is done, whose turn it is. */
 				get prompt() {
-					return `prompt.give.${project}${ctx.kingdom.get().bank > 0 ? '' : '.none'}`;
+					const save = ctx.kingdom.get();
+					if (gaveTheirs(save)) return 'prompt.give.next';
+					return `prompt.give.${project}${save.bank > 0 ? '' : '.none'}`;
+				},
+				get promptParams() {
+					return { coins: gift(ctx.kingdom.get()) };
 				},
 				labelled: true,
 				position: () => at,
@@ -468,8 +475,11 @@ export function createLootSystem(): GameSystem {
 					// Say so, so a stranger knows the coins on the floor are theirs to pick back up (#215).
 					// The river's wave throws them up beside the heir: no time to read, and nothing to look for.
 					if (sourceId.startsWith('ebb:')) return;
-					// In a boss fight the line lay over its next move, so hud/ says it beside the pouch.
-					if (!bossFight) floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
+					// In a fight the line lay over the next blow, so hud/ says it beside the pouch (#709).
+					if (bossFight || ctx.entities.foeUp()) return;
+					// One line at a time: a second hit's takes the place of the first's.
+					floats.drop(spillLine);
+					spillLine = floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
 				}),
 				c.bus.on('player:died', ({ position, roomId: room }) => {
 					heirDown = true;

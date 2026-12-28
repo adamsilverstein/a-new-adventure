@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideHeir, sitsOn, bottomBand, keepClear, PIN_EDGE, PIN_GAP, pinPoint, spreadPins } from './tell-pins';
+import { besideHeir, sitsOn, bottomBand, keepClear, nextClear, PIN_EDGE, PIN_GAP, pinPoint, spreadPins } from './tell-pins';
 
 describe('pinPoint', () => {
 	it('hides the pin while the tell is on screen', () => {
@@ -168,5 +168,17 @@ describe('besideHeir (#702)', () => {
 	it('takes the far side when the near one is taken, and goes when both are', () => {
 		expect(besideHeir({ x: 0.01, y: -0.5 }, heir, half, 0, (p) => p.x < 0)!.side).toBe(-1);
 		expect(besideHeir({ x: 0.01, y: -0.5 }, heir, half, 0, () => false)).toBeNull();
+	});
+
+	it('takes a pin the edge puts a rounding error past it', () => {
+		expect(besideHeir({ x: 0.01, y: 0.7400000000000001 }, { x0: -0.1, x1: 0.1, y0: 0.5, y1: 0.9 }, half, 0, free)).not.toBeNull();
+	});
+});
+
+describe('nextClear', () => {
+	it('takes the nearest clear spot on the edge, round the corner if need be, and null when there is none', () => {
+		expect(nextClear({ x: 0, y: PIN_EDGE.y }, 0.5, 2, (p) => p.x > 0.3)).toMatchObject({ x: expect.closeTo(0.32, 1), y: PIN_EDGE.y });
+		expect(nextClear({ x: 0.8, y: PIN_EDGE.y }, 0.5, 2, (p) => p.y < 0.6)).toMatchObject({ x: PIN_EDGE.x, y: expect.closeTo(0.59, 1) });
+		expect(nextClear({ x: 0, y: 0.7 }, 0.5, 2, () => false)).toBeNull();
 	});
 });

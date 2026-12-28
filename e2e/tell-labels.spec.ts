@@ -425,8 +425,10 @@ for (const textScale of [1, 2]) {
 					const V = cam.position.clone();
 					const p = o.getWorldPosition(V.clone()).applyMatrix4(cam.matrixWorldInverse);
 					const e = cam.projectionMatrix.elements;
-					const [x, y] = [(p.x * e[0]) / -p.z, ((p.y + o.scale.y * (0.5 - o.center.y)) * e[5]) / -p.z];
-					const [hw, hh] = [(o.scale.x * e[0]) / -p.z / 2, (o.scale.y * e[5]) / -p.z / 2];
+					// A pin's words are drawn larger with their pin.
+					const size = o.getWorldScale(V.clone());
+					const [x, y] = [(p.x * e[0]) / -p.z, ((p.y + size.y * (0.5 - o.center.y)) * e[5]) / -p.z];
+					const [hw, hh] = [(size.x * e[0]) / -p.z / 2, (size.y * e[5]) / -p.z / 2];
 					out.push({ text: o.userData.caption ?? 'relic', height: hh * 320 * (relic ? 0.26 / 0.99 : 0.5), inside: Math.abs(x) + hw <= 1.001 && Math.abs(y) + hh <= 1.001 });
 				});
 			};

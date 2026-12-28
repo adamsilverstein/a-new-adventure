@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { bankSteps, layShore, type Shore } from '@art/kit/living/shore';
 import { BRIDGE_WATER_DEPTH } from '@art/kit/river/index';
 import { finish } from '@art/kit/living/field';
@@ -8,6 +10,7 @@ import type { Rect } from './geometry';
 import { prepareGround } from './living';
 import { FALL_MARGIN } from './pits';
 import { ROOMS } from './rooms';
+import outlines from './shore-outlines.json';
 import type { RoomStateId } from '@core/types';
 
 /** Every outdoor room in every state it can be in, with its drawn edges. */
@@ -23,6 +26,14 @@ const rooms = Object.values(ROOMS).flatMap((def) =>
 const within = (r: Rect, x: number, z: number) => Math.min(r.w / 2 - Math.abs(x - r.x), r.d / 2 - Math.abs(z - r.z));
 
 const lay = (s: Shore, def: { size: { width: number; depth: number } }, seed: number) => layShore(s, def.size.width, def.size.depth, seed);
+
+const digest = (of: unknown) => createHash('sha1').update(JSON.stringify(of)).digest('hex').slice(0, 12);
+
+/**
+ * The drawn outline of every opening before small pools got a rule of their own, by how the opening is laid out.
+ * After changing the shores on purpose, record them again: `RECORD_SHORES=1 npx vitest run src/systems/world/shore.test.ts`.
+ */
+const recorded: Record<string, string> = outlines;
 
 describe('drawn edges of water and pits (#639)', () => {
 	it('never draws ground where the heir would fall', () => {
@@ -55,22 +66,38 @@ describe('drawn edges of water and pits (#639)', () => {
 		expect(wrong).toEqual([]);
 	});
 
-	it('never closes an opening over, however small it is', () => {
-		const closed: string[] = [];
+	it('draws a small pool, and shapes nothing else differently for it (#785)', () => {
+		const pools = new Map<string, number>();
+		const moved: string[] = [];
+		let compared = 0;
 		for (const { name, def, input } of rooms) {
 			for (const [n, s] of input.shores.entries()) {
-				const { caps } = lay(s, def, input.seed + n * 101);
-				for (const r of s.area) {
+				const seed = input.seed + n * 101;
+				const small = s.kind === 'ford' ? s.area.filter((r) => Math.max(r.w, r.d) < 2) : [];
+				const { caps } = lay(s, def, seed);
+				const middle = ({ at: [ax, az, bx, bz, cx, cz] }: (typeof caps)[number]) => [(ax + bx + cx) / 3, (az + bz + cz) / 3] as const;
+				for (const r of small) {
 					let ground = 0;
-					for (const { at: [ax, az, bx, bz, cx, cz] } of caps) {
-						if (within(r, (ax + bx + cx) / 3, (az + bz + cz) / 3) > 0) ground += Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2;
+					for (const cap of caps) {
+						const [ax, az, bx, bz, cx, cz] = cap.at;
+						if (within(r, ...middle(cap)) > 0) ground += Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2;
 					}
-					const share = ground / (r.w * r.d);
-					if (share > 0.65) closed.push(`${name}: ${(share * 100).toFixed(0)}% of the ${s.kind} at ${r.x}, ${r.z}`);
+					pools.set(`${name} at ${r.x}, ${r.z}`, ground / (r.w * r.d));
 				}
+				// Only an opening that is still laid out as it was when the outlines were recorded can be compared.
+				const laid = digest([s, def.size, seed]);
+				const drawn = digest(caps.filter((c) => !small.some((r) => within(r, ...middle(c)) > 0)).map((c) => [c.over, ...c.at.map((v) => v.toFixed(3))]));
+				if (process.env.RECORD_SHORES) recorded[laid] = drawn;
+				if (!(laid in recorded)) continue;
+				compared++;
+				if (recorded[laid] !== drawn) moved.push(`${name} ${s.kind} ${n}`);
 			}
 		}
-		expect(closed).toEqual([]);
+		if (process.env.RECORD_SHORES) writeFileSync(new URL('./shore-outlines.json', import.meta.url), `${JSON.stringify(recorded, null, '\t')}\n`);
+		expect(pools.size).toBeGreaterThan(0);
+		for (const [pool, ground] of pools) expect(ground, pool).toBeLessThan(0.5);
+		expect(moved).toEqual([]);
+		expect(compared).toBeGreaterThan(40);
 	});
 
 	it('takes every bank of deep water down past the lowest water, under the bridge', () => {

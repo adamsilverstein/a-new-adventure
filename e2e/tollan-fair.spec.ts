@@ -81,3 +81,22 @@ test('three turned blows bring the hint once, and he is as hurt when the heir co
 	await strike(2);
 	expect(await page.evaluate(() => (window.__game as Hook).hud.teach.mode)).not.toBe('club');
 });
+
+test('the third turned blow brings the hint even with the controls still up', async ({ page }) => {
+	await meet(page, 'tollan-hint-controls');
+	// In one go, so the controls can't run out of time between the blows.
+	const seen = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		g.ctx.entities.player.teleport({ x: 6, y: 0, z: 12.2 });
+		return [1, 2, 3].map(() => {
+			const { x, z } = g.guardian!;
+			g.do('healPlayer', 3);
+			const before = g.hud.teach.mode;
+			g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1.5 }, direction: { x: 0, y: 0, z: -1 }, radius: 1.2, damage: 2, knockback: 0 });
+			g.step(60);
+			return [before, g.hud.teach.mode];
+		});
+	});
+	expect(seen).toEqual([['controls', 'controls'], ['controls', 'controls'], ['controls', 'club']]);
+	await expect.poll(() => page.evaluate(() => (window.__game as Hook).hud.teach.text)).toMatch(/Wait for his club to stick, then strike\.$/);
+});

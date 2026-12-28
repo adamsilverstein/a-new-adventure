@@ -14,28 +14,36 @@ const STOPS = 40;
 
 const NONE: Vec2 = { x: 0, z: 0 };
 
+/** How well a point is seen with the picture moved by `lean`: 0 hidden, 1 only behind a line at the foot of the screen, 2 clear. */
+export type Seen = (p: Vec2, lean: Vec2) => 0 | 1 | 2;
+
 /**
  * The least the picture has to move for all of `points` to be in the clear, and where that can't be, for as many as can,
- * the first of them, the heir, before all others.
- * `clear` says whether a point is, with the picture moved that far. `now` is kept while it does and is still needed.
+ * the first of them, the heir, before all others. Only between equals does it count who is behind a line.
+ * `now` is kept while it does and is still needed.
  */
-export function leanFor(points: readonly Vec2[], clear: (p: Vec2, lean: Vec2) => boolean, now: Vec2 = NONE): Vec2 {
-	const count = (lean: Vec2) => points.reduce((n, p, i) => n + (clear(p, lean) ? (i ? 1 : points.length) : 0), 0);
-	const all = points.length * 2 - 1;
+export function leanFor(points: readonly Vec2[], seen: Seen, now: Vec2 = NONE): Vec2 {
+	const n = points.length;
+	const worth = (lean: Vec2) =>
+		points.reduce((sum, p, i) => {
+			const s = seen(p, lean);
+			return sum + (s ? (i ? 1 : n) * (n + 1) : 0) + (s === 2 ? 1 : 0);
+		}, 0);
+	const all = (2 * n - 1) * (n + 1) + n;
 	let best = NONE;
-	let most = count(NONE);
+	let most = worth(NONE);
 	if (most === all) return NONE;
-	const kept = count(now);
+	const kept = worth(now);
 	if (kept === all) return now;
 	for (let r = STEP; r <= MOST; r += STEP) {
 		for (let i = 0; i < WAYS; i++) {
 			const a = (i / WAYS) * Math.PI * 2;
 			const lean = { x: Math.cos(a) * r, z: Math.sin(a) * r };
-			const n = count(lean);
-			if (n <= most) continue;
-			most = n;
+			const w = worth(lean);
+			if (w <= most) continue;
+			most = w;
 			best = lean;
-			if (n === all) return best;
+			if (w === all) return best;
 		}
 	}
 	return kept >= most ? now : best;
@@ -49,15 +57,15 @@ export class Lean {
 	private speed: Vec2 = { x: 0, z: 0 };
 
 	/**
-	 * `clear` as in `leanFor`; it is only asked for when the picture is looked at again. `hold`: a blow is on its way,
+	 * `seen` as in `leanFor`; it is only asked for when the picture is looked at again. `hold`: a blow is on its way,
 	 * and the ground must not slide under an heir who is judging where to step.
 	 */
-	follow(points: readonly Vec2[] | null, clear: () => (p: Vec2, lean: Vec2) => boolean, dt: number, hold = false): Vec2 {
+	follow(points: readonly Vec2[] | null, seen: () => Seen, dt: number, hold = false): Vec2 {
 		this.wait -= dt;
 		if (!points) this.want = NONE;
 		else if (this.wait <= 0) {
 			this.wait = EVERY;
-			this.want = leanFor(points, clear(), this.want);
+			this.want = leanFor(points, seen(), this.want);
 		}
 		const { now, speed, want } = this;
 		const [x, z] = hold ? [0, 0] : [(want.x - now.x) * RATE, (want.z - now.z) * RATE];

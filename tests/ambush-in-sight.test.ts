@@ -71,7 +71,7 @@ describe('an ambush on a phone (#710)', () => {
 						if (free < CROWDED) {
 							hemmed += out.length;
 							// Then the picture moves aside for them (#842).
-							const lean = leanFor([near, ...landing], (p, by) => later({ x: p.x - by.x, z: p.z - by.z }));
+							const lean = leanFor([near, ...landing], (p, by) => (later({ x: p.x - by.x, z: p.z - by.z }) ? 2 : 0));
 							const aside = viewOf(size, room, near, lean).body;
 							hidden += landing.filter((e) => !aside(e)).length;
 						}

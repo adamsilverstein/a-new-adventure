@@ -1,7 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { PlayerHandle } from '@core/entities';
 import { prefersReducedMotion } from '@core/motion';
-import { bodyClear, clearNow } from '@core/in-the-clear';
+import { bodyClear, clearNow, LINES } from '@core/in-the-clear';
 import type { Vec2 } from '@core/types';
 import { type Group, Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
@@ -139,9 +139,13 @@ export function createCameraSystem(): GameSystem {
 			const struck = lean.moving(seen) && ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.windingUp?.());
 			const aside = lean.follow(seen && [player.position, ...seen], () => {
 				const sees = clearNow(ctx.camera, ctx.overlay);
+				const unsaid = clearNow(ctx.camera, ctx.overlay, LINES);
 				// The picture may still be on its way to where it rests. Moving it one way is moving everything the other.
 				const [dx, dz] = [shown.x - x, shown.z - z];
-				return (p, by) => bodyClear(sees, p.x + dx - by.x, p.z + dz - by.z);
+				return (p, by) => {
+					const [px, pz] = [p.x + dx - by.x, p.z + dz - by.z];
+					return !bodyClear(sees, px, pz) ? 0 : bodyClear(unsaid, px, pz) ? 2 : 1;
+				};
 			}, realDt, struck);
 			return desired.set(x + aside.x, RIG.distance, z + aside.z);
 		}

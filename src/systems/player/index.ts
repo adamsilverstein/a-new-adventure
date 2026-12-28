@@ -302,13 +302,16 @@ export function createPlayerSystem(): GameSystem {
 			for (const e of ['surprise:warned', 'surprise:started'] as const) c.bus.on(e, () => (surprised = true));
 			for (const e of ['surprise:called-off', 'surprise:ended'] as const) c.bus.on(e, () => (surprised = false));
 
-			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it, and one ending ':row' sits them at the oars.
-			c.bus.on('cinematic:started', ({ id }) => {
-				cinematic = id;
+			const stop = () => {
 				motor.reset();
 				stride.stop();
 				handle.velocity.set(0, 0, 0);
 				handle.dashing = false;
+			};
+			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it, and one ending ':row' sits them at the oars.
+			c.bus.on('cinematic:started', ({ id }) => {
+				cinematic = id;
+				stop();
 				visual.kneeling = id.endsWith(':kneel');
 				visual.rowing = id.endsWith(':row');
 			});
@@ -318,7 +321,11 @@ export function createPlayerSystem(): GameSystem {
 				visual.kneeling = visual.rowing = false;
 			});
 			// hud/ shows the card on generation:started and ends it with intro:finished, or at once with ?skipIntro=1 (as in touch/).
-			c.bus.on('generation:started', () => (card = !c.options.skipIntro));
+			// The motor isn't stepped under the card, so a dash left in it would carry on after (#775).
+			c.bus.on('generation:started', () => {
+				card = !c.options.skipIntro;
+				if (card) stop();
+			});
 			c.bus.on('intro:finished', () => (card = false));
 			c.bus.on('run:continue', () => (card = false));
 			c.bus.on('kingdom:reset', () => {

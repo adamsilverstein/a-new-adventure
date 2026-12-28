@@ -60,7 +60,7 @@ test('the seal leads to the fire: one press to the last picture, a second home, 
 	await expect(line(page)).toHaveText('The river seal is broken. That evening, Della told it from the beginning.');
 	await after(page, 1);
 	await page.keyboard.press('KeyE');
-	await expect(line(page)).toContainText('3 heirs, one fire.');
+	await expect(line(page)).toContainText('Three heirs, one fire.');
 	expect(await phase(page)).toBe('telling');
 	await after(page, (await game(page, (g) => g.home.closeAt!)) + 1);
 	await page.keyboard.press('KeyE');

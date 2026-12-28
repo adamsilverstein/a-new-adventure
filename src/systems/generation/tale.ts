@@ -80,6 +80,9 @@ export interface TalePlan {
 	seconds: number;
 }
 
+/** A number to begin a sentence with: a word up to twelve. */
+const inWords = (n: number): string => (`tale.count.${n}` in TALE_STRINGS ? t(`tale.count.${n}`) : String(n));
+
 export function planTale(tale: readonly Deed[]): TalePlan {
 	const teller = tale.at(-1)!.vars.heir!;
 	const older = Math.max(0, tale.length - TOLD);
@@ -101,7 +104,7 @@ export function planTale(tale: readonly Deed[]): TalePlan {
 		for (let n = 0; n < group.heirs; n++) comes.push(at + Math.min(STAGGER_S, pageS / group.heirs) * n);
 	});
 	const closeAt = OPEN_S + groups.length * pageS;
-	pages.push({ at: closeAt, text: t(tale.length === 1 ? 'tale.close.one' : 'tale.close', { count: tale.length }) });
+	pages.push({ at: closeAt, text: t(tale.length === 1 ? 'tale.close.one' : 'tale.close', { count: inWords(tale.length) }) });
 	return { pages, comes: comes.slice(0, -1), closeAt, seconds: closeAt + CLOSE_S };
 }
 
@@ -135,5 +138,16 @@ export const TALE_STRINGS: Record<string, string> = {
 	'tale.fell.short': '{heir} reached the {room}.',
 	'tale.set-out': '{heir} set out.',
 	'tale.close': '{count} heirs, one fire. The castle gate is still shut. That is a tale for another evening.',
+	'tale.count.2': 'Two',
+	'tale.count.3': 'Three',
+	'tale.count.4': 'Four',
+	'tale.count.5': 'Five',
+	'tale.count.6': 'Six',
+	'tale.count.7': 'Seven',
+	'tale.count.8': 'Eight',
+	'tale.count.9': 'Nine',
+	'tale.count.10': 'Ten',
+	'tale.count.11': 'Eleven',
+	'tale.count.12': 'Twelve',
 	'tale.close.one': 'One heir, one fire. The castle gate is still shut. That is a tale for another evening.',
 };

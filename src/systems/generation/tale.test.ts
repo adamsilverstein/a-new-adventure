@@ -185,7 +185,7 @@ describe('the tale', () => {
 		expect(plan.comes).toHaveLength(n - 1);
 		expect(plan.comes).toEqual([...plan.comes].sort((a, b) => a - b));
 		expect(plan.seconds).toBeLessThanOrEqual(45.001);
-		expect(plan.pages.at(-1)!.text).toContain(n === 1 ? 'One heir, one fire.' : `${n} heirs, one fire.`);
+		expect(plan.pages.at(-1)!.text).toContain(`${{ 1: 'One heir', 2: 'Two heirs', 8: 'Eight heirs', 10: 'Ten heirs', 11: 'Eleven heirs' }[n] ?? `${n} heirs`}, one fire.`);
 	});
 
 	it('never calls the village square a room somebody saw first', () => {

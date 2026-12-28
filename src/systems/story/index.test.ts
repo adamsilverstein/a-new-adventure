@@ -47,6 +47,21 @@ describe('story system', () => {
 		expect(s.of('bark:show')[0]).toMatchObject({ channel: 'chronicle', speaker: null, position: null, text: expect.stringContaining('Aldric') });
 	});
 
+	it('holds the line for the village back a few seconds after the fireside tale (#803)', () => {
+		const s = setup(undefined, [{ id: 'hello', channel: 'place', when: { here: 'village' }, line: 'story.chronicle.once-upon' }]);
+		const enter = () => s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		s.bus.emit('cinematic:started', { id: 'home-telling' });
+		enter();
+		s.bus.emit('cinematic:ended', { id: 'home-telling' });
+		s.system.update!(4.9);
+		expect(s.of('storylet:fired')).toHaveLength(0);
+		s.system.update!(0.2);
+		s.system.update!(10);
+		expect(s.of('storylet:fired')).toHaveLength(1);
+		enter();
+		expect(s.of('storylet:fired')).toHaveLength(2);
+	});
+
 	it('tells where the last heir fell on the next generation card', () => {
 		const s = setup(fixtureStorage());
 		s.started();

@@ -10,7 +10,7 @@ type Hook = GameHook & {
 };
 
 test('a rusher chasing through bramble-path\'s divider hedge pushes through it slowly (#147)', async ({ page }) => {
-	await bootGame(page, 'brambles-slow');
+	await bootGame(page, 'brambles-slow', 'renderer=none');
 	const out = await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;
 		g.do('enterRoom', 'bramble-path');
@@ -37,7 +37,7 @@ test('a rusher chasing through bramble-path\'s divider hedge pushes through it s
 });
 
 test('a hedge broken earlier in the run no longer slows anyone after the heir comes back', async ({ page }) => {
-	await bootGame(page, 'brambles-broken');
+	await bootGame(page, 'brambles-broken', 'renderer=none');
 	const out = await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;
 		g.do('enterRoom', 'bramble-path');
@@ -73,7 +73,7 @@ test('a hedge broken earlier in the run no longer slows anyone after the heir co
 });
 
 test('an heir held up by a bramble is told to cut it, until the family has cut one (#665)', async ({ page }) => {
-	await bootGame(page, 'brambles-cut');
+	await bootGame(page, 'brambles-cut', 'renderer=none');
 	type Hud = Hook & { hud: { interact: string | null }; move(x: number, y: number): void };
 	const hint = () => page.evaluate(() => (window.__game as unknown as Hud).hud.interact);
 	/** Walk up the lane to Ember hollow's north way out, as far as the brambles let the heir. */

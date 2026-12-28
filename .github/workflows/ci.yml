@@ -19,6 +19,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        # Seconds, as a rule, but GitHub's download has hung for half an hour.
+        timeout-minutes: 5
+        with:
+          # Everything but the pictures for PR texts, which are most of the repo. Nothing here reads them.
+          sparse-checkout: |
+            /*
+            !/docs/pr-media/
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -29,6 +37,8 @@ jobs:
       - run: npm test
       # Every browser test in exactly one shard.
       - run: npm run shards
+      # The review sheets say what the game says.
+      - run: npm run review-sheet -- --check
       - run: npm run build
 
   # The Playwright image to run e2e in, at the version package-lock.json pins, so the image's browser is
@@ -41,6 +51,7 @@ jobs:
       image: ${{ steps.version.outputs.image }}
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           sparse-checkout: package-lock.json
           sparse-checkout-cone-mode: false
@@ -78,6 +89,12 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 5
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/pr-media/
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc

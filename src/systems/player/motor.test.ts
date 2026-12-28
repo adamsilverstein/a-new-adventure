@@ -127,6 +127,19 @@ describe('HeirMotor', () => {
 		expect(m.velocity.x).toBeLessThan(DEFAULT_TUNING.runSpeed * 0.6);
 	});
 
+	it('counts as thrown until a blow is all but spent', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		expect(m.thrown).toBe(false);
+		m.push({ x: 0, z: 9 });
+		expect(m.thrown).toBe(true);
+		let steps = 0;
+		while (m.thrown && steps < 60) steps += run(m, 1).length;
+		expect(steps * DT).toBeGreaterThan(0.2);
+		expect(steps * DT).toBeLessThan(0.4);
+		// Less than the 10 cm world/ stops them short of a door.
+		expect(travelled(run(m, 60))).toBeLessThan(0.06);
+	});
+
 	it('decays knockback', () => {
 		const m = new HeirMotor({ ...DEFAULT_TUNING });
 		m.push({ x: 10, z: 0 });

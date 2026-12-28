@@ -74,7 +74,7 @@ const ELDER = witness('elder', [
 	['blade', { 'item:ancestor-blade': { gte: 1 } }, "That blade has come home. I'd know its glow anywhere."],
 	['acorn', { 'item:heartwood-acorn': { gte: 1 } }, 'Heartwood! Plant one by the house someday. Oaks remember too.'],
 	// The river (M3a).
-	['river.fell', diedRiver, '{lastHeir} fell in the {lastPlace}, far up the river. We rang the bell all the same.'],
+	['river.fell', diedRiver, '{lastHeir} fell in the {lastPlace}. Word came down with the river, and we rang the bell.'],
 	['river.flood', { riverTurn: 'flood', riverTurnPlace: { exists: true } }, 'Word came down from the river. The {riverTurnPlace} is under water now. Keep to high ground.'],
 	['river.flood-unseen', { riverTurn: 'flood', riverTurnPlace: { exists: false } }, 'The river has risen, they say. Keep to high ground past the forest, child.'],
 	['river.spared', trollSpared, 'One of ours spared the old bridge troll. It will remember that longer than I will.'],
@@ -96,7 +96,7 @@ const CHILD = witness('child', [
 	['spared', stagSpared, "Is it true the Old Stag bowed? I'm practising bowing back."],
 	['elders', { generation: { gte: 3 } }, 'My gran says {elderHeir} could jump the whole broken lane. Can you?'],
 	// The river (M3a).
-	['river.fell', diedRiver, '{lastHeir} fell in the {lastPlace}? Did they see the river first? Is it bigger than the well?'],
+	['river.fell', diedRiver, '{lastHeir} got all the way to the river! Is it really bigger than the well?'],
 	['river.troll', { 'guardian:troll:met': { gte: 1 } }, 'Is there really a troll at the bridge? Is it bigger than the shop?'],
 	['river.feather', { 'item:kingfisher-feather': { gte: 1 } }, 'A kingfisher feather! Do you dash twice now? Show me! Please?'],
 	['river.seal', { 'seal:river-seal': true }, 'Two seals broken! Is the castle next? Can I come this time?'],

@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { bootGame, expect, gotoGame, test } from './game';
+import { bootGame, expect, gotoGame, noPixels, test } from './game';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 type SetPiece = { mode: 'card' | 'chest' | null; loaded: boolean; painted: boolean };
 const setPiece = (page: Page) => page.evaluate(() => (window.__game as unknown as { setPiece: SetPiece }).setPiece);

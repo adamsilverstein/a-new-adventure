@@ -38,7 +38,7 @@ async function waitForCooldown(page: Page): Promise<void> {
 }
 
 test('Cast does nothing until the family has a spell', async ({ page }) => {
-	await bootGame(page, 'ember-none');
+	await bootGame(page, 'ember-none', 'renderer=none');
 	await page.keyboard.press('KeyQ');
 	await page.evaluate(() => window.__game!.step(10));
 	expect(await count(page, 'player:cast')).toBe(0);
@@ -46,7 +46,7 @@ test('Cast does nothing until the family has a spell', async ({ page }) => {
 });
 
 test('Ember smashes pots, burns a bramble and hurts an enemy; a press inside the cooldown does nothing', async ({ page }) => {
-	await bootGame(page, 'ember-cast');
+	await bootGame(page, 'ember-cast', 'renderer=none');
 	await openEmberChest(page);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor'));
 
@@ -91,7 +91,7 @@ test('Ember smashes pots, burns a bramble and hurts an enemy; a press inside the
 });
 
 test('the shrine grants once per generation, and stack 2 when it offers an item the family has', async ({ page }) => {
-	await bootGame(page, 'ember-shrine');
+	await bootGame(page, 'ember-shrine', 'renderer=none');
 	const shrine = () => game(page, (g) => g.ctx.bus.emit('chest:opened', { chestId: 'shrine', kind: 'shrine', roomId: 'mushroom-ring', position: { x: 0, y: 0, z: 0 } }));
 	const grants = () => game(page, (g) => g.ctx.bus.log.filter((e) => e.type === 'item:granted' && e.payload.source === 'shrine').map((e) => e.payload));
 
@@ -116,7 +116,7 @@ test('the shrine grants once per generation, and stack 2 when it offers an item 
 });
 
 test('an Ember burn leaves a scorch the next heir still finds', async ({ page }) => {
-	await bootGame(page, 'ember-scorch');
+	await bootGame(page, 'ember-scorch', 'renderer=none');
 	await openEmberChest(page);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor'));
 	await place(page, -5, 0);
@@ -130,7 +130,7 @@ test('an Ember burn leaves a scorch the next heir still finds', async ({ page })
 	await page.evaluate(() => window.__game!.do('nextGeneration'));
 	await page.evaluate(() => window.__game!.do('continueRun'));
 	await page.waitForFunction(() => window.__game!.generation === 2);
-	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=ember-scorch');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=ember-scorch&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true);
 	expect(await scorches()).toBe(before);
 });

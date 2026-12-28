@@ -109,6 +109,10 @@ const PAINT = /* glsl */ `
 	vec2 g = abs(fract(spot) - 0.5);
 	float wink = pow(max(0.0, sin(seedOf * 60.0 + t * (0.8 + seedOf) + cameraPosition.x * 1.7)), 6.0);
 	float fleck = step(0.6, seedOf) * bedCrisp(0.42 * wink - g.x * 0.8 - g.y * 2.2) * wet * (1.0 - pool * 0.5);
+	#ifdef ATM_AIR
+		// The river's blue light makes mud look like water: this takes the blue back out of it.
+		if (atmOn > 0.5) diffuseColor.rgb *= vec3(0.86, 0.76, 0.62);
+	#endif
 `;
 
 let material: MeshStandardMaterial | null = null;

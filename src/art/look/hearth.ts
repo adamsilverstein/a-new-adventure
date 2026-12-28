@@ -344,8 +344,9 @@ export interface TellingStage {
 const PLACES = [
 	[0.72, -0.72], [-1.72, -0.95], [1.2, -0.4], [-2.2, -0.5], [1.68, -0.78], [-2.72, -0.95], [2.14, -0.36], [2.62, -0.82],
 ] as const;
-/** Seconds from out of the picture to a place. */
-const WALK_S = 1.9;
+/** Seconds from out of the picture to a place, and how much of it comes before the heir's line. */
+const WALK_S = 1.6;
+const EARLY_S = 0.8;
 
 /** The same room as `buildHearth`: the heir who tells it in the chair, and one after another the family comes into the light. */
 export function buildTelling({ teller, family, comes, seconds, still }: TellingPeople): TellingStage {
@@ -366,6 +367,9 @@ export function buildTelling({ teller, family, comes, seconds, still }: TellingP
 	moon.position.set(-4, 3, 1.5);
 	scene.add(glow, fill, moon, new HemisphereLight(0x6a5c88, 0x7a4a30, 0.9));
 	const camera = new PerspectiveCamera(30, 16 / 9, 0.1, 40);
+
+	/** How wide a picture has to be for everyone to be in it whole: a larger family stands further out. */
+	const wide = family.length > 4 ? 2.1 : 1.55;
 
 	const sit = (s: number) => {
 		told.pose('idle', 0);
@@ -395,8 +399,8 @@ export function buildTelling({ teller, family, comes, seconds, still }: TellingP
 			kin.forEach((k, i) => {
 				const [x, z] = PLACES[i % PLACES.length]!;
 				const leaves = comes[i + PLACES.length];
-				const come = still ? Number(at >= comes[i]!) : over(at, comes[i]!, comes[i]! + WALK_S);
-				const go = leaves === undefined ? 0 : still ? Number(at >= leaves) : over(at, leaves - WALK_S, leaves);
+				const come = still ? Number(at >= comes[i]!) : over(at, comes[i]! - EARLY_S, comes[i]! - EARLY_S + WALK_S);
+				const go = leaves === undefined ? 0 : still ? Number(at >= leaves) : over(at, leaves - EARLY_S - WALK_S, leaves - EARLY_S);
 				const here = come * (1 - go);
 				k.group.visible = here > 0;
 				if (!k.group.visible) return;
@@ -411,7 +415,7 @@ export function buildTelling({ teller, family, comes, seconds, still }: TellingP
 			fire.flicker(s);
 			glow.intensity = still ? GLOW : GLOW * (1 + 0.09 * Math.sin(s * 8.3) + 0.06 * Math.sin(s * 13.1));
 			const push = still ? 1 : over(at, 0, seconds);
-			camera.position.set(0.1, 1.36, (5.1 - 0.35 * push) * Math.max(1, 1.55 / aspect));
+			camera.position.set(0.1, 1.36, (5.1 - 0.35 * push) * Math.max(1, wide / aspect));
 			camera.lookAt(0.02, 0.84, -0.6);
 			camera.aspect = aspect;
 			camera.updateProjectionMatrix();

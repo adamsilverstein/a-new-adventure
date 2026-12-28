@@ -24,6 +24,7 @@ const STRINGS: Record<string, string> = {
 	'item.heartwood-acorn.desc': 'Adds half a heart.',
 	'item.ancestor-blade.desc': 'Your sword hits harder.',
 	'prompt.shrine': 'Receive',
+	'prompt.rest': 'Rest',
 };
 
 /**
@@ -55,7 +56,9 @@ const RIVER_ITEM_STRINGS: Record<string, string> = {
 };
 
 /** How close the heir must stand to a shrine to use it. */
-const SHRINE_REACH = 1.6;
+const SHRINE_REACH = 2;
+/** Rooms whose shrine is the rest before a guardian (#806), and the hearts it gives each heir, once. */
+const RESTS: Readonly<Record<RoomId, number>> = { 'mushroom-ring': 1 };
 /** Frames the first cast's shapes are drawn at no size for, in a new room: as enemies/ and juice/ do. */
 const WARM_FRAMES = 4;
 
@@ -71,6 +74,8 @@ interface ShrineSlice {
 interface MagicSlice extends ShrineSlice {
 	/** Optional: M2 saves lack it. */
 	river?: ShrineSlice;
+	/** The last generation that rested in each room of `RESTS`. */
+	rested?: Record<RoomId, number>;
 }
 
 interface LiveBolt {
@@ -119,6 +124,20 @@ export function createMagicSystem(): GameSystem {
 	const poolOf = (room: RoomId): ShrinePool => shrinePoolFor(ROOMS[room]?.area);
 	const shrineTaken = (pool: ShrinePool = 'forest') => (shrineSlice(pool).taken ?? []).includes(ctx.kingdom.get().generation);
 
+	/** Whether a rest here would do the heir good, and is still theirs to take. */
+	function restWaits(room: RoomId): boolean {
+		const heir = ctx.entities.damageables.get('player');
+		return room in RESTS && !!heir && heir.health > 0 && heir.health < heir.maxHealth && slice.rested?.[room] !== ctx.kingdom.get().generation;
+	}
+
+	/** Kept for later by an heir with nothing to mend. */
+	function rest(room: RoomId): void {
+		if (!restWaits(room)) return;
+		(slice.rested ??= {})[room] = ctx.kingdom.get().generation;
+		ctx.bus.emit('heal:request', { amount: RESTS[room]!, sourceId: `shrine:${room}` });
+		ctx.kingdom.save();
+	}
+
 	/** world/ builds the shrine's plinth; magic/ makes it usable, since it owns the offer. */
 	function registerShrines(room: RoomId, stateId: string): void {
 		for (const off of shrines) off();
@@ -134,9 +153,13 @@ export function createMagicSystem(): GameSystem {
 					roomId: room,
 					position: () => position,
 					radius: SHRINE_REACH,
-					prompt: 'prompt.shrine',
-					enabled: () => !shrineTaken(poolOf(room)),
-					interact: () => ctx.bus.emit('chest:opened', { chestId: prop.id, kind: 'shrine', roomId: room, position }),
+					get prompt() {
+						return shrineTaken(poolOf(room)) ? 'prompt.rest' : 'prompt.shrine';
+					},
+					// In words on touch too: a bare hand by an old stone says nothing (#806).
+					labelled: true,
+					enabled: () => !shrineTaken(poolOf(room)) || restWaits(room),
+					interact: () => shrineTaken(poolOf(room)) ? rest(room) : ctx.bus.emit('chest:opened', { chestId: prop.id, kind: 'shrine', roomId: room, position }),
 				}),
 			);
 		}
@@ -150,6 +173,7 @@ export function createMagicSystem(): GameSystem {
 		if (taken.includes(generation)) return;
 		taken.push(generation);
 		grant(offerFor(generation, pool), 'shrine');
+		rest(room);
 	}
 
 	function cast(origin: Vec3, direction: Vec3): void {

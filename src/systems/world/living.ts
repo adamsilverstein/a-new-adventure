@@ -1,7 +1,8 @@
 import { type FieldLayout, finish, type GroundField, workField } from '@art/kit/living/field';
 import type { Clippings } from '@art/kit/living/clippings';
 import { grass, GRASS_SHARE } from '@art/kit/living/grass';
-import { type GroundLook, type LaidGround, layGround, livingGround } from '@art/kit/living/ground';
+import { type GroundLook, type LaidGround, layGround, livingBanks, livingGround } from '@art/kit/living/ground';
+import type { Shore, ShoreLine } from '@art/kit/living/shore';
 import { Trample } from '@art/kit/living/trample';
 import { Group } from 'three';
 import { arrivalPoint, doorPosition, type Rect } from './geometry';
@@ -20,6 +21,8 @@ export interface LivingInput {
 	seed: number;
 	/** What the floor is cut out for. */
 	cut: readonly Rect[];
+	/** How the ground gives out round each of those. */
+	shores: readonly Shore[];
 	/** A river room: its holes are water, with wet banks. */
 	wet: boolean;
 	/** Decks that aren't `plank` blocks: the troll's bridge. */
@@ -89,6 +92,10 @@ export interface Body extends Point {
 
 export interface Living {
 	group: Group;
+	/** Where the ground is drawn to end, round water and pits. */
+	shore: readonly ShoreLine[];
+	/** Shallows reaching in over deep water: corners of facets, for the river's own water. */
+	ford: Float32Array;
 	/** Once a frame: whoever is standing or moving in the grass now, the heir first. `gameDt` is game time, which slows and stops while `dt` runs on: warnings last as long as the wind-ups they are for. */
 	step(dt: number, gameDt: number, bodies: readonly Body[]): void;
 	/** A blade went round in front of `from`: mow what stands there and throw it along the swing. */
@@ -123,11 +130,11 @@ const kept = new Map<string, Groundwork>();
 export function* prepareGround(input: LivingInput): Generator<void, Groundwork> {
 	const layout = livingLayout(input);
 	// Everything it is made from, so a room whose state has changed is worked out again.
-	const key = JSON.stringify([layout, input.look, input.cut, input.sills]);
+	const key = JSON.stringify([layout, input.look, input.cut, input.shores, input.sills]);
 	let work = kept.get(key);
 	if (!work) {
 		const field = yield* workField(layout);
-		work = { field, laid: yield* layGround({ field, look: input.look, holes: input.cut, sills: input.sills }) };
+		work = { field, laid: yield* layGround({ field, look: input.look, holes: input.cut, shores: input.shores, bare: layout.clear!.map((c) => ({ x: c.x, z: c.z, w: c.r * 2, d: c.r * 2 })), sills: input.sills }) };
 	}
 	// Last used goes to the back; the front is the one to forget.
 	kept.delete(key);
@@ -144,7 +151,8 @@ export function buildLiving(input: LivingInput, clippings: Clippings | null): Li
 	const trample = new Trample(field.w, field.d);
 	const short = input.state.spawns.map((s) => ({ x: s.x, z: s.z, r: s.kind === 'guardian' ? 7 : 2.6 }));
 	const plants = grass({ field, look: input.look, trample, short });
-	group.add(floor, plants.group);
+	const banks = livingBanks(laid);
+	group.add(floor, plants.group, ...banks);
 	const warnings = new Map<string, { at: Point; left: number; r: number; follow: () => Point | null }>();
 	/** Throw up a few blades from a cell, coloured as the grass there is. */
 	const throwBlades = (x: number, z: number, dir: Point, n: number) => {
@@ -156,6 +164,8 @@ export function buildLiving(input: LivingInput, clippings: Clippings | null): Li
 	let fresh = true;
 	return {
 		group,
+		shore: laid.shore,
+		ford: laid.ford,
 		step(dt, gameDt, bodies) {
 			if (!fresh) plants.grow(GROW_MS);
 			fresh = false;
@@ -193,6 +203,7 @@ export function buildLiving(input: LivingInput, clippings: Clippings | null): Li
 		stats: () => ({ grown: plants.grown, plants: plants.count, moving: trample.moving, hidden: trample.hiddenCells, clippings: clippings?.count ?? 0 }),
 		dispose() {
 			floor.geometry.dispose();
+			for (const m of banks) m.geometry.dispose();
 			plants.dispose();
 			trample.dispose();
 		},

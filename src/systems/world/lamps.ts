@@ -1,7 +1,8 @@
 import { type HouseLights, kit, lanternAt, lanternGlass, torchFlame } from '@art/kit/index';
+import type { Pane } from '@art/kit/buildings/shapes';
 import { ATMOSPHERE } from '@art/look/atmosphere';
 import { airTime, FLAME, type Glow, LAMP } from '@art/look/air';
-import { AdditiveBlending, Color, CylinderGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry } from 'three';
+import { AdditiveBlending, Color, CylinderGeometry, Float32BufferAttribute, Group, type Material, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, RingGeometry, Vector3 } from 'three';
 import { nextProject, projectStep } from '@core/village';
 import { namedPiece } from './block-names';
 import { doorPosition, inward } from './geometry';
@@ -22,8 +23,8 @@ POOL.userData.shared = true;
 
 /** Behind the panes, softer than a flame so the glazing still shows. */
 const WINDOW_LIGHT = new MeshBasicMaterial({ color: new Color(0xffa040).multiplyScalar(1.7) });
-const PANE = new PlaneGeometry(0.66, 0.7);
-PANE.userData.shared = true;
+const HOME_PANE = new PlaneGeometry(0.66, 0.7);
+HOME_PANE.userData.shared = true;
 /** Redder than a post's lamp: it hangs on a pale wall, where white is lost. */
 const DOOR_LIGHT = new MeshBasicMaterial({ color: new Color(0xff7a18).multiplyScalar(1.4) });
 const HOUSE_LANTERN = new CylinderGeometry(0.104, 0.132, 0.31, 4);
@@ -34,7 +35,7 @@ export function homeLights({ windows, lantern }: HouseLights, lit = windows.leng
 	const group = new Group();
 	group.name = 'home-lights';
 	for (const at of windows.slice(0, lit)) {
-		const pane = new Mesh(PANE, WINDOW_LIGHT);
+		const pane = new Mesh(HOME_PANE, WINDOW_LIGHT);
 		pane.position.set(...at);
 		group.add(pane);
 	}
@@ -46,6 +47,11 @@ export function homeLights({ windows, lantern }: HouseLights, lit = windows.leng
 	return group;
 }
 
+/** A lit room behind a window: warm, and well under a flame. */
+const PANE = new PlaneGeometry();
+PANE.userData.shared = true;
+const PANE_LIGHT = new MeshBasicMaterial({ color: new Color(0xff9a3a).multiplyScalar(1.7) });
+
 export interface RoomLights {
 	/** Lantern posts and campfire flames: only to look at, with no colliders. */
 	group: Group;
@@ -53,12 +59,13 @@ export interface RoomLights {
 	animate(): void;
 }
 
-/** Everything in a room that gives light: its lanterns, a lit campfire, and what the shrine, seal and torches throw. */
-export function lightRoom(def: RoomDef, state: RoomStateDef, given = 0): RoomLights {
+/** Everything in a room that gives light: its lanterns, lit windows by the river, a lit campfire, and what the shrine, seal and torches throw. `built` is the room as drawn, for its windows. */
+export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, given = 0): RoomLights {
 	const group = new Group();
 	group.name = 'room-lights';
 	const glows: Glow[] = [];
 	const flames: Mesh[] = [];
+	const windows: { glass: Mesh; wall: Mesh }[] = [];
 	const pools: Mesh[] = [];
 
 	const posts = def.id === START_ROOM && nextProject(given)?.id !== 'house' ? PATH_POSTS : [];
@@ -80,7 +87,34 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, given = 0): RoomLig
 		pools.push(pool);
 		group.add(pool);
 		const turn = lamp.facing ?? 0;
-		glows.push({ x: lamp.x + Math.cos(turn) * at.x, y: (lamp.y ?? 0) + at.y, z: lamp.z - Math.sin(turn) * at.x, reach: 5, color: LAMP, strength: 1.6, flame: true });
+		glows.push({ x: lamp.x + Math.cos(turn) * at.x, y: (lamp.y ?? 0) + at.y, z: lamp.z - Math.sin(turn) * at.x, reach: 5, color: LAMP, strength: lamp.strength ?? 1.6, flame: true });
+	}
+
+	// Dusk falls at the river, so whoever lives there has a lamp lit, until fire or flood drives them out.
+	if (built && def.area === 'river' && state.tell?.kind !== 'scorched' && state.tell?.kind !== 'flooded') {
+		built.updateMatrixWorld(true);
+		built.traverse((o) => {
+			const panes = o.userData.panes as Pane[] | undefined;
+			if (!panes?.length) return;
+			const wall = o.children.find((c): c is Mesh => c instanceof Mesh)!;
+			// One light for each wall with windows, a step out and low, where it falls on the ground and not on the eaves.
+			const walls = new Map<number, Pane[]>();
+			for (const p of panes) walls.set(p.yaw ?? 0, [...(walls.get(p.yaw ?? 0) ?? []), p]);
+			for (const [yaw, row] of walls) {
+				const at = new Vector3(Math.sin(yaw) * 0.9, -0.7, Math.cos(yaw) * 0.9);
+				for (const p of row) at.addScaledVector(new Vector3(p.x, p.y, p.z), 1 / row.length);
+				o.localToWorld(at);
+				glows.push({ x: at.x, y: at.y, z: at.z, reach: 5.5, color: LAMP, strength: 1.5, flame: true });
+			}
+			for (const p of panes) {
+				const glass = new Mesh(PANE, PANE_LIGHT);
+				glass.name = 'lit-window';
+				glass.userData.noCutaway = true;
+				glass.applyMatrix4(o.matrixWorld.clone().multiply(new Matrix4().makeRotationY(p.yaw ?? 0).setPosition(p.x, p.y, p.z).scale(new Vector3(p.w, p.h, 1))));
+				group.add(glass);
+				windows.push({ glass, wall });
+			}
+		});
 	}
 
 	// A camp that burnt down has nobody to feed its fire.
@@ -122,6 +156,8 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, given = 0): RoomLig
 		glows,
 		animate() {
 			const t = airTime();
+			// A wall faded to show the heir behind it takes its lit windows with it.
+			for (const { glass, wall } of windows) glass.visible = !(wall.material as Material).transparent;
 			for (const pool of pools) pool.visible = ATMOSPHERE.atmPost.value === 0;
 			flames.forEach((f, i) => {
 				const s = f.userData.size as number;

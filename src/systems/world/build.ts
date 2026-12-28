@@ -12,7 +12,8 @@ import type { RoomId } from '@core/types';
 import { nextProject, projectStep, type VillageProjectId } from '@core/village';
 import {
 	AdditiveBlending,
-	type BufferGeometry,
+	BufferAttribute,
+	BufferGeometry,
 	CylinderGeometry,
 	Group,
 	type Material,
@@ -45,7 +46,7 @@ import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, signSpot, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { BOAT_ID } from './rooms/boats';
 import { buildGlint } from './glint';
-import { floorPlan, groundInput, seedFor } from './floor-plan';
+import { floorPlan, groundInput, pitDepth, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin, exitPinSize } from './exit-markers';
 import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
@@ -74,6 +75,9 @@ const PLANK_FALL_SECONDS = 0.8;
 
 /** How far below the floor walkable river shallows sit: just under the heir's feet, so they wade. */
 const SHALLOWS_DEPTH = 0.06;
+
+/** How far down the water in a stream's deep channel lies, metres. */
+const CHANNEL_LEVEL = -0.24;
 
 /** Radians a second the mill wheel turns. */
 const MILL_WHEEL_SPEED = 0.6;
@@ -373,13 +377,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	if (river) buildRiver(river);
 	/** Pits: earth walls dropping to black, faces inward only. Shallower near the camera side, so none shows under the low south wall (QA P3). */
 	const buildPit = (g: Rect): void => {
-		const toSouth = depth / 2 + WALL_THICKNESS - (g.z + g.d / 2);
-		const pit = kit.pit({ w: g.w, d: g.d, depth: Math.min(2.5, 0.6 + toSouth * 1.2), seed: seedOf(`pit:${g.x}:${g.z}`) });
+		const pit = kit.pit({ w: g.w, d: g.d, depth: pitDepth(def, g), seed: seedOf(`pit:${g.x}:${g.z}`) });
 		pit.position.set(g.x, 0, g.z);
 		pit.name = 'pit';
 		group.add(pit);
 	};
-	if (!river) for (const g of holes) buildPit(g);
+	if (living && !river) buildStreams(living);
+	if (!living) for (const g of holes) buildPit(g);
 	const live = new Map<string, LivePlank>();
 	for (const plank of planks) live.set(plankId(plank), buildPlank(plank));
 	/** What the heir can fall through: the gaps, plus planks broken this visit. */
@@ -450,8 +454,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'gap':
 				break;
 			case 'water': {
-				// River water is drawn whole by buildRiver.
-				if (river) break;
+				// Drawn whole, by buildRiver or buildStreams.
+				if (living) break;
 				const banks = kit.banks({ w: block.w, d: block.d, seed: seedOf(`water:${block.id ?? block.x}`) });
 				banks.position.set(block.x, 0, block.z);
 				group.add(banks);
@@ -1143,7 +1147,6 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group.add(obj);
 		const piece = kit.chest({ family: big, seed: seedOf(prop.id) });
 		obj.add(piece.group);
-		const lidPivot = piece.lid;
 		if (big) {
 			// The family's chest flies a banner, so it reads from across the square.
 			const pole = kit.flagpole();
@@ -1166,7 +1169,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		animators.push(() => {
 			const target = isOpen() ? 1 : 0;
 			lidOpen += (target - lidOpen) * 0.2;
-			lidPivot.rotation.x = -lidOpen * 1.9;
+			piece.open(lidOpen);
 		});
 		const id = `${roomId}:${prop.id}`;
 		unregister.push(
@@ -1243,7 +1246,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			piece.traverse((o) => o instanceof Mesh && (o.userData.noCutaway = true));
 			return { collider: c, piece };
 		}
-		buildPit(block);
+		if (!living) buildPit(block);
 		// Boards span the short side, laid edge to edge along the long one, a split across every other.
 		const across = block.w <= block.d;
 		const span = across ? block.w : block.d;
@@ -1271,9 +1274,33 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 * water blocks are shallows the heir wades through. Visual only: gaps still drop
 	 * the heir and the shallows are still floor.
 	 */
+	function buildStreams({ ford }: Living): void {
+		const water = (r: Rect, material: Material, y: number): void => {
+			const surface = mesh(new PlaneGeometry(r.w, r.d).rotateX(-Math.PI / 2), material);
+			surface.position.set(r.x, y, r.z);
+			surface.castShadow = false;
+			surface.name = 'water';
+			surface.userData.noCutaway = true;
+			currents.push({ x: r.x, z: r.z, w: r.w, d: r.d, along: r.w >= r.d ? 'x' : 'z' });
+		};
+		for (const r of deepWater) water(r, mats.channel, CHANNEL_LEVEL);
+		for (const r of shallows) water(r, mats.brook, -SHALLOWS_DEPTH);
+		if (!ford.length) return;
+		const edge = mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(ford, 3)), mats.brook);
+		edge.geometry.computeVertexNormals();
+		edge.castShadow = false;
+		edge.name = 'water:edge';
+		edge.userData.noCutaway = true;
+	}
+
 	function buildRiver({ riverKit, pierRects, BRIDGE_WATER_DEPTH }: typeof RiverKit): void {
+		/** Where the room ends the water runs on under the trees; everywhere else the floor draws its own banks. */
+		const atWall = (r: Rect, { side }: RiverKit.WaterBank): boolean => {
+			const sign = side === 'n' || side === 'w' ? -1 : 1;
+			return side === 'n' || side === 's' ? sign * r.z + r.d / 2 > depth / 2 - 0.01 : sign * r.x + r.w / 2 > width / 2 - 0.01;
+		};
 		const water = (r: Rect, joined: Rect[], options: Partial<RiverKit.WaterOptions>): void => {
-			const piece = riverKit.water({ w: r.w, d: r.d, seed: seedOf(`water:${r.x}:${r.z}`), banks: openBanks(r, joined), burnt, ...options });
+			const piece = riverKit.water({ w: r.w, d: r.d, seed: seedOf(`water:${r.x}:${r.z}`), banks: openBanks(r, joined).filter((b) => !living || atWall(r, b)), burnt, ...options });
 			piece.group.position.set(r.x, 0, r.z);
 			piece.group.name = 'water';
 			group.add(piece.group);
@@ -1284,6 +1311,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		for (const r of deepWater) water(r, deepWater, bridge && overlaps(r, bridge.rect) ? { depth: BRIDGE_WATER_DEPTH, along: bridge.along === 'z' ? 'x' : 'z' } : {});
 		const wet = [...shallows, ...deepWater];
 		for (const r of shallows) water(r, wet, { shallow: true, depth: SHALLOWS_DEPTH, stones: 0.35 });
+		if (living?.ford.length) group.add(riverKit.fordSurface(living.ford));
 		if (!bridge) return;
 		const { rect, along, condition, look, gaps, fills } = bridge;
 		const z = along === 'z';
@@ -1535,7 +1563,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		return { x0: nx(b.left), x1: nx(b.right), y0: ny(b.bottom), y1: ny(b.top) };
 	}
 
-	const banks = currents.flatMap((r) =>
+	const banks = living ? living.shore.filter((l) => l.over === 'ground') : currents.flatMap((r) =>
 		openBanks(r, currents).map((b) => {
 			const ns = b.side === 'n' || b.side === 's';
 			const edge = ((b.side === 'n' || b.side === 'w' ? -1 : 1) * (ns ? r.d : r.w)) / 2;

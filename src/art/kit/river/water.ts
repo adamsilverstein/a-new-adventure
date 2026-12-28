@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, DodecahedronGeometry, Group, Mesh, type MeshLambertMaterial, PlaneGeometry } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, DodecahedronGeometry, Group, Mesh, type MeshLambertMaterial, PlaneGeometry } from 'three';
 import { PALETTE } from '../../palette';
 import { HOLE_WALL_INSET } from '../ground';
 import { streamMaterial } from '../living/stream';
@@ -52,6 +52,20 @@ export interface WaterOptions {
 
 let deepWater: MeshLambertMaterial | null = null;
 let fordWater: MeshLambertMaterial | null = null;
+
+const fordMaterial = (): MeshLambertMaterial => (fordWater ??= streamMaterial({ deep: new Color(RIVER.shallow), rim: new Color(RIVER.ford) }));
+
+/** The shallows' own water over any flat facets, for where they reach in over the deep (`living/shore`). The caller owns its geometry. */
+export function fordSurface(corners: Float32Array): Mesh {
+	const geometry = new BufferGeometry();
+	geometry.setAttribute('position', new BufferAttribute(corners, 3));
+	geometry.computeVertexNormals();
+	const mesh = new Mesh(geometry, fordMaterial());
+	mesh.name = 'kit:water:ford-edge';
+	mesh.receiveShadow = true;
+	mesh.userData.noCutaway = true;
+	return mesh;
+}
 
 /**
  * A stretch of river filling a block: a dark earth lip dropping from the
@@ -122,8 +136,7 @@ export function water({ w, d, seed = 1, along, shallow = false, depth, burnt = f
 		group.add(fixed);
 	}
 	deepWater ??= streamMaterial({ deep: new Color(RIVER.deep), rim: new Color(RIVER.shallow) });
-	fordWater ??= streamMaterial({ deep: new Color(RIVER.shallow), rim: new Color(RIVER.ford) });
-	const surface = new Mesh(new PlaneGeometry(w, d).rotateX(-Math.PI / 2), shallow ? fordWater : deepWater);
+	const surface = new Mesh(new PlaneGeometry(w, d).rotateX(-Math.PI / 2), shallow ? fordMaterial() : deepWater);
 	surface.name = 'kit:water:surface';
 	surface.position.y = level;
 	surface.receiveShadow = true;

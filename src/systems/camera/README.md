@@ -19,6 +19,7 @@ Notes
 
 Every frame, rays from the camera to the heir's waist and head find meshes in the way. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.2 s after it stops occluding. Shared world materials are never mutated.
 
+- `blocks.ts` answers whether a mesh is on a line as three's raycast does, but skips most of a large mesh's triangles: boxes round every 32 of them rule out the rest. Tested whole, the family's house took half of a frame's time on the processor (#740).
 - On a room's first frames every copy it could need is drawn once at no size, so the first wall to fade builds no shader (#604).
 - Ignored: invisible meshes, already-transparent materials, meshes with a bounding radius under 0.75 m (pots, debris, coins), and the heir.
 - **Figures.** `userData.cutawayWhole = true` on the root of a figure made of several meshes (guardian/'s) fades every visible mesh under it, small ones too, when any one is hit. A cut figure stays more solid than a wall (60% against 22%) and writes depth, so its pose reads as one shape. It can, because the heir is drawn over it: camera/ sets `PlayerHandle.behindFigure`, and player/ draws `heir-over` and `shield-over` as if 6 m nearer, which moves nothing on screen. An outline with `userData.cutawayRim = true` keeps its full strength (#610). Its glow is raised by as much as the fade takes away, so a red tell or a hit flash still reads.

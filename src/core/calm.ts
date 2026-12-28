@@ -17,6 +17,8 @@ export function watchCalm(bus: EventBus<GameEvents>, entities: Entities, skipInt
 	bus.on('guardian:fighting', ({ on }) => void (guardian = on));
 	// From the first sign, before anyone has come. Leaving the room ends it too.
 	bus.on('surprise:warned', () => void (surprise = true));
+	// A runaway breaks out unannounced, and is no enemy.
+	bus.on('surprise:started', ({ event }) => void (surprise ||= event === 'runaway'));
 	bus.on('surprise:called-off', () => void (surprise = false));
 	bus.on('surprise:ended', () => void (surprise = false));
 	bus.on('room:exited', () => void (surprise = false));

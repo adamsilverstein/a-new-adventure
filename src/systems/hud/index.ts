@@ -1,16 +1,17 @@
 import { ICONS, pixelIcon } from '@art/ui/icons';
 import { weaveInterface } from '@art/ui/stitch';
 import type { GameContext, GameSystem } from '@core/context';
-import type { Damageable } from '@core/entities';
 import { Vector3 } from 'three';
-import { keepOnScreen } from '@core/screen';
+import type { Damageable } from '@core/entities';
+import { prefersReducedMotion } from '@core/motion';
+import { KEEP_CLEAR, keepOnScreen } from '@core/screen';
 import { t } from '@core/strings';
 import { FOE_SIZE } from '@core/foes';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
+import { actionCap, capBeside, steadyCap, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
 import { doorstepStage, isPlaceLine, type DoorstepStage } from './doorstep';
 import { isDoorstep, isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
@@ -55,6 +56,8 @@ const PAD_CONFIRM_LOCK_SECONDS = 0.3;
 const PROMPT_HEIGHT = 1.4;
 /** Pixels the prompt keeps under the guardian's name and bar. */
 const PROMPT_CLEAR = 4;
+/** How fast the key cap slides back over its target once the heir is out of the way, in px a second (#741). */
+const PROMPT_SLIDE = 210;
 /** Card length when it carries a chronicle line, so the line can be read before it goes. */
 const CHRONICLE_CARD_SECONDS = 3.5;
 /** Guardian health share where it yields (guardian/ #65); the bar marks it with a notch. */
@@ -63,6 +66,8 @@ const GUARDIAN_YIELD_SHARE = 0.2;
 const SHORT_SECONDS = 3;
 /** As long as loot/'s own line over the heir. */
 const SPILLED_SECONDS = 2.4;
+/** Fights in which the family is told to grab the coins, not only how many fell. */
+const GRAB_TOLD = 2;
 
 /** The river's turn on the card: three waves for a flood, a low wave over banked ground for the silt. */
 const WAVE = 'c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1';
@@ -80,6 +85,8 @@ interface HudSlice {
 	dashedIn?: number;
 	/** An heir has cut a bramble (#665): the family knows. Optional: older saves lack it. */
 	cutBramble?: boolean;
+	/** Times it was told, beside the pouch, to grab the coins a blow knocked out. Optional: older saves lack it. */
+	toldToGrab?: number;
 }
 
 /**
@@ -187,6 +194,8 @@ export function createHudSystem(): GameSystem {
 	/** The heir has fallen this run: guardian/ closes its talk prompt then, which is no fight. */
 	let heirDown = false;
 	let shortLeft = 0;
+	/** The line under the pouch is about coins to grab. */
+	let shortGrab = false;
 	let spilledLeft = 0;
 	let bossFight = false;
 	/** From the first sign of one to its end. */
@@ -248,10 +257,14 @@ export function createHudSystem(): GameSystem {
 	let lastInteract = '';
 	/** Seconds the heir has stood against a bramble. */
 	let leaning = 0;
+	/** That bramble, last frame. */
+	let leantOn: Damageable | null = null;
 	/** What the river's mark on the card was last measured for. */
 	let fitted = '';
 	/** The prompt's size, measured once per new target (and text size), to keep it on screen by a wall. */
 	let promptSize: { width: number; height: number } | null = null;
+	/** The key cap's foot from its target's point on screen, last frame. */
+	let promptOff: { x: number; y: number } | null = null;
 
 	const spoken = new SpokenLines((text) => (live.textContent = text));
 	const announce = (text: string, kind?: SpokenKind, topic?: string): void => spoken.say(text, kind, topic);
@@ -442,6 +455,25 @@ export function createHudSystem(): GameSystem {
 		});
 		el.style.visibility = place.shown ? '' : 'hidden';
 		return place;
+	}
+
+	function hideShort(): void {
+		shortLeft = 0;
+		shortGrab = false;
+		pouchShort.hidden = true;
+	}
+
+	/** The coins knocked out are off the ground, or said elsewhere. */
+	function hideSpilled(): void {
+		spilledLeft = 0;
+		spilledEl.hidden = true;
+		if (shortGrab) hideShort();
+	}
+
+	/** `el` lies over the heir or an enemy. */
+	function coversBody(el: HTMLElement): boolean {
+		const box = laidOut(el);
+		return bodyBoxes(ctx.overlay.getBoundingClientRect()).some((b) => crosses(box, b));
 	}
 
 	/** The ancestor's letter (#634). */
@@ -654,8 +686,7 @@ export function createHudSystem(): GameSystem {
 
 	/** Someone in the room is up, a guardian is fighting, or an ambush is on its way. */
 	function fight(): boolean {
-		const { currentRoomId, damageables } = ctx.entities;
-		return bossFight || surprise || damageables.all().some((d) => d.kind === 'enemy' && d.roomId === currentRoomId && d.health > 0 && (d.awake?.() ?? true));
+		return bossFight || surprise || ctx.entities.foeUp();
 	}
 
 	/**
@@ -665,7 +696,8 @@ export function createHudSystem(): GameSystem {
 	 */
 	function toCut(at: { x: number; z: number }, realDt: number) {
 		if (slice().cutBramble) return null;
-		const found = leanedOn(ctx.entities.damageables.all().filter((d) => d.subkind === 'bramble'), at, ctx.input.move());
+		const found = leanedOn(ctx.entities.damageables.all().filter((d) => d.subkind === 'bramble'), at, ctx.input.move(), leantOn);
+		leantOn = found;
 		leaning = found && !fight() ? leaning + realDt : 0;
 		if (!found || leaning < LEAN_SECONDS) return null;
 		return { id: found.id, position: () => found.position(), prompt: 'hud.cut', labelled: true };
@@ -681,6 +713,8 @@ export function createHudSystem(): GameSystem {
 		const player = ctx.entities.player;
 		const free = player?.controllable && veil.hidden && !ctx.entities.hurried ? player : null;
 		const use = free ? nearestInteractable(ctx.entities.interactables.all(), free.position) : null;
+		// A hedge at the very edge of a chest's reach had the two keys take turns: the lean starts over.
+		if (use) leaning = 0;
 		const bramble = free && !use && !paused ? toCut(free.position, realDt) : null;
 		const target = use ?? bramble;
 		if (!target) {
@@ -701,6 +735,7 @@ export function createHudSystem(): GameSystem {
 		const short = cost !== null && ctx.run.pouch < cost;
 		const key = `${target.id}|${target.prompt}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
 		if (key !== lastInteract) {
+			if (!lastInteract.startsWith(`${target.id}|`)) promptOff = null;
 			lastInteract = key;
 			promptSize = null;
 			// On touch the cap is the Use button's hand, with no key to name (#426).
@@ -717,7 +752,10 @@ export function createHudSystem(): GameSystem {
 		// The line for screen readers has gone out either way.
 		// A press works under the letter too: only the picture of it waits.
 		interactEl.hidden = stage === 'letter' || !showsPrompt({ fight: fight(), touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
-		if (interactEl.hidden) return;
+		if (interactEl.hidden) {
+			promptOff = null;
+			return;
+		}
 		const p = target.position();
 		projected.set(p.x, (p as { y?: number }).y ?? 0, p.z);
 		projected.y += PROMPT_HEIGHT;
@@ -726,10 +764,11 @@ export function createHudSystem(): GameSystem {
 		// It hangs above its point; by a wall it slides in so the key cap and any price stay on screen (#339).
 		promptSize ??= { width: interactEl.offsetWidth, height: interactEl.offsetHeight };
 		const targetX = ((projected.x + 1) / 2) * rect.width;
-		const at = keepOnScreen({ x: targetX, y: ((1 - projected.y) / 2) * rect.height }, promptSize, rect, 8, { x: 0.5, y: 1 });
-		// Clear of the hearts, the coins and the generation: at 200% text on a phone they reach down to it (#477).
+		const targetY = ((1 - projected.y) / 2) * rect.height;
+		const at = keepOnScreen({ x: targetX, y: targetY }, promptSize, rect, 8, { x: 0.5, y: 1 });
+		// Clear of the hearts, the coins, the generation and the minimap: at 200% text on a phone they reach down to it (#477).
 		// Slid aside while it still hangs over its target, else under them: pushed down, the toll's sat on the heir (#515).
-		const cornerRects = cornerBoxes(rect, '.hud-tl > *, .hud-tr');
+		const cornerRects = cornerBoxes(rect, KEEP_CLEAR);
 		at.x = slideClear({ left: at.x - promptSize.width / 2, right: at.x + promptSize.width / 2, top: at.y - promptSize.height, bottom: at.y }, cornerRects, targetX, rect.width, PROMPT_CLEAR, 8) ?? at.x;
 		const span = [at.x - promptSize.width / 2, at.x + promptSize.width / 2] as const;
 		const y = Math.max(at.y, clearBelow(...span, cornerRects, 0, PROMPT_CLEAR) + promptSize.height);
@@ -742,8 +781,10 @@ export function createHudSystem(): GameSystem {
 		const { width, height } = promptSize;
 		const box = { left: place.x - width / 2, right: place.x + width / 2, top: place.y - height, bottom: place.y };
 		const [heir] = bodyBoxes(rect);
-		const { x: footX, y: footY } = capOffHeir(box, heir!, [...cornerRects, ...named], rect, PROMPT_CLEAR, 8) ?? place;
-		interactEl.style.translate = `${footX}px ${footY}px`;
+		const was = promptOff && keepOnScreen({ x: targetX + promptOff.x, y: targetY + promptOff.y }, promptSize, rect, 8, { x: 0.5, y: 1 });
+		const foot = steadyCap(was, box, heir!, [...cornerRects, ...named], rect, PROMPT_CLEAR, 8, prefersReducedMotion() ? Infinity : PROMPT_SLIDE * realDt);
+		promptOff = { x: foot.x - targetX, y: foot.y - targetY };
+		interactEl.style.translate = `${foot.x}px ${foot.y}px`;
 	}
 
 	/**
@@ -1008,6 +1049,7 @@ export function createHudSystem(): GameSystem {
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
 				itemLeft = shortLeft = spilledLeft = 0;
+				shortGrab = false;
 				stageOver = false;
 				laterLine = null;
 				spilledEl.hidden = true;
@@ -1154,7 +1196,10 @@ export function createHudSystem(): GameSystem {
 				endSaid();
 				laterLine = null;
 				teach.dropLesson('armour');
+				teach.dropLesson('deflect');
 				closeNote();
+				// What was left on the ground is back in the pouch.
+				hideSpilled();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
 				if (guardian.state !== 'resolved') guardian.hide();
 			});
@@ -1242,14 +1287,33 @@ export function createHudSystem(): GameSystem {
 				announce(text, 'news');
 			});
 
-			// Coins knocked out of the pouch: in a boss fight said here, clear of the boss, and by loot/ over the heir otherwise.
+			// Coins knocked out of the pouch: in a fight said here, clear of the next blow (#709), and by loot/ over the heir otherwise.
 			c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on));
 			// The river's own surprise has a chest on its bare bed to open before the wave, so its prompt stays.
 			c.bus.on('surprise:warned', ({ event }) => void (surprise = event !== 'ebb'));
 			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => void (surprise = false));
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
-				if (sourceId !== 'pouch' || !bossFight) return;
+				if (sourceId !== 'pouch') return;
+				if (!bossFight && !ctx.entities.foeUp()) {
+					// loot/ says this one over the heir: the last one's words go, so there are never two.
+					hideSpilled();
+					return;
+				}
 				spilledEl.textContent = t('hud.spilled', { coins: value });
+				// A number alone doesn't tell a stranger that the coins on the ground are theirs to take back. One lesson at a
+				// time: with a fighting lesson up, it waits for another hit.
+				const told = slice().toldToGrab ?? 0;
+				const lesson = teach.mode === 'deflect' || teach.mode === 'armour';
+				if ((told < GRAB_TOLD && !lesson) || shortGrab) {
+					const again = shortGrab;
+					shortGrab = true;
+					pouchShort.textContent = t('hud.spilled.grab');
+					pouchShort.hidden = false;
+					shortLeft = SPILLED_SECONDS;
+					// Not seen for somebody standing under it, it waits for another hit.
+					if (coversBody(pouchShort)) hideShort();
+					else if (!again) slice().toldToGrab = told + 1;
+				}
 				// Off and on again, so a second hit while it is up plays the rise too.
 				spilledEl.hidden = true;
 				void spilledEl.offsetWidth;
@@ -1260,12 +1324,12 @@ export function createHudSystem(): GameSystem {
 
 			// Coins leaving the pouch (the troll's toll): the count pops; a refusal says what it needed.
 			c.bus.on('pouch:spent', ({ coins, pouch }) => {
-				shortLeft = 0;
-				pouchShort.hidden = true;
+				hideShort();
 				bump(pouchEl, 'hud-spend');
 				announce(t('hud.announce.spent', { coins, pouch }));
 			});
 			c.bus.on('pouch:refused', ({ coins, pouch }) => {
+				shortGrab = false;
 				pouchShort.textContent = t('hud.toll.needed', { coins });
 				pouchShort.hidden = false;
 				shortLeft = SHORT_SECONDS;
@@ -1426,7 +1490,7 @@ export function createHudSystem(): GameSystem {
 				drawCaptions();
 				holdTeach();
 			}
-			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
+			if (shortLeft > 0 && ((shortLeft -= realDt) <= 0 || (shortGrab && coversBody(pouchShort)))) hideShort();
 			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
 			placeSaid(realDt);
 			drawDoorstep();

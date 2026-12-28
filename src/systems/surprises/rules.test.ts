@@ -1,5 +1,5 @@
 import type { SurpriseKind } from '@core/events';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { STAYED_ID, isAdded } from '@core/danger';
 import type { Grudge } from '@core/kingdom';
 import type { RoomStateId } from '@core/types';
@@ -7,6 +7,20 @@ import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, SPAWN_CLEARANCE, ambushWave, arri
 import { floorSpots } from '../world/rooms/danger';
 import { SURPRISE, isRepeat, isTight, mayAmbush, pickSurprise, remember, retell, roomsBefore, wording, type SurprisesSlice } from './rules';
 import { restFor, seatFor } from './seat';
+
+// Where the floor is doesn't change with who asks, and these tests ask thousands of times. Each still gets a list of its own.
+vi.mock(import('../world/rooms/danger'), async (original) => {
+	const real = await original();
+	const known = new WeakMap<object, ReturnType<typeof real.floorSpots>>();
+	return {
+		...real,
+		floorSpots(room, state, from) {
+			if (from) return real.floorSpots(room, state, from);
+			if (!known.has(state)) known.set(state, real.floorSpots(room, state));
+			return known.get(state)!.map((p) => ({ ...p }));
+		},
+	};
+});
 
 const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
 
@@ -108,7 +122,8 @@ describe('an ambusher that fells an heir (#715)', () => {
 			}
 		}
 		expect(stayed).toBeGreaterThan(0);
-	});
+		// Two seconds alone, and once past the usual thirty on a busy machine.
+	}, 60_000);
 
 	it('stays in its own room only, and no other thief does', () => {
 		const room = ROOMS['sunken-path']!;
@@ -160,7 +175,7 @@ describe('an ambusher that fells an heir (#715)', () => {
 			expect(stayedSpot(room, s, { grudge, systems: { surprises: { traveller: { ...late, roomId: room.id, helped: false } } } }, 1), at).toEqual(alone);
 		}
 		expect(seated).toBeGreaterThan(0);
-	});
+	}, 60_000);
 });
 
 describe('which surprise a life holds', () => {

@@ -543,3 +543,105 @@ describe('a runaway due where it can hardly run', () => {
 		expect(g.ready).toEqual(['mossy-bridge']);
 	});
 });
+
+describe('those an heir ran past (#747)', () => {
+	const WAY = ['willow-gate', 'mill-race', 'ferry-landing', 'drowned-orchard'];
+
+	/** Through `rooms`, leaving someone standing where `at` says, or nobody, then into the bridge foot from the west and `on` metres in. */
+	function run(rooms: string[], { at = (_: string): { x: number; z: number } | null => ({ x: 0, z: 0 }), before = (_: ReturnType<typeof setup>) => {}, storage = new MemoryStorage() } = {}) {
+		const g = setup(storage);
+		// This heir's own surprise is some rooms off yet.
+		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 1, rooms: -20, done: false, last: null }));
+		before(g);
+		for (const id of rooms) {
+			g.enter(id);
+			const spot = at(id);
+			const door = arrival(ROOMS[id]!, ROOMS[id]!.doors[0]!);
+			g.entities.player!.position.set(door.x, 0, door.z);
+			const off = spot && g.entities.damageables.add({ ...g.heir, id: `${id}:a`, team: 'enemy', kind: 'enemy', subkind: 'rusher', roomId: id, position: () => ({ ...spot, y: 0 }) });
+			g.run(0.1);
+			// As enemies/ does, before this system hears of it.
+			if (off) off();
+			g.bus.emit('room:exited', { roomId: id });
+		}
+		const foot = arrival(ROOMS['bridge-foot']!, ROOMS['bridge-foot']!.doors.find((d) => d.id === 'west')!);
+		g.entities.player!.position.set(foot.x, 0, foot.z);
+		g.enter('bridge-foot');
+		return { ...g, on: (metres: number) => (g.entities.player!.position.set(foot.x + metres, 0, foot.z), g.run(0.1)) };
+	}
+	/** Whether the doors shut on an heir who walks on in. */
+	const caught = (g: ReturnType<typeof run>) => (g.on(3), g.log.includes('shut'));
+
+	it('catch up at the bridge foot: the doors shut behind the heir, and after the full warning come two waves', () => {
+		const g = run(WAY.slice(0, 3));
+		const said: string[] = [];
+		g.bus.on('bark:show', ({ text }) => said.push(text));
+		g.run(1);
+		expect(g.log, 'still in the doorway').toEqual([]);
+		g.on(3);
+		expect(g.log).toEqual(['warned', 'shut']);
+		expect(said).toEqual(['They followed you here.']);
+		g.run(SURPRISE.dread + SURPRISE.warning - 0.2);
+		expect(g.log).toEqual(['warned', 'shut']);
+		g.run(0.2);
+		expect(g.log.slice(2)).toEqual(['wave 2']);
+		g.clear();
+		g.run(SURPRISE.between + 0.1);
+		g.clear();
+		g.run(0.1);
+		expect(g.log.slice(2)).toEqual(['wave 2', 'wave 1', 'open', 'heal', 'won']);
+	});
+
+	it('are too few in two rooms, and count once a room, until the heir has been back and beaten them', () => {
+		expect(caught(run(WAY.slice(0, 2)))).toBe(false);
+		expect(caught(run([WAY[0]!, WAY[1]!, WAY[0]!, WAY[1]!]))).toBe(false);
+		expect(caught(run(WAY.slice(0, 3)))).toBe(true);
+		let visits = 0;
+		expect(caught(run([...WAY.slice(0, 3), WAY[0]!], { at: () => (++visits > 3 ? null : { x: 0, z: 0 }) }))).toBe(false);
+		expect(caught(run(WAY, { at: () => null }))).toBe(false);
+	});
+
+	it('are only those who could follow: nobody across water, and nobody from the forest', () => {
+		const casters = ROOMS.weir!.states.base.spawns.filter((s) => s.kind === 'caster');
+		expect(casters.length).toBeGreaterThan(0);
+		expect(caught(run([...WAY.slice(0, 2), 'weir'], { at: (id) => (id === 'weir' ? casters[0]! : { x: 0, z: 0 }) }))).toBe(false);
+		expect(caught(run([...WAY.slice(0, 2), 'thorn-maze', 'mushroom-ring']))).toBe(false);
+	});
+
+	it('come once in a life, instead of its ambush, and are remembered over a reload', () => {
+		const storage = new MemoryStorage();
+		expect(caught(run(WAY.slice(0, 3), { storage, before: (g) => g.kingdom.save() }))).toBe(true);
+		expect(caught(run(WAY.slice(0, 3), { storage }))).toBe(false);
+		expect(caught(run(WAY.slice(0, 3), { before: (g) => void (g.kingdom.slice<SurprisesSlice>('surprises', () => null!).done = true) }))).toBe(false);
+		const half = new MemoryStorage();
+		run(WAY.slice(0, 3), { storage: half }).kingdom.save();
+		expect(caught(run([], { storage: half }))).toBe(true);
+		const next = new MemoryStorage();
+		run(WAY.slice(0, 3), { storage: next }).kingdom.save();
+		expect(caught(run([], { storage: next, before: (g) => g.kingdom.update((k) => void k.generation++) }))).toBe(false);
+	});
+
+	it('are not counted to the next heir where this one dies: that room is only left once the next life has begun', () => {
+		const storage = new MemoryStorage();
+		const g = run([], { storage });
+		const door = arrival(ROOMS['mill-race']!, ROOMS['mill-race']!.doors[0]!);
+		g.entities.player!.position.set(door.x, 0, door.z);
+		g.enter('mill-race');
+		const off = g.entities.damageables.add({ ...g.heir, id: 'mill-race:a', team: 'enemy', kind: 'enemy', subkind: 'rusher', roomId: 'mill-race' });
+		g.run(0.1);
+		off();
+		g.kingdom.update((k) => void k.generation++);
+		g.bus.emit('room:exited', { roomId: 'mill-race' });
+		g.kingdom.slice<SurprisesSlice>('surprises', () => null!).rooms = -20;
+		g.kingdom.save();
+		expect(caught(run(['willow-gate', 'ferry-landing'], { storage }))).toBe(false);
+	});
+
+	it('let an heir with less than two hearts go, and anyone whose family has met Old Tollan', () => {
+		const hurt = run(WAY);
+		hurt.heir.health = 1;
+		expect(caught(hurt)).toBe(false);
+		const met = { met: [1], fought: 0, spared: 0, slain: 0, paid: 0, gifted: false, lastOutcome: null, disposition: 'hostile' as const };
+		expect(caught(run(WAY, { before: (g) => g.kingdom.update((k) => void (k.guardians.troll = met)) }))).toBe(false);
+	});
+});

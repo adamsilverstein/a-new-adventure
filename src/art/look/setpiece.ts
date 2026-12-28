@@ -28,6 +28,12 @@ const CARD_CSS = `
 		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { padding-block-end: 5vh; }
 		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) { justify-content: safe flex-end; background: linear-gradient(to right, #0b0a0de0 ${CARD_WORDS * 55}%, transparent ${CARD_WORDS * 108}%); }
 	}
+	/* The smallest phones: a line that wraps once more in this column still leaves room for the river's whole mark above. */
+	@container hud (max-height: 22em) {
+		[data-setpiece='card'] .hud-card-heir { font-size: 2.4em; }
+		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-chronicle:not([hidden]) { line-height: 1.25; padding-inline: 0; }
+		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { padding-block-end: 3vh; }
+	}
 	/* The smallest phones at 200% text: the line keeps 150% of its usual size there, and it and the button fit the column. */
 	@container hud (max-height: 14em) {
 		[data-setpiece='card'] .hud-card-heir { font-size: 1.8em; }

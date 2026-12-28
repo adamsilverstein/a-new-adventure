@@ -82,6 +82,23 @@ export async function gotoGame(page: Page, url: string): Promise<void> {
 	if (!query.has('skipIntro') && query.get('title') !== '0') await passTitle(page);
 }
 
+/**
+ * Build every shader the game would get ready during its first seconds (core/compile-ahead.ts), at once. For a test that
+ * counts shaders: before it counts, or it would find those too.
+ */
+export async function buildShaders(page: Page): Promise<void> {
+	await page.waitForFunction(
+		() => {
+			const g = window.__game as (GameHook & { riverKitLoaded: boolean; shadersWaiting: number }) | undefined;
+			if (!g?.ready || !g.currentRoom || !g.riverKitLoaded) return false;
+			g.do('buildShaders');
+			return g.shadersWaiting === 0;
+		},
+		null,
+		{ polling: 50 },
+	);
+}
+
 /** Press start on the title from the page itself, so no device, focus or user activation is set for the spec that follows. */
 export async function passTitle(page: Page): Promise<void> {
 	await page.waitForFunction(() => document.querySelector('#title-start') !== null);

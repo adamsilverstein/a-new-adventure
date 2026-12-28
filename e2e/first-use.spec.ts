@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { newKingdom } from '../src/core/kingdom';
-import { expect, gotoGame, noPixels, test, type GameHook } from './game';
+import { buildShaders, expect, type GameHook, gotoGame, noPixels, test } from './game';
 
 /**
  * Nothing in a fight may be the first thing to need a shader (#579): building one holds a frame up for 10-20 ms,
@@ -92,6 +92,7 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(save)]);
 	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&room=${room}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	await buildShaders(page);
 	// Let the frame in flight join the queue.
 	await page.evaluate(async () => {
 		window.__manual();

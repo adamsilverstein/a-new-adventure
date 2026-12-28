@@ -107,4 +107,19 @@ describe('CompileAhead', () => {
 		expect(drawn()).toEqual(['large']);
 		expect(ahead.largeReady).toBe(false);
 	});
+
+	it('waits for code on its way, and builds everything at once when asked', async () => {
+		const { ahead, calls, draw } = rig(9);
+		const code = Promise.resolve().then(() => ahead.add(mesh('fetched')));
+		ahead.expect(code);
+		ahead.expect(Promise.reject(new Error('offline')));
+		expect(ahead.waiting).toBe(2);
+		await code.then(() => {});
+		expect(ahead.waiting).toBe(1);
+		draw(null);
+		ahead.add(mesh('a'), () => mesh('b'));
+		ahead.finish();
+		expect(calls.map((c) => c.name)).toEqual(['fetched', 'a', 'b']);
+		expect(ahead.waiting).toBe(0);
+	});
 });

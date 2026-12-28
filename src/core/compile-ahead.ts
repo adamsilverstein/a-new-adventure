@@ -33,6 +33,8 @@ export class CompileAhead {
 	private readonly small: Undrawn[] = [];
 	private readonly large: Undrawn[] = [];
 	private readonly speck = new Group();
+	/** Pieces whose code is still being fetched. */
+	private coming = 0;
 	private readonly twins: ((piece: Object3D) => Object3D)[] = [];
 	/** Where the scene was last drawn, or undefined before the first frame. */
 	private target: WebGLRenderTarget | null | undefined;
@@ -51,7 +53,7 @@ export class CompileAhead {
 
 	/** What `step` has left to do. */
 	get waiting(): number {
-		return this.queue.length + this.small.length;
+		return this.coming + this.queue.length + this.small.length;
 	}
 
 	/** Whether `drawUnseen` has one to draw. */
@@ -65,6 +67,13 @@ export class CompileAhead {
 			if (typeof piece === 'function') this.queue.push(piece);
 			else this.spread(piece);
 		}
+	}
+
+	/** Count what is being fetched as waiting until it has come, and queued its pieces, or can't. */
+	expect(code: Promise<unknown>): void {
+		this.coming++;
+		const done = () => void this.coming--;
+		code.then(done, done);
 	}
 
 	/** `twin` gives the other ways a piece can be drawn, such as camera/'s see-through copies. They are prepared along with it. */
@@ -103,6 +112,17 @@ export class CompileAhead {
 	/** Draw a large one with this frame, which may then take long: only while the screen is black. */
 	drawUnseen(): void {
 		if (this.largeReady) this.draw(this.large.shift()!);
+	}
+
+	/** Build everything now and draw nothing, for tests that count shaders. Not before the first frame. */
+	finish(): void {
+		if (this.target === undefined) return;
+		this.settle = 0;
+		while (this.queue.length) {
+			this.step();
+			this.small.length = 0;
+		}
+		this.large.length = 0;
 	}
 
 	/** Take away what the last frame drew. Call it every frame, before the others. */

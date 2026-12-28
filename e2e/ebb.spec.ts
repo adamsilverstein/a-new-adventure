@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, noPixels, test, type GameHook } from './game';
+import { bootGame, buildShaders, expect, type GameHook, noPixels, test } from './game';
 
 /** The river draws back (#588): the event from its first sign to the river's return, and every way it can be cut short. */
 
@@ -544,8 +544,7 @@ test('an heir who falls in the wave is laid on the bank', async ({ page }) => {
 test('nothing in it is the first to need a shader, and it asks for no shaking under reduced motion', async ({ page }) => {
 	test.slow();
 	await boot(page, 'ebb-shaders');
-	// What later rooms need is being got ready meanwhile, and would be counted too.
-	await page.waitForFunction(() => (window.__game as unknown as { shadersWaiting: number }).shadersWaiting === 0);
+	await buildShaders(page);
 	/** Play it through with the heir caught, drawing every frame, and list what was built on the way. */
 	const play = () =>
 		page.evaluate(async () => {

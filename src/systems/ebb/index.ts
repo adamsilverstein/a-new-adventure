@@ -443,14 +443,17 @@ export function createEbbSystem(): GameSystem {
 
 	/** Fetch what it is drawn with, and queue its shaders. */
 	function load(): Promise<typeof EbbArt | null> {
-		return (art ??= import('@art/kit/river/ebb/index').then(
+		if (art) return art;
+		art = import('@art/kit/river/ebb/index').then(
 			(m) => {
 				ctx.shaders?.add(() => ebbFirsts(m));
 				return m;
 			},
 			// Offline: the river just runs.
 			() => ((art = null), null),
-		));
+		);
+		ctx.shaders?.expect(art);
+		return art;
 	}
 
 	/** Put the stage up in this room, out of sight, so that nothing is built when the river goes. */

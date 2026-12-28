@@ -735,6 +735,7 @@ export function createWorldSystem(): GameSystem {
 			c.debug.expose('reveal', () => ({ radius: revealRadius, lit: reveal.lit() }));
 			c.debug.expose('riverKitLoaded', () => river !== null);
 			c.debug.expose('shadersWaiting', () => c.shaders?.waiting ?? 0);
+			c.debug.action('buildShaders', () => c.shaders?.finish());
 			c.debug.expose('roomState', () => (room ? c.kingdom.room(room.id).stateId : null));
 			c.debug.expose('world', () =>
 				built && room

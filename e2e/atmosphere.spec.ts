@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { Camera } from 'three';
-import { bootGame, expect, test } from './game';
+import { bootGame, buildShaders, expect, test } from './game';
 
 /**
  * #573: the light and air. CI draws without a GPU, where the game keeps the plain light, so the other
@@ -142,6 +142,7 @@ test('the painted light draws in old-shrine at every quality step; darkening it 
 	test.slow();
 	const errors = complaints(page);
 	await bootGame(page, 'air-old-shrine', 'air=1&room=old-shrine');
+	await buildShaders(page);
 	await everyStep(page, errors);
 
 	// Nobody here to knock the heir out through a door while the frames are slow. The painted light at its cheapest step:
@@ -186,6 +187,7 @@ test('the painted light draws in the village at every quality step, and stepping
 	test.slow();
 	const errors = complaints(page);
 	await bootGame(page, 'air-steps', 'air=1&quality=0&room=village');
+	await buildShaders(page);
 	const programs = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string }[] } } }).renderer.info.programs.map((p) => p.name));
 	const built = async () => (await programs()).length;
 	// The grass is first drawn a few frames into a room, whatever the step.

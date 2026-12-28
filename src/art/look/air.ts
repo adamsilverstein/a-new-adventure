@@ -2,7 +2,7 @@ import { Color, DirectionalLight, Fog, type Scene, Vector3 } from 'three';
 import { LIGHT_NAMES, placeSun } from '../lighting';
 import { RIM } from '../rim';
 import { ATMOSPHERE, MAX_DOORS, MAX_GLOWS } from './atmosphere';
-import { type Hour, HOURS, underHour } from './hours';
+import { type Hour, type HourName, HOURS, underHour } from './hours';
 import { blendMood, darkenMood, type Mood, type MoodPlace, moodFor } from './moods';
 
 /** A warm (or runelit) light in a room: it lights what's round it and flickers if it's a flame. */
@@ -29,6 +29,10 @@ export interface AirRoom {
 	lane?: { x: number; z: number; w: number; strength?: number };
 	/** Where its doorways stand. */
 	doors?: readonly { x: number; z: number }[];
+	/** The hour of the heir's life (#804). Default the day. */
+	hour?: HourName;
+	/** How far the room goes along with it, 0 to 1. Default all the way. */
+	lean?: number;
 }
 
 /** Seconds a new room's mood takes to settle, so a door never jumps from one light to the next. */
@@ -55,11 +59,8 @@ const start = moodFor('village', 0);
 const state: State = { room: null, from: start, to: start, now: start, t: 1, still: false, lit: [] };
 let moved = true;
 let raining = false;
+/** Whether it rains in the room the heir is in. */
 export const airRains = (): boolean => raining;
-const asked = (key: string): string | null => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(key));
-/** The hour of this heir's life. */
-export const airHour = (): Hour => HOURS[(asked('hour') ?? 'day') as keyof typeof HOURS] ?? HOURS.day;
-const hourIn = (place: MoodPlace): Hour => (place === 'village' ? { ...airHour(), ...airHour().village } : airHour());
 
 /** How dark the room has been made, 0 to 1, and where that is going. */
 const dim = { from: 0, to: 0, now: 0, t: 1, seconds: 1 };
@@ -67,9 +68,12 @@ const dim = { from: 0, to: 0, now: 0, t: 1, seconds: 1 };
 /** Walk into a room: its light eases in from the last room's, or is there at once at the start of a run. */
 export function enterAir(room: AirRoom, atOnce = false): void {
 	state.from = state.now;
-	const hour = hourIn(room.place);
-	raining = room.place !== 'indoors' && !!hour.rain;
-	state.to = room.place === 'indoors' ? moodFor(room.place, room.distance) : underHour(moodFor(room.place, room.distance), hour, Number(asked('lean') ?? 1));
+	const own = moodFor(room.place, room.distance);
+	// Under a roof there is no sky.
+	const name = room.place === 'indoors' ? 'day' : (room.hour ?? 'day');
+	const hour: Hour = HOURS[name];
+	raining = !!hour.rain;
+	state.to = name === 'day' ? own : underHour(own, room.place === 'village' ? { ...hour, ...hour.village } : hour, room.lean);
 	state.t = atOnce || state.still || !state.room ? 1 : 0;
 	state.room = room;
 	// `from` is what is on screen, so a room left dark eases into the next one.

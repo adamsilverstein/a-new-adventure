@@ -1,7 +1,7 @@
 import type { AirLevel } from '@core/quality';
 import { Color, DirectionalLight, LinearSRGBColorSpace, NoToneMapping, type PerspectiveCamera, type Scene, Vector2, type WebGLRenderer } from 'three';
 import { LIGHT_NAMES, LIGHTING, type LightingArea, withPresetLight } from '../lighting';
-import { airRains, airMood, airRoom, holdAir, stepAir } from './air';
+import { airMood, airRains, airRoom, airStill, holdAir, stepAir } from './air';
 import { ATMOSPHERE, installAtmosphere } from './atmosphere';
 import { Beyond } from './beyond';
 import { Fades } from './fades';
@@ -169,7 +169,8 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 			}
 			// At every level but the last, which has its own way round this: drawing straight to the screen would need every material's shader built again.
 			const p = level === 'off' ? null : post;
-			if ((rain.group.visible = airRains() && !(window as unknown as { __noRain?: boolean }).__noRain && level !== 'off')) rain.update(camera, realDt);
+			// Falling rain goes where the glow goes: not on the last two quality steps, whose rainy rooms are only grey and wet.
+			rain.draw(camera, airStill() ? 0 : realDt, airRains() && !airStill() ? shown.bloom : 0);
 			u.atmOn.value = 1;
 			// The light breaks into bands and dither with the post passes; the lowest rungs keep it smooth.
 			u.atmDither.value = p && level !== 'plain' ? 1 : 0;
@@ -204,6 +205,7 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 			motion?.removeEventListener('change', onMotion);
 			beyond.group.removeFromParent();
 			beyond.dispose();
+			rain.dispose();
 			post?.dispose();
 		},
 	};

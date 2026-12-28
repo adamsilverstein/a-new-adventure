@@ -1,7 +1,7 @@
 import { type HouseLights, kit, lanternAt, lanternGlass, torchFlame } from '@art/kit/index';
 import type { Pane } from '@art/kit/buildings/shapes';
 import { ATMOSPHERE } from '@art/look/atmosphere';
-import { airHour, airTime, FLAME, type Glow, LAMP } from '@art/look/air';
+import { airTime, FLAME, type Glow, LAMP } from '@art/look/air';
 import { AdditiveBlending, Color, CylinderGeometry, Float32BufferAttribute, Group, type Material, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, RingGeometry, Vector3 } from 'three';
 import { nextProject, projectStep } from '@core/village';
 import { namedPiece } from './block-names';
@@ -59,8 +59,8 @@ export interface RoomLights {
 	animate(): void;
 }
 
-/** Everything in a room that gives light: its lanterns, lit windows by the river, a lit campfire, and what the shrine, seal and torches throw. `built` is the room as drawn, for its windows. */
-export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, given = 0): RoomLights {
+/** Everything in a room that gives light: its lanterns, lit windows by the river, a lit campfire, and what the shrine, seal and torches throw. `built` is the room as drawn, for its windows; by `night` the village's are lit too. */
+export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, given = 0, night = false): RoomLights {
 	const group = new Group();
 	group.name = 'room-lights';
 	const glows: Glow[] = [];
@@ -90,12 +90,14 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, g
 		glows.push({ x: lamp.x + Math.cos(turn) * at.x, y: (lamp.y ?? 0) + at.y, z: lamp.z - Math.sin(turn) * at.x, reach: 5, color: LAMP, strength: lamp.strength ?? 1.6, flame: true });
 	}
 
-	// Dusk falls at the river, so whoever lives there has a lamp lit, until fire or flood drives them out.
-	if (built && (def.area === 'river' || (def.area === 'village' && airHour().lamps)) && state.tell?.kind !== 'scorched' && state.tell?.kind !== 'flooded') {
+	// Dusk falls at the river, so whoever lives there has a lamp lit, until fire or flood drives them out. In the village they are lit by night (#804).
+	if (built && (def.area === 'river' || (def.area === 'village' && night)) && state.tell?.kind !== 'scorched' && state.tell?.kind !== 'flooded') {
 		built.updateMatrixWorld(true);
 		built.traverse((o) => {
 			const panes = o.userData.panes as Pane[] | undefined;
 			if (!panes?.length) return;
+			// The finished family house has its own lights, below.
+			if (o.name === 'kit:house' && projectStep(given, 'house') === 3) return;
 			const wall = o.children.find((c): c is Mesh => c instanceof Mesh)!;
 			// One light for each wall with windows, a step out and low, where it falls on the ground and not on the eaves.
 			const walls = new Map<number, Pane[]>();

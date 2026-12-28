@@ -28,6 +28,8 @@ export interface GameOptions {
 	quality: 'auto' | number;
 	/** ?air=1 - draw the light and air (#573) even without a GPU, where the game otherwise keeps the plain light. */
 	air: boolean;
+	/** ?hour=rain - the hour of the heir's life (#804), whatever the family's seed says. */
+	hour?: string | null;
 }
 
 /** Levels in quality.ts's ladder; a ?quality= past the last is ignored. */
@@ -51,6 +53,7 @@ export function parseOptions(search: string, allowTestFlags = TEST_FLAGS_ENABLED
 		room: p.get('room'),
 		debug: flag('debug'),
 		air: flag('air'),
+		hour: p.get('hour'),
 		quality: parseQuality(p.get('quality'), e2eBuild),
 	};
 }

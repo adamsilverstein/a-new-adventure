@@ -1,7 +1,7 @@
 import { Scene } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createLights } from '../lighting';
-import { airDim, airMood, type AirRoom, airTime, dimAir, enterAir, FLAME, holdAir, stepAir, stepDim } from './air';
+import { airDim, airMood, airRains, type AirRoom, airTime, dimAir, enterAir, FLAME, holdAir, stepAir, stepDim } from './air';
 import { ATMOSPHERE } from './atmosphere';
 import { moodFor } from './moods';
 
@@ -23,6 +23,19 @@ describe('air (#573)', () => {
 		for (let i = 0; i < 120; i++) stepAir(scene, 0.016);
 		expect(airMood()).toBe(moodFor('river', 1));
 		expect(stepAir(scene, 0.016)).toBe(false);
+	});
+
+	it('rains out of doors in a rainy life, and never under a roof (#804)', () => {
+		const wet = (over: Partial<AirRoom>) => {
+			const scene = new Scene();
+			createLights(scene);
+			enterAir(room({ hour: 'rain', ...over }), true);
+			stepAir(scene, 0.016);
+			return [airRains(), ATMOSPHERE.atmWet.value];
+		};
+		expect(wet({})).toEqual([true, 1]);
+		expect(wet({ place: 'indoors' })).toEqual([false, 0]);
+		expect(wet({ hour: 'moon' })).toEqual([false, 0]);
 	});
 
 	it('lights only the lamps of the room the heir is in', () => {

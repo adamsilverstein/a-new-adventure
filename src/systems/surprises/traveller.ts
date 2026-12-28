@@ -22,6 +22,8 @@ export const TRAVELLER = {
 	greet: 2.8,
 	/** Seconds the room has been clear and Use and Attack let go of, before the prompt shows: a press meant for the fight buys nothing. */
 	still: 0.7,
+	/** Milliseconds of looking for their place in one step, before the last piece of it: done while the picture is still dark after the door, and never a frame's worth. */
+	look: 2,
 	/** Seconds on the heir's knees, and into that when the traveller gets up. */
 	kneel: 1.9,
 	rise: 1.2,
@@ -226,7 +228,10 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 	function update(dt: number): void {
 		if (search) {
 			const { steps, found } = search;
-			const { done, value } = steps.next();
+			const from = performance.now();
+			let next = steps.next();
+			while (!next.done && performance.now() - from < TRAVELLER.look) next = steps.next();
+			const { done, value } = next;
 			if (!done) return;
 			search = null;
 			found(value);

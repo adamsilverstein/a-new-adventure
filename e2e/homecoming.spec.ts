@@ -334,3 +334,21 @@ for (const file of ['m2-208570ee.json', 'm3a-16ec1806.json']) {
 		expect(now).toMatchObject({ generation: save.generation + 1, gift: { tier: 3, left: 3, from: save.heir.name } });
 	});
 }
+
+test.describe('on a phone', () => {
+	test.use({ viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true });
+
+	test('a tap on the picture skips the evening by the fire (#803)', async ({ page }) => {
+		await bootGame(page, 'home-tap', 'renderer=none');
+		await atTheDoor(page, 400);
+		await ask(page);
+		await armed(page);
+		await page.locator('#home-stay').tap();
+		await expect.poll(() => phase(page)).toBe('fire');
+		await skippable(page);
+		await page.touchscreen.tap(460, 120);
+		// Far sooner than the scene ends by itself.
+		await expect.poll(() => phase(page), { timeout: 2000 }).not.toBe('fire');
+		await expect.poll(() => game(page, (g) => g.generation)).toBe(2);
+	});
+});

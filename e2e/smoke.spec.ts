@@ -588,7 +588,7 @@ test('M3a river: the forest seal, the waystone, a deflected bolt, the toll paid 
 	await page.evaluate(() => window.__game!.do('enterRoom', 'seal-stone', 'south'));
 	expect(await breakSeal(page, 'seal-stone')).toMatchObject({ outcome: 'spared' });
 	expect(await inGame(page, (g) => g.world.doors.find((d: { id: string }) => d.id === 'river'))).toMatchObject({ sealed: false, blocked: false });
-	expect(await inGame(page, (g) => g.kingdom.waystones)).toEqual({ 'village-square': { lit: true, generation: 1 }, 'seal-stone': { lit: true, generation: 1 } });
+	expect(await inGame(page, (g) => g.kingdom.waystones)).toEqual({ 'village-square': { lit: true, generation: 1 }, 'mushroom-ring': { lit: true, generation: 1 }, 'seal-stone': { lit: true, generation: 1 } });
 
 	// The waystone home, and back to the seal.
 	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: -4.6, y: 0, z: 4.4 }));
@@ -648,7 +648,8 @@ test('M3a river: the forest seal, the waystone, a deflected bolt, the toll paid 
 	await walkThrough(page, 'north');
 	expect(await breakSeal(page, 'river-seal')).toMatchObject({ outcome: 'paid' });
 	expect(await inGame(page, (g) => g.kingdom.seals['river-seal'])).toMatchObject({ broken: true, generation: 1 });
-	await expect(page.locator('.hud-captions')).toContainText('The castle past the gate is still to come.');
+	// The family hears of it by the fire (#803).
+	await expect(page.locator('.home-fire-line')).toContainText('The river seal is broken.', { timeout: 20_000 });
 	expect(errors).toEqual([]);
 });
 

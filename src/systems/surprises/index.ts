@@ -3,7 +3,7 @@ import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, isFirstLook, landInSight, type Ambusher } from '../world/rooms';
-import { CATCH_UP, SURPRISE, catchesUp, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
+import { CATCH_UP, SURPRISE, catchesUp, hasOwnFight, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 import { createStage, type Stage } from './stage';
 import { RUNAWAY_STRINGS, createRunaway } from './runaway';
 import { TRAVELLER_STRINGS, createTraveller } from './traveller';
@@ -112,7 +112,7 @@ export function createSurprisesSystem(): GameSystem {
 		stage?.ready();
 		// Either may come in the other's stead.
 		if (what === 'runaway' || slice().last?.event !== 'runaway') runaway?.ready();
-		if (what === 'ambush' || isTight(roomId, stateOf(roomId))) ctx.bus.emit('doors:ready', { roomId });
+		if (!hasOwnFight(roomId) && (what === 'ambush' || isTight(roomId, stateOf(roomId)))) ctx.bus.emit('doors:ready', { roomId });
 	}
 
 	/**
@@ -122,7 +122,7 @@ export function createSurprisesSystem(): GameSystem {
 	function due(): typeof kind {
 		if (followed) return 'ambush';
 		const other = kind === 'ambush' ? 'runaway' : 'ambush';
-		const better = kind === 'ambush' ? !fit() : fit() && !!armed && isTight(armed, stateOf(armed));
+		const better = kind === 'ambush' ? !fit() : fit() && !!armed && !hasOwnFight(armed) && isTight(armed, stateOf(armed));
 		return better && slice().last?.event !== other ? other : kind;
 	}
 
@@ -204,7 +204,7 @@ export function createSurprisesSystem(): GameSystem {
 	/** Whether it may spring: the room is quiet, and the heir well inside it, doing nothing else and, for an ambush, fit to fight. */
 	function ready(roomId: RoomId, gap: number = SURPRISE.startGap): boolean {
 		const player = ctx.entities.player;
-		if (!player || held() || reading > 0 || (due() === 'ambush' && !fit()) || !ROOMS[roomId]) return false;
+		if (!player || held() || reading > 0 || (due() === 'ambush' && (!fit() || hasOwnFight(roomId))) || !ROOMS[roomId]) return false;
 		if (due() === 'runaway' && !unnoticed(roomId)) return false;
 		// In the forest anyone left can come over, so there is nothing to work out.
 		if (due() === 'ambush' && ROOMS[roomId].area !== 'river' && foes(roomId).length) return false;

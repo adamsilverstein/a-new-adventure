@@ -54,7 +54,7 @@ const PROMPT_HEIGHT = 1.4;
 /** Pixels the prompt keeps under the guardian's name and bar. */
 const PROMPT_CLEAR = 4;
 /** How fast the key cap slides back over its target once the heir is out of the way, in px a second (#741). */
-const PROMPT_SLIDE = 240;
+const PROMPT_SLIDE = 210;
 /** Card length when it carries a chronicle line, so the line can be read before it goes. */
 const CHRONICLE_CARD_SECONDS = 3.5;
 /** Guardian health share where it yields (guardian/ #65); the bar marks it with a notch. */

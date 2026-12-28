@@ -66,7 +66,7 @@ describe('drawn edges of water and pits (#639)', () => {
 						if (within(r, (ax + bx + cx) / 3, (az + bz + cz) / 3) > 0) ground += Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2;
 					}
 					const share = ground / (r.w * r.d);
-					if (share > 0.7) closed.push(`${name}: ${(share * 100).toFixed(0)}% of the ${s.kind} at ${r.x}, ${r.z}`);
+					if (share > 0.65) closed.push(`${name}: ${(share * 100).toFixed(0)}% of the ${s.kind} at ${r.x}, ${r.z}`);
 				}
 			}
 		}

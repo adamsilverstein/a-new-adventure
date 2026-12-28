@@ -48,6 +48,8 @@ const WADE = 0.62;
 const ROUND = { deep: 0.8, ford: 1.5, pit: 0.6 } as const;
 /** The most of an opening's shorter side that a worn corner takes, or a small pool would close over. */
 const ROUND_SHARE = 0.4;
+/** Shallows this short both ways are a pool, whose bank wanders less: it comes in from all four sides. */
+const POOL = 2;
 const CELL = 0.3;
 /** Water's surface in a ford, metres. */
 export const FORD_LEVEL = -0.06;
@@ -118,7 +120,7 @@ export function shoreAt(s: Shore, w: number, d: number, seed: number): (x: numbe
 		const here = s.area.find((r) => inside(r, x, z, EPS)) ?? s.area[0]!;
 		const round = Math.min(ROUND[s.kind], Math.min(here.w, here.d) * ROUND_SHARE);
 		// A narrow stretch keeps most of its width.
-		const wide = straight ? UNDER_BOARDS : Math.min(most, Math.min(here.w, here.d) * (s.kind === 'ford' ? 0.32 : 0.18));
+		const wide = straight ? UNDER_BOARDS : Math.min(most, Math.min(here.w, here.d) * (s.kind !== 'ford' ? 0.18 : Math.max(here.w, here.d) < POOL ? 0.12 : 0.32));
 		// Long lazy bends with a ragged edge on them.
 		const n = noise2(x, z, 1.9, seed + 71) * 0.72 + noise2(x, z, 0.55, seed + 72) * 0.36 - 0.04;
 		const least = straight ? UNDER_BOARDS : LEAST;

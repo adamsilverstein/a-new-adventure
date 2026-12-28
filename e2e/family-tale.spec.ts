@@ -122,17 +122,18 @@ test('a pad can press on through it', async ({ page }) => {
 test.describe('on the smallest phone at 200% text', () => {
 	test.use({ viewport: { width: 568, height: 320 }, hasTouch: true, isMobile: true });
 
-	test('taps go through it, and every line is in view', async ({ page }) => {
+	test('taps anywhere go through it, and every line is in view', async ({ page }) => {
 		await atTheSeal(page, 'tale-touch');
 		await game(page, (g) => g.do('setSettings', { textScale: 2 }));
 		await breakSeal(page);
 		await expect(line(page)).toBeInViewport({ ratio: 1 });
 		await after(page, 1);
-		await page.touchscreen.tap(460, 200);
+		// On the picture, then on the words where the stick would be.
+		await page.touchscreen.tap(460, 120);
 		await expect(line(page)).toContainText('one fire.');
 		await expect(line(page)).toBeInViewport({ ratio: 1 });
 		await after(page, (await game(page, (g) => g.home.closeAt!)) + 1);
-		await page.touchscreen.tap(460, 200);
+		await page.touchscreen.tap(90, 270);
 		await expect.poll(() => home(page)).toEqual(HOME);
 	});
 });

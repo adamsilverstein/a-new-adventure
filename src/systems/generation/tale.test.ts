@@ -114,6 +114,10 @@ describe('telling the family of the river seal (#803)', () => {
 		expect(s.door(HOME_ID)!.enabled?.()).toBe(false);
 		s.door(TELL_ID)!.interact();
 		s.step(s.of('home:telling')[0]!.seconds + 0.1);
+		s.step(7.5);
+		expect(s.of('home:offered')).toHaveLength(0);
+		s.step(1);
+		expect(s.of('home:offered')).toHaveLength(1);
 		expect(s.told()).toBe(true);
 		expect(s.door(TELL_ID)!.enabled?.()).toBe(false);
 		expect(s.door(HOME_ID)!.enabled?.()).toBe(true);

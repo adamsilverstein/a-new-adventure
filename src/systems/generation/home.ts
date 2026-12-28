@@ -152,6 +152,8 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 			// Behind the picture still: the room changes before the scene goes.
 			ctx.bus.emit('home:return', {});
 			ctx.input.endStep(SKIP_ACTIONS);
+			// The tale's last words are left alone a while, before the fire is offered too.
+			quietAt = Math.max(quietAt, ctx.time.elapsed + QUIET_S);
 			return reset();
 		}
 		view?.fireAt(elapsed());

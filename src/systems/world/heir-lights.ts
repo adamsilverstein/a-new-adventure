@@ -28,6 +28,8 @@ const CLEAR = 0.45;
 const SEEN = 2;
 /** Standing this near one shows its name. */
 const READS = 1.25;
+/** Metres from the heir to the middle of the name, so it is never written over them. */
+const BESIDE = 1.3;
 /** Just over the shallows. */
 const LEVEL = -0.08;
 
@@ -115,7 +117,7 @@ export function createHeirLights(lights: readonly HeirLight[]): HeirLightsView {
 	const raft = new InstancedMesh(RAFT, RAFT_WOOD, lights.length);
 	const colour = new Color();
 	// The newest burns brightest, and a light without a name is nearly out.
-	lights.forEach((l, i) => paper.setColorAt(i, colour.setHex(0xff8428).multiplyScalar(l.name === null ? 1.15 : 1.7 + 1.1 / (1 + i * 0.35))));
+	lights.forEach((l, i) => paper.setColorAt(i, colour.setHex(0xff8428).multiplyScalar(l.name === null ? 1.15 : 1.5 + 0.8 / (1 + i * 0.35))));
 	for (const o of [raft, paper]) {
 		o.frustumCulled = false;
 		o.userData.noCutaway = true;
@@ -129,6 +131,8 @@ export function createHeirLights(lights: readonly HeirLight[]): HeirLightsView {
 	let posed = false;
 	let sprite: Sprite | null = null;
 	let reading: string | null = null;
+	/** Which side of the heir the name stands on, kept while it is up. */
+	let side = 1;
 
 	const drop = () => {
 		sprite?.removeFromParent();
@@ -168,9 +172,10 @@ export function createHeirLights(lights: readonly HeirLight[]): HeirLightsView {
 				reading = name;
 				drop();
 				sprite = name ? edgedName(name) : null;
+				side = nearest && at && nearest.x < at.x ? -1 : 1;
 				if (sprite) group.add(sprite);
 			}
-			if (sprite && nearest) sprite.position.set(nearest.x, 0.72, nearest.z);
+			if (sprite && nearest && at) sprite.position.set(at.x + side * Math.max(BESIDE, side * (nearest.x - at.x)), 0.72, nearest.z);
 		},
 		stats: () => ({ lights: lights.length, reading }),
 		dispose() {

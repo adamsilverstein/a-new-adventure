@@ -31,6 +31,9 @@ test.describe('hud', () => {
 		await bootGame(page, 'hud-pouch');
 		const pouch = page.locator('.hud-pouch');
 		await expect(pouch).toHaveAttribute('data-tier', '0');
+		// Dulled, not see-through: its dark edge has to hold on white water (#828).
+		await expect(pouch.locator('.hud-bag')).toHaveCSS('opacity', '1');
+		await expect(pouch.locator('.hud-pouch-count')).toHaveCSS('opacity', '1');
 		await page.evaluate(() => ((window.__game!.ctx as { run: { pouch: number } }).run.pouch = 5));
 		await expect(pouch).toHaveAttribute('data-tier', '1');
 		await expect(pouch).toHaveAttribute('data-risk', 'false');

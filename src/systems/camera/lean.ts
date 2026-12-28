@@ -15,16 +15,18 @@ const STOPS = 40;
 const NONE: Vec2 = { x: 0, z: 0 };
 
 /**
- * The least the picture has to move for all of `points` to be in the clear, and where that can't be, for as many as can.
+ * The least the picture has to move for all of `points` to be in the clear, and where that can't be, for as many as can,
+ * the first of them, the heir, before all others.
  * `clear` says whether a point is, with the picture moved that far. `now` is kept while it does and is still needed.
  */
 export function leanFor(points: readonly Vec2[], clear: (p: Vec2, lean: Vec2) => boolean, now: Vec2 = NONE): Vec2 {
-	const count = (lean: Vec2) => points.reduce((n, p) => n + (clear(p, lean) ? 1 : 0), 0);
+	const count = (lean: Vec2) => points.reduce((n, p, i) => n + (clear(p, lean) ? (i ? 1 : points.length) : 0), 0);
+	const all = points.length * 2 - 1;
 	let best = NONE;
 	let most = count(NONE);
-	if (most === points.length) return NONE;
+	if (most === all) return NONE;
 	const kept = count(now);
-	if (kept === points.length) return now;
+	if (kept === all) return now;
 	for (let r = STEP; r <= MOST; r += STEP) {
 		for (let i = 0; i < WAYS; i++) {
 			const a = (i / WAYS) * Math.PI * 2;
@@ -33,7 +35,7 @@ export function leanFor(points: readonly Vec2[], clear: (p: Vec2, lean: Vec2) =>
 			if (n <= most) continue;
 			most = n;
 			best = lean;
-			if (n === points.length) return best;
+			if (n === all) return best;
 		}
 	}
 	return kept >= most ? now : best;

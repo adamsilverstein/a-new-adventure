@@ -22,6 +22,11 @@ describe('moving the picture aside for whoever is about to land (#842)', () => {
 		expect([{ x: 0, z: 0 }, { x: -8, z: 0 }, { x: -7, z: 1 }].every((p) => box(p, lean))).toBe(true);
 	});
 
+	it('never loses the heir to show more of the others', () => {
+		const heir = { x: 4, z: 0 };
+		expect(box(heir, leanFor([heir, { x: -9, z: 0 }, { x: -9, z: 1 }, { x: -9, z: -1 }], box))).toBe(true);
+	});
+
 	it('goes over gently, and back when there is nothing more to watch', () => {
 		const lean = new Lean();
 		const clear = () => box;

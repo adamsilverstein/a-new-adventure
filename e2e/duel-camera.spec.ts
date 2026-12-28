@@ -165,6 +165,71 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 	}
 }
 
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+	for (const { room, name, height: tall } of ROOMS) {
+		test.describe(`on a ${width}x${height} phone, with ${name} on its knees`, () => {
+			test.use({ hasTouch: true, isMobile: true, viewport: { width, height } });
+
+			test('both are clear of the HUD from every side, and stay so until the choice (#750)', async ({ page }) => {
+				test.setTimeout(150_000);
+				await fight(page, room, false);
+				const seen = await page.evaluate(
+					({ room, tall, width, height }) => {
+						const g = window.__game as unknown as Hook & {
+							guardian: { state: string; x: number; z: number } | null;
+							emit(type: string, payload: unknown): void;
+							step(n: number): void;
+						};
+						const { player } = g.ctx.entities;
+						const troll = room === 'ruined-bridge';
+						const open = troll ? ['stuck', 'lob-recover'] : ['recover', 'dazed'];
+						g.do('setSettings', { damageTaken: 0 });
+						// Baited from where its slam falls short, and struck in its openings.
+						for (let i = 0, telling = 0; i < 9000 && g.guardian!.state !== 'kneel'; i++) {
+							const { state, x, z } = g.guardian!;
+							telling = state === 'slam-tell' ? telling + 1 : 0;
+							if (open.includes(state)) g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+							player.teleport({ x: 0, y: 0, z: troll ? z - (telling > 40 || state === 'slam' ? 8.5 : 4.4) : 0 });
+							g.step(1);
+						}
+						const { state, x, z } = g.guardian!;
+						const boxes = () =>
+							[...document.querySelectorAll<HTMLElement>('.hud-hearts, .hud-coins, .hud-tr, .hud-guardian > *, .hud-teach, .hud-bark[data-anchor="world"], .touch-button, .touch-rest, .touch-menu-button')]
+								.filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+								.map((e) => e.getBoundingClientRect())
+								.filter((b) => b.width > 0 && b.height > 0);
+						const hidden = (points: readonly (readonly [number, number, number])[]) => {
+							const taken = boxes();
+							return points.filter((q) => {
+								const p = g.ctx.camera.position.clone().set(...q).project(g.ctx.camera);
+								const [px, py] = [((p.x + 1) * width) / 2, ((1 - p.y) * height) / 2];
+								return px < 0 || px > width || py < 0 || py > height || taken.some((b) => px > b.left && px < b.right && py > b.top && py < b.bottom);
+							}).length;
+						};
+						const body = [[x, 0.6, z], [x, tall - 0.4, z]] as [number, number, number][];
+						for (let a = 0; a < 8; a++) body.push([x + Math.cos((a * Math.PI) / 4) * 1.3, 0.7, z + Math.sin((a * Math.PI) / 4) * 1.3]);
+						const looks = ([[2, 1], [-2, 1], [0, 3], [0, -3.2]] as const).map(([dx, dz]) => {
+							player.teleport({ x: x + dx, y: 0, z: z + dz });
+							window.__run(200);
+							const [hx, hz] = [x + dx, z + dz];
+							return { from: `${dx},${dz}`, state: g.guardian?.state, body: hidden(body), heir: hidden([[hx, 0, hz], [hx, 1, hz], [hx, 1.8, hz]]) };
+						});
+						return { state, looks };
+					},
+					{ room, tall, width, height },
+				);
+				expect(seen.state).toBe('kneel');
+				for (const look of seen.looks) {
+					expect.soft(look.state, `from ${look.from}`).toBe('kneel');
+					expect.soft(look.heir, `of the heir, from ${look.from}`).toBe(0);
+					// On the smallest phone the edge of Tollan's seat may touch the hints.
+					expect.soft(look.body, `of ten points on the guardian, from ${look.from}`).toBeLessThanOrEqual(width < 600 ? 1 : 0);
+				}
+			});
+		});
+	}
+}
+
 for (const { room, name } of ROOMS) {
 	test(`the mark of ${name} is red for just as long as its ring is out`, async ({ page }) => {
 		await fight(page, room, false);

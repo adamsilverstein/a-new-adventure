@@ -106,6 +106,8 @@ export interface GameEvents {
 	'room:exited': { roomId: RoomId };
 	/** Request (owner: settings/): lead the heir to this door, prop or guardian's spawn in the room they are in, or null to stop. world/ draws the star (#571). */
 	'goal:point': { target: { doorId: string } | { propId: string } | { spawnId: string } | null };
+	/** The heir has walked out of the square past the family's unopened chest. world/ hangs its picture over the door back for a moment. Once a life (#726). */
+	'chest:passed': { roomId: RoomId; doorId: string };
 
 	/** Request: slam every open door of the room the heir is in, or open them again. world/ also opens them when the heir leaves. `line`: what they answer meanwhile, as a string id. */
 	'doors:shut': { roomId: RoomId; shut: boolean; line?: string };
@@ -233,6 +235,10 @@ export interface GameEvents {
 
 	// Telemetry (owner: telemetry/; settings/ emits export requests from the pause menu)
 	'telemetry:export': { format: 'download' | 'clipboard' };
+
+	// The doorstep (owner: hud/)
+	/** How far a new life's first words have come: the chest still shut, its letter up, the place line after it, or null once all is said (#726). What is no answer to the player waits for its turn. */
+	'doorstep:stage': { stage: 'chest' | 'letter' | 'line' | null };
 
 	// Screens (owner: settings/)
 	'screen:opened': { screen: 'map' | 'family' };

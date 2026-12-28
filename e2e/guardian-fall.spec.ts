@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
-import { expect, gotoGame, test, type GameHook } from './game';
+import { expect, gotoGame, noPixels, test, type GameHook } from './game';
 import { bootHeld } from './held-clock';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 // How a slain guardian goes down, and how a seal breaks (#637). The clock is held, as in guardian-entrance.spec.ts.
 

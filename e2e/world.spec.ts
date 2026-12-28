@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, test } from './game';
+import { bootGame, expect, noPixels, test } from './game';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 interface WorldDebug {
 	room: string;

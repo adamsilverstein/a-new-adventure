@@ -1,11 +1,13 @@
 import type { Page } from '@playwright/test';
-import { expect, test, type GameHook } from './game';
+import { expect, noPixels, test, type GameHook } from './game';
 import { bootHeld as boot } from './held-clock';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 /**
  * How the guardians come on (#635). `skipIntro` skips these too, so this spec passes the title and the card itself.
  * From then on the game's clock stands still unless a test moves it: CI draws a frame in up to a second, and a
- * guardian left to itself between two looks has knocked the heir out of the door by the second one.
+ * guardian left to itself between two looks has struck the heir by the second one.
  */
 type Hook = GameHook & {
 	guardian: { form: string; state: string; x: number; z: number; entrance: { kind: string; ms: number } | null } | null;
@@ -138,7 +140,7 @@ test('a press skips it, and the fight starts as usual', async ({ page }) => {
 		// The camera's way back, and no more.
 		g.step(48);
 		const back = g.cinematic;
-		// Up to its first warning: its charge would knock an idle heir back out of the door.
+		// Up to its first warning: its charge would throw an idle heir about.
 		for (let i = 0; i < 40 && !g.guardian!.state.endsWith('-tell'); i++) g.step(6);
 		return { name, back, state: g.guardian!.state };
 	});

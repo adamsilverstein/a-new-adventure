@@ -50,7 +50,7 @@ test('smashing a pot asks audio/ for its smash cue, and only audio/ makes a cont
 });
 
 test('music and effects sliders drive the buses and persist across a reload', async ({ page }) => {
-	await bootGame(page, 'audio-sliders');
+	await bootGame(page, 'audio-sliders', 'renderer=none');
 	await page.evaluate(() => window.__game!.do('openMenu'));
 	const music = page.getByLabel('Music', { exact: true });
 	const effects = page.getByLabel('Effects', { exact: true });
@@ -66,7 +66,7 @@ test('music and effects sliders drive the buses and persist across a reload', as
 	expect(buses.music).toBeCloseTo(0.3);
 	expect(buses.sfx).toBeCloseTo(0.5);
 
-	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=audio-sliders');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=audio-sliders&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.evaluate(() => window.__game!.do('openMenu'));
 	await expect(page.getByLabel('Music', { exact: true })).toHaveValue('0.3');

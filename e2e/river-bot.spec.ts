@@ -1,5 +1,7 @@
+import type { Page } from '@playwright/test';
 import { RECIPES } from '../src/systems/juice/recipes';
 import { ROOMS } from '../src/systems/world/rooms';
+import type { RoomDef } from '../src/systems/world/rooms/types';
 import { expect, gotoGame, test } from './game';
 import { arrival, FAMILIES, flowField, HEIRS, legs, outward, playRoom, type BotArgs } from './river-bot';
 
@@ -37,4 +39,32 @@ test('the scripted heir gets the pauses a player gets, all the way through a fig
 	expect(pauses.length, `heavy blows in ${JSON.stringify(visit)}`).toBeGreaterThan(3);
 	// Two blows close together may trim one a little.
 	expect(Math.min(...pauses), `pauses: ${pauses.join(' ')}`).toBeGreaterThanOrEqual(Math.min(RECIPES.playerDamaged.hitStop, RECIPES.enemyDied.hitStop) - 1);
+});
+
+/** A visit to a room with nobody in it, so only the heir's own choices tell two of them apart. */
+const stroll = (seed: number, change: (room: RoomDef) => void = () => {}): BotArgs => {
+	const leg = legs('river').find((l) => l.room === 'fishers-hut')!;
+	const room = structuredClone(ROOMS[leg.room]!);
+	change(room);
+	return { room: leg.room, entry: leg.entry, from: room.doors.find((d) => d.id === leg.entry)!.to, field: flowField(room, arrival(room, leg.exit!)), stops: [], out: outward(room, leg.exit!), seed, gameSpeed: 1, damageTaken: 1, heir: HEIRS.find((h) => h.id === 'new')! };
+};
+const visit = async (page: Page, args: BotArgs) => {
+	await gotoGame(page, '/?seed=1&skipIntro=1&fresh=1&renderer=none&kingdom=bot-stroll');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	return page.evaluate(playRoom, args);
+};
+
+/** Unmixed, seeds eleven apart gave the same visit to within a frame or two, and the first answer to an enemy was the same for all. */
+test('seeds are different visits, however they are spaced', async ({ page }) => {
+	const seconds = new Set<number>();
+	for (const seed of [1, 12, 23, 34]) seconds.add((await visit(page, stroll(seed))).seconds);
+	expect(seconds.size, `seconds: ${[...seconds].join(' ')}`).toBeGreaterThan(2);
+});
+
+test('the scripted heir walks on from the spot of a pot that is gone', async ({ page }) => {
+	// The way was worked out with a pot where the heir now stands, as after smashing one.
+	const leg = legs('river').find((l) => l.room === 'fishers-hut')!;
+	const at = arrival(ROOMS[leg.room]!, leg.entry);
+	const result = await visit(page, stroll(1, (room) => room.states.base.props.push({ id: 'gone', kind: 'pot', x: at.x, z: at.z })));
+	expect(result).toMatchObject({ stuck: false, exited: true });
 });

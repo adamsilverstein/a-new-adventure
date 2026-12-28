@@ -62,6 +62,8 @@ export function createLootSystem(): GameSystem {
 	let fallen: { generation: number; position: Vec3; roomId: RoomId; relicId: string | null } | null = null;
 	let roomId: RoomId | null = null;
 	let bankSpot: Vec3 | null = null;
+	/** The ancestor's letter is being read: nothing is said beside it, and no savings are taken while their sign is hidden (#726). */
+	let letterUp = false;
 	let offBank: (() => void) | null = null;
 	let offGive: (() => void) | null = null;
 	let slice: LootSlice;
@@ -117,7 +119,8 @@ export function createLootSystem(): GameSystem {
 		const to = bankSpot ?? from;
 		if (from && to) {
 			bankFx.stream(from, { x: to.x, y: 0.9, z: to.z }, Math.min(amount, BANK_STREAM_MAX));
-			floats.show(t('loot.banked', { amount }), { x: to.x, y: 2, z: to.z }, true);
+			// Beside the ancestor's letter the coins' flight and the count say it without words (#726).
+			if (!letterUp) floats.show(t('loot.banked', { amount }), { x: to.x, y: 2, z: to.z }, true);
 		}
 		ctx.bus.emit('fx:rumble', { strong: 0.15, weak: 0.5, durationMs: 220 });
 	}
@@ -175,7 +178,7 @@ export function createLootSystem(): GameSystem {
 				},
 				labelled: true,
 				position: () => at,
-				enabled: () => nextProject(ctx.kingdom.get().given ?? 0)?.id === project && !besideAnother(),
+				enabled: () => nextProject(ctx.kingdom.get().given ?? 0)?.id === project && !letterUp && !besideAnother(),
 				interact: giveToVillage,
 			});
 		});
@@ -427,6 +430,7 @@ export function createLootSystem(): GameSystem {
 					trackCarried();
 				}),
 				c.bus.on('bank:request', bankAll),
+				c.bus.on('doorstep:stage', ({ stage }) => void (letterUp = stage === 'letter')),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));
 					// surprises/ says what was in a runaway's chest, with `loot:give`.

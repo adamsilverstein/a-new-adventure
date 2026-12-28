@@ -4,7 +4,7 @@ DOM overlay: hearts (fractional, drawn to the quarter), the carried pouch, the b
 
 | | |
 |---|---|
-| Emits | `intro:finished`, `run:continue` |
+| Emits | `intro:finished`, `run:continue`, `doorstep:stage` |
 | Consumes | `goal:point` (the pointer's star came up, read out once), `generation:started`, `run:ended`, `run:started`, `player:died`, `relic:dropped`, `player:damaged`, `player:healed`, `loot:banked`, `note:shown`, `item:granted` (with `stack`), `game:paused`, `game:resumed`, `bark:show`, `bark:hide`, `room:exited`, `magic:changed`, `spell:cast`, `player:cast`, `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `enemy:hit` and `enemy:telegraph` (the troll's fight starting), `pouch:spent`, `pouch:refused`, `guardian:fighting` and `loot:dropped` (coins knocked out near an enemy or in a boss fight), `enemy:spawned` and `projectile:deflected` (the deflect hint), `enemy:woke` and `enemy:armour-broken` (the tank hint), `region:event`, `settings:changed`, `player:interact` (Use on the first-run panel), `player:fell` and `player:dash` (the Dash line), `audio:waiting` (the card's sound hint) |
 | Writes | its own children of `ctx.overlay`; private slice `systems.hud` (`deflect: { shown, deflected, generation }`, `armour: { shown, broken, generation }`, `dashedIn`: the latest generation whose heir has dashed, `toldToGrab`: how often "Grab the coins!" has come up under the pouch, twice at most and never with a fighting lesson up) |
 | Reads | `ctx.entities.player`, `ctx.entities.interactables`, `ctx.camera` (to place the interact prompt), `ctx.input.device`, `ctx.settings.bindings`, `ctx.run` (hearts, maxHearts, pouch), `ctx.kingdom` (bank, generation, heir), `ctx.settings.screenShake`, `ctx.input.held()` (skip the card), `ctx.options.skipIntro`, `ctx.time.elapsed` (spell cooldown), `ctx.entities.damageables` (the guardian's health), `ctx.entities.player.dashCharges`, `ctx.kingdom.seals`, `world/rooms` data (perched caster spawns) |
@@ -53,6 +53,17 @@ The family tapestry (#580), from [`@art/ui`](../../art/ui): Alegreya Sans for wo
 A bubble is out of sight until it has been placed, and rises in with its own animation (`hud-bark-rise`): it is placed with `translate`, which `hud-rise` animates, so that one flew every line in from the top left corner.
 
 Timers run on real time and stop while the menu is open. A lone long frame counts at most 0.1 s of card, so a hitch on boot or death can't skip it unseen; once frames stay slow (under 10 fps) they count in full, so a slow machine still sees the card for its real length (#169). Debug `__game.hud.cardsShown` counts cards shown, for tests that can't rely on catching the card on screen.
+
+**The doorstep (#726).** From the second life on, a new heir's first moments in the square come one thing at a time ([`doorstep.ts`](doorstep.ts)):
+
+| Stage | What is up | What waits |
+|---|---|---|
+| `chest` | The square, and the family's chest | The place line and the minimap |
+| `letter` | The ancestor's letter, alone | Those, the key over whatever is in reach (a press still works), loot/'s "+7 banked", the thankful traveller, a changed door's words. No savings can be given while their sign is hidden |
+| `line` | The place line | The minimap and the traveller |
+| `null` | The minimap, for its usual two seconds | Nothing |
+
+Nothing waits for the player: leaving the square ends it, and what still waited is dropped, not shown in the next room. Only story/'s `place.*` lines wait. An answer to something the heir did (a barred door) comes at once. Talking to somebody takes the letter down, and the place line waits until they have finished. A minimap set to stay on stays on. An heir who walks out with the chest shut sees its picture once over the way back (world/, `chest:passed`), and it is read out.
 
 ## On a phone (#429)
 

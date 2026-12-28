@@ -34,6 +34,7 @@ export function registerHudStrings(): void {
 		'hud.announce.item.gift': 'A gift: {item}',
 		'hud.announce.item.relic': 'Recovered: {item}',
 		'hud.announce.note': 'A note from {author}: {text}',
+		'hud.announce.chest-passed': 'The family chest at home is still closed',
 		'hud.announce.bark': '{speaker}: {text}',
 		'hud.announce.yielded': '{guardian} kneels. Leave the glade to spare it, or strike to slay it.',
 		'hud.spell.ready': '{spell} ready',

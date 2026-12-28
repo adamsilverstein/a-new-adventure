@@ -72,6 +72,15 @@
 	gap: 0.7em;
 }
 
+/* Over an enemy winding up: thin enough to see the blow coming, still there to read (#769). */
+:is(.hud-tl > *, .hud-tr) {
+	transition: opacity 0.12s;
+}
+
+:is(.hud-tl > *, .hud-tr)[data-thin] {
+	opacity: 0.34;
+}
+
 .hud-hearts {
 	display: flex;
 }

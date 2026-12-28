@@ -78,6 +78,10 @@ Nothing waits for the player: leaving the square ends it, and what still waited 
 - **One note at a time on the shortest screens** (#472). Under 16em tall with touch as the device (568x320 from about 125% text, 667x375 from about 150%), the notes' words stop at 20 px and the first-run panel steps aside while an item's toast is up, with its time untouched, as it does for a note or a bubble (`holdTeach`, `ONE_NOTE_BELOW_EM`). The two stacked were taller than the room beside the hearts and the buttons.
 - **A place line alone on the shortest screens** (#532, #533). Under 21em tall with touch as the device (568x320 at every text size), a place line has the toast column to itself. On any phone (under 30em tall) it also waits for the ancestor's letter (#634). It waits out of sight while an item's toast is up, with its time untouched, as it does under the card: stacked over the toast with a notch at 150% and 200%, it ran off the top and over the coins. The first-run panel steps aside while a place line is up (`holdTeach`, `CAPTION_ALONE_BELOW_EM`): over the panel, the line rose onto the village waystone it points at. The line comes once and lasts seconds; the panel's time waits for it. Unlike under a note or a bubble, steps the heir tries meanwhile still tick, since the panel steps aside only for room (#538).
 
+## Over an enemy winding up (#769)
+
+A part of the top corners (hearts, shield, dash, coins, generation) that covers an enemy or a guardian while it winds up goes thin, to about a third, so the blow can be seen coming. Only the part in the way, and nothing moves. It comes back `THIN_HOLD_SECONDS` after the wind-up, so two casters taking turns don't make it flicker. The hearts stay solid at one heart or less, the hearts and the shield for `NEWS_SECONDS` after a hit, and the coins for as long after a count changes. Enemies say they are winding up with `Damageable.windingUp`. Buttons and the minimap stay as they are.
+
 ## Accessibility
 
 - Everything is sized in `em`, so the text-scale setting scales the whole HUD.

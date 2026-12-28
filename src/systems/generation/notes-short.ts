@@ -164,6 +164,8 @@ export const SHORT_STRINGS: Record<string, string> = {
 	'note.short.home': 'I came home. Keep the shield.',
 	'note.short.seal.seal-stone': 'I broke the forest seal. The village waystone takes you there now.',
 	'note.short.seal.river-seal': 'I broke the river seal. The castle gate is still shut.',
+	// The first heir at the fisher's hut (#724): from the next one on the boat lies at the willow gate.
+	'note.short.boat': "Minnow's boat waits at the willow gate. Row it to the fisher's hut.",
 	'note.short.stash.ready': "{name}'s blade lies in the {room}. Its chest opens for you.",
 	'note.short.stash.hidden': 'I hid the family blade in the {room}, for your child.',
 	// Nothing changed that the family has seen.
@@ -186,6 +188,8 @@ export interface LetterFacts {
 	turn?: readonly RoomChange[];
 	seals?: readonly string[];
 	stashes?: readonly Stash[];
+	/** They were the first at the fisher's hut, so Minnow's boat is the next heir's (#724). */
+	boat?: boolean;
 	/** The writer's own generation. */
 	generation?: number;
 }
@@ -194,7 +198,7 @@ export interface LetterFacts {
  * The letter as play shows it (#634): how its writer's life ended, then the one change that matters most to whoever
  * sets out next. The whole letter (`heirNote`) is kept for the Family tab.
  */
-export function shortNote(rooms: Record<RoomId, RoomDef>, { fellIn, home = false, changes = [], turn = [], seals = [], stashes = [], generation = 0, thief }: LetterFacts): string {
+export function shortNote(rooms: Record<RoomId, RoomDef>, { fellIn, home = false, changes = [], turn = [], seals = [], stashes = [], generation = 0, boat = false, thief }: LetterFacts): string {
 	/** `here`: about the room they fell in, which the line leaves to the opening to name. */
 	const news: { rank: Rank; text: string; here?: boolean }[] = [];
 	const closed = stashes.filter((s) => !s.opened);
@@ -203,6 +207,7 @@ export function shortNote(rooms: Record<RoomId, RoomDef>, { fellIn, home = false
 		const key = `note.short.seal.${id}`;
 		if (t(key) !== key) news.push({ rank: id === 'seal-stone' ? 'open' : 'rest', text: t(key) });
 	}
+	if (boat) news.push({ rank: 'open', text: t('note.short.boat') });
 	for (const change of [...guardianRoomsFirst(rooms, changes), ...turn]) {
 		const key = lineKey(change.roomId, change.stateId);
 		const line = t(key);

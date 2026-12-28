@@ -302,7 +302,7 @@ export function createPlayerSystem(): GameSystem {
 			for (const e of ['surprise:warned', 'surprise:started'] as const) c.bus.on(e, () => (surprised = true));
 			for (const e of ['surprise:called-off', 'surprise:ended'] as const) c.bus.on(e, () => (surprised = false));
 
-			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it.
+			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it, and one ending ':row' sits them at the oars.
 			c.bus.on('cinematic:started', ({ id }) => {
 				cinematic = id;
 				motor.reset();
@@ -310,11 +310,12 @@ export function createPlayerSystem(): GameSystem {
 				handle.velocity.set(0, 0, 0);
 				handle.dashing = false;
 				visual.kneeling = id.endsWith(':kneel');
+				visual.rowing = id.endsWith(':row');
 			});
 			c.bus.on('cinematic:ended', ({ id }) => {
 				if (cinematic !== id) return;
 				cinematic = null;
-				visual.kneeling = false;
+				visual.kneeling = visual.rowing = false;
 			});
 			// hud/ shows the card on generation:started and ends it with intro:finished, or at once with ?skipIntro=1 (as in touch/).
 			c.bus.on('generation:started', () => (card = !c.options.skipIntro));
@@ -322,7 +323,7 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('run:continue', () => (card = false));
 			c.bus.on('kingdom:reset', () => {
 				cinematic = null;
-				visual.kneeling = false;
+				visual.kneeling = visual.rowing = false;
 			});
 
 			c.debug.expose('player', () => ({
@@ -427,6 +428,7 @@ export function createPlayerSystem(): GameSystem {
 			offset.y += lift;
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.behindFigure = handle.behindFigure ?? false;
+			visual.pace = ctx.time.speed;
 			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop, stride.amount);
 			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).
 			visual.setScreenRoll(uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset)));

@@ -65,7 +65,7 @@ export function createSurprisesSystem(): GameSystem {
 	function slice(): SurprisesSlice {
 		const s = ctx.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null }));
 		const { generation } = ctx.kingdom.get();
-		if (s.generation !== generation) Object.assign(s, { generation, rooms: 0, done: false, ranPast: [] });
+		if (s.generation !== generation) Object.assign(s, { generation, rooms: 0, done: false, ranPast: [], caught: false });
 		return s;
 	}
 
@@ -158,8 +158,9 @@ export function createSurprisesSystem(): GameSystem {
 	function slam(a: Ambush): void {
 		const { roomId } = a;
 		const s = slice();
-		s.done = true;
-		s.last = { event: 'ambush', roomId };
+		if (followed) s.caught = true;
+		// The price of running comes on top of a surprise already had, and doesn't count as the family's last.
+		if (!followed || !s.done) Object.assign(s, { done: true, last: { event: 'ambush', roomId } });
 		// Saved now, so a reload in the middle of it isn't a second one.
 		ctx.kingdom.save();
 		a.shut = true;
@@ -315,11 +316,11 @@ export function createSurprisesSystem(): GameSystem {
 				reading = 0;
 				if (!mayAmbush(roomId, stateId)) return;
 				const s = slice();
-				if (s.done) return;
 				if (roomId === CATCH_UP && catchesUp(s, c.kingdom.get().guardians)) {
 					followed = true;
 					return arm(roomId, 'ambush');
 				}
+				if (s.done) return;
 				const save = c.kingdom.get();
 				const owed = !!s.traveller?.helped && s.traveller.repaid === null;
 				let next = pickSurprise(save.seed, save.generation, s.last?.event ?? null, s.met, owed);

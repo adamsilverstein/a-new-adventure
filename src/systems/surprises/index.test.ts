@@ -608,17 +608,27 @@ describe('those an heir ran past (#747)', () => {
 		expect(caught(run([...WAY.slice(0, 2), 'thorn-maze', 'mushroom-ring']))).toBe(false);
 	});
 
-	it('come once in a life, instead of its ambush, and are remembered over a reload', () => {
+	it('come once in a life, and are remembered over a reload', () => {
 		const storage = new MemoryStorage();
 		expect(caught(run(WAY.slice(0, 3), { storage, before: (g) => g.kingdom.save() }))).toBe(true);
 		expect(caught(run(WAY.slice(0, 3), { storage }))).toBe(false);
-		expect(caught(run(WAY.slice(0, 3), { before: (g) => void (g.kingdom.slice<SurprisesSlice>('surprises', () => null!).done = true) }))).toBe(false);
 		const half = new MemoryStorage();
 		run(WAY.slice(0, 3), { storage: half }).kingdom.save();
 		expect(caught(run([], { storage: half }))).toBe(true);
 		const next = new MemoryStorage();
 		run(WAY.slice(0, 3), { storage: next }).kingdom.save();
 		expect(caught(run([], { storage: next, before: (g) => g.kingdom.update((k) => void k.generation++) }))).toBe(false);
+	});
+
+	it('come whatever surprise the heir has had, and are their surprise if they have had none', () => {
+		const own = (g: ReturnType<typeof run>) => g.kingdom.slice<SurprisesSlice>('surprises', () => null!);
+		const had = { event: 'traveller', roomId: 'mossy-bridge' } as const;
+		const after = run(WAY.slice(0, 3), { before: (g) => void Object.assign(g.kingdom.slice<SurprisesSlice>('surprises', () => null!), { done: true, last: had }) });
+		expect(caught(after)).toBe(true);
+		expect(own(after).last, 'the next heir is told apart from the surprise, not from this').toEqual(had);
+		const first = run(WAY.slice(0, 3));
+		expect(caught(first)).toBe(true);
+		expect(own(first)).toMatchObject({ done: true, last: { event: 'ambush', roomId: 'bridge-foot' } });
 	});
 
 	it('are not counted to the next heir where this one dies: that room is only left once the next life has begun', () => {

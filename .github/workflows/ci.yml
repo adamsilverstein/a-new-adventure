@@ -35,6 +35,8 @@ jobs:
       - run: npm test
       # Every browser test in exactly one shard.
       - run: npm run shards
+      # The review sheets say what the game says.
+      - run: npm run review-sheet -- --check
       - run: npm run build
 
   # The Playwright image to run e2e in, at the version package-lock.json pins, so the image's browser is

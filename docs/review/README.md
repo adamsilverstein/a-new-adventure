@@ -45,6 +45,8 @@ For M3a these stay blank: Adam gives one overall estimate of director time at th
 
 The sample is a seeded third of the lines, from the batch id, so rerunning the script never changes which lines Adam reads. Item names are always read.
 
+A later change to a line that is on a sheet needs that sheet rebuilt, not edited by hand. CI runs `npm run review-sheet -- --check`, which names any sheet that no longer matches the game.
+
 ## After the review
 
 Adam fills in the sheet's Minutes line. The lead copies it as one row to [director-log.md](../director-log.md), and adds any new rule to the style guide's "Rules added from reviews".

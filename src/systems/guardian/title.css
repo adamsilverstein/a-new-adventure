@@ -30,9 +30,8 @@
 
 .guardian-title::after {
 	inset-block-end: 0;
-	block-size: max(var(--band), var(--foot));
+	block-size: var(--band);
 	transform-origin: bottom;
-	transition: block-size 0.2s;
 }
 
 .guardian-title p {

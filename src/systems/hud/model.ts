@@ -307,6 +307,17 @@ export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
+/** Seconds a part of the HUD stays thin after the last wind-up behind it, so two casters taking turns don't make it flicker (#769). */
+export const THIN_HOLD_SECONDS = 0.3;
+/** Seconds the hearts and the coins stay solid after they change. */
+export const NEWS_SECONDS = 1;
+
+/** Seconds a part of the HUD has left to be thin, 0 when solid: `hides` while an enemy winding up is behind it, `needed` while it says something that can't wait. */
+export function thinLeft(was: number, dt: number, hides: boolean, needed: boolean): number {
+	if (needed) return 0;
+	return hides ? THIN_HOLD_SECONDS : Math.max(0, was - dt);
+}
+
 /** The middle, top and most width of a box at the head of the screen: between the top corners where they leave it `least`, else under them, and there beside the `bodies` it would cover. */
 export function headSpot(size: { width: number; height: number }, corners: ScreenRect[], width: number, edge: number, em: number, least: number, bodies: ScreenRect[] = []): { x: number; y: number; width: number } {
 	const { left, right } = headRoom(corners, width, em);

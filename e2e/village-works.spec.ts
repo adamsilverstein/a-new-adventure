@@ -34,6 +34,8 @@ test('one press gives the banked coins to the house, and they stay given', async
 	await expect.poll(() => saved(page)).toEqual([410, 150]);
 	await game(page, (g) => g.ctx.entities.player.teleport({ x: -9.9, y: 0, z: -0.4 }));
 	await expect.poll(() => game(page, (g) => g.hud.interact)).toBe('E For the next heir');
+	// Not "Press E to for the next heir".
+	await expect(page.locator('.hud-live')).toHaveText('For the next heir', { timeout: 15_000 });
 	// Pressing again takes nothing there, and a death neither takes back nor counts it twice.
 	await page.keyboard.press('KeyE');
 	await game(page, (g) => g.do('damagePlayer', 99));

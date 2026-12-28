@@ -308,7 +308,7 @@ describe('magic system', () => {
 		expect(shrine.enabled()).toBe(true);
 		expect(shrine.prompt).toBe('prompt.rest');
 		shrine.interact();
-		expect(s.of('heal:request')).toEqual([{ amount: 1, sourceId: 'shrine:mushroom-ring' }]);
+		expect(s.of('heal:request')).toEqual([{ amount: 1, sourceId: 'rest:mushroom-ring' }]);
 		expect(shrine.enabled()).toBe(false);
 
 		// The next heir comes hurt: one press gives both.
@@ -323,6 +323,60 @@ describe('magic system', () => {
 		// The river's shrine has its item only.
 		enter('heron-island').interact();
 		expect(s.of('heal:request')).toHaveLength(2);
+	});
+
+	it('the cold fire at the bridge foot rests an heir once, but never in a fight, and burns on for them (#806)', () => {
+		const s = setup();
+		const body = (id: string, team: 'player' | 'enemy', health: number): Damageable => ({ id, team, kind: team === 'enemy' ? 'enemy' : 'player', subkind: 'x', roomId: 'bridge-foot', radius: 0.35, maxHealth: 3, health, position: () => ({ x: 0, y: 0, z: 1 }) });
+		const heir = body('player', 'player', 3);
+		s.entities.damageables.add(heir);
+		s.bus.on('heal:request', ({ amount }) => (heir.health = Math.min(heir.maxHealth, heir.health + amount)));
+		const lit: boolean[] = [];
+		s.bus.on('fire:light', ({ roomId, blockId, fresh }) => {
+			expect([roomId, blockId]).toEqual(['bridge-foot', 'fire-ring']);
+			lit.push(fresh);
+		});
+		const enter = (stateId = 'base') => {
+			s.bus.emit('room:entered', { roomId: 'bridge-foot', stateId, fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			return s.entities.interactables.get('bridge-foot:fire-ring')!;
+		};
+		s.start();
+		const fire = enter();
+		expect(fire).toMatchObject({ prompt: 'prompt.rest', labelled: true });
+		// Whole: the rest is kept.
+		expect(fire.enabled()).toBe(false);
+		heir.health = 1;
+		expect(fire.enabled()).toBe(true);
+
+		// Not with a foe up, nor from the first sign of an ambush to its end.
+		const foe = body('bridge-foot:a', 'enemy', 1);
+		s.entities.damageables.add(foe);
+		expect(fire.enabled()).toBe(false);
+		fire.interact();
+		foe.health = 0;
+		for (const end of ['surprise:called-off', 'surprise:ended'] as const) {
+			s.bus.emit('surprise:warned', { event: 'ambush', roomId: 'bridge-foot', seconds: 2 });
+			expect(fire.enabled()).toBe(false);
+			if (end === 'surprise:ended') s.bus.emit(end, { event: 'ambush', roomId: 'bridge-foot', generation: 1, won: true });
+			else s.bus.emit(end, { event: 'ambush', roomId: 'bridge-foot' });
+			expect(fire.enabled()).toBe(true);
+		}
+		expect(lit).toEqual([]);
+
+		fire.interact();
+		fire.interact();
+		expect(s.of('heal:request')).toEqual([{ amount: 1, sourceId: 'rest:bridge-foot' }]);
+		expect(heir.health).toBe(2);
+		expect(fire.enabled()).toBe(false);
+		expect(lit).toEqual([true]);
+
+		// Back later, it still burns; the next heir finds it cold, whatever became of the troll.
+		expect(enter().enabled()).toBe(false);
+		expect(lit).toEqual([true, false]);
+		s.kingdom.update((k) => void (k.generation = 2));
+		s.start(2);
+		for (const state of ['garden', 'cairn']) expect(enter(state).enabled()).toBe(true);
+		expect(lit).toEqual([true, false]);
 	});
 
 	it('makes the shrine prop usable once per generation', () => {

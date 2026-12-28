@@ -7,7 +7,9 @@
 	"screen": [
 		"door.barred.bridge",
 		"door.barred.ford",
-		"door.barred.here",
+		"door.barred.camp",
+		"door.barred.ferry",
+		"door.barred.ferry.flooded",
 		"door.barred",
 		"door.sealed",
 		"hud.announce.item",
@@ -26,8 +28,10 @@
 	"context": {
 		"door.barred.bridge": "Over the door for 2 s when the heir bumps, swings at or presses E on it. The door between ruined-bridge (north) and river-seal (south), from either side, once ruined-bridge is fallen",
 		"door.barred.ford": "Over the door, as above. The door between old-ford (south) and toll-house (ford), from either side, while old-ford is base or flooded and ruined-bridge has not fallen; old-ford silted or ruined-bridge fallen opens it",
-		"door.barred.here": "Over the door, as above. From ferry-landing, its ferry door to willow-gate, until ferry-landing is cleared. Also in the forest: from woodcutter-camp, its shortcut to forest-edge, until the camp is cleared",
-		"door.barred": "Over the door, as above. From the far side of the same two doors: willow-gate's ferry door until ferry-landing is cleared, and forest-edge's shortcut until woodcutter-camp is cleared. Any other barred door would say it too",
+		"door.barred.camp": "Over the door, as above. The shortcut between forest-edge and woodcutter-camp, from either side, until the camp first changes. Smashing and fighting in the camp is what makes it one of the rooms that change",
+		"door.barred.ferry": "Over the door, as above. The ferry door between willow-gate and ferry-landing, from either side, while the landing is base; cleared opens it",
+		"door.barred.ferry.flooded": "Over the door, as above. The same door once ferry-landing is flooded, which no state follows",
+		"door.barred": "Over the door, as above. A fallback: every door a room state bars today has a line of its own, so no player sees this",
 		"door.sealed": "Over the door, as above. The door between willow-gate (south) and seal-stone (river), from either side, until the forest seal breaks",
 		"hud.announce.item": "Screen reader only (sighted players see the item name and find line). A chest item: kingfisher-feather in fishers-hut, lantern-moth in otter-holt, ember-charm in ember-hollow. {item} is the name, then the find line",
 		"hud.announce.item.inherited-chest": "Screen reader only. Opening the inherited chest in the village at the start of a run: the family heirloom",
@@ -43,7 +47,7 @@
 		"seal.barred": "A caption, as above, at a seal whose keeper has no lines of its own. Both keepers have them today, so no player sees this yet"
 	},
 	"unsure": [
-		"door.barred.here",
+		"door.barred.camp",
 		"hud.announce.item.stash",
 		"hud.announce.item.relic",
 		"seal.barred.troll.friendly",

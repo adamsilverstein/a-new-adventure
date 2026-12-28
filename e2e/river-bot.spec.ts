@@ -84,3 +84,20 @@ test('a visit fails loudly when the scripted heir stands idle in front of an ene
 	}, args.room);
 	await expect(page.evaluate(playRoom, args)).rejects.toThrow(/stood idle/);
 });
+
+/** Five seconds across water from a rusher it can't get at, and it leaves it. Once on the rusher's side it used to let itself be hit until it fell. */
+test('the scripted heir answers an enemy it had given up on, once that one gets to it', async ({ page }) => {
+	const room = structuredClone(ROOMS['heron-island']!);
+	room.states.base = room.states.flooded!;
+	await gotoGame(page, '/?seed=1&skipIntro=1&fresh=1&renderer=none&kingdom=bot-given-up');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	await page.evaluate(() => {
+		const g = window.__game as unknown as { ctx: { kingdom: { room(id: string): { stateId: string } } } };
+		g.ctx.kingdom.room('heron-island').stateId = 'flooded';
+	});
+	// The pots on the west bank keep the heir there long enough.
+	const stops = room.states.base.props.filter((p) => p.id.startsWith('bank-pot')).map((p) => ({ id: p.id, x: p.x, z: p.z, field: flowField(room, { x: p.x, z: p.z }) }));
+	const result = await page.evaluate(playRoom, { room: 'heron-island', entry: 'west', from: 'stepping-stones', field: flowField(room, { x: 0.5, z: 0 }), stops, out: null, seed: 1, gameSpeed: 1, damageTaken: 1, heir: HEIRS.find((h) => h.id === 'new')!, family: FAMILIES.find((f) => f.id === 'middle')! } satisfies BotArgs);
+	expect(result).toMatchObject({ died: false });
+	expect(result.kills).toBeGreaterThanOrEqual(2);
+});

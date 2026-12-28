@@ -8,13 +8,6 @@ export interface Foe extends Vec2 {
 	half: number;
 }
 
-/** How tall and how wide each guardian stands, by its form (the damageable's subkind). */
-export const FOE_SIZE: Record<string, { height: number; half: number }> = {
-	'old-stag': { height: 3.9, half: 1.4 },
-	fawn: { height: 2.7, half: 0.9 },
-	troll: { height: 3.6, half: 1.6 },
-};
-
 /**
  * Up to `DUEL_RANGE` metres from the heir a guardian is wholly part of the picture, and from `DUEL_FADE` on not at all,
  * as the troll is seen from the bridge's far end. In between the framing fades, so no step swings the camera.

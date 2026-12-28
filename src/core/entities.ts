@@ -148,10 +148,17 @@ export class Entities {
 	hurried = false;
 	/** Whether a spot in that room has dry floor: not water, a hole or a plank that broke. Written by world/. */
 	dry: ((x: number, z: number) => boolean) | null = null;
+	/** The circles on the ground that say where a guardian's next blow lands, while they show; a strip is a row of them. Written by guardian/; hud/ keeps its lines off them. */
+	warnings: (() => { x: number; z: number; r: number }[]) | null = null;
 	/** Where a step from one spot to another ends for a thrown heir: short of any open door they aren't dashing at. Written by world/. */
 	stopAtDoors: ((from: Vec2, to: Vec2) => Vec2) | null = null;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
+
+	/** An enemy in the heir's room is up and about. */
+	foeUp(): boolean {
+		return this.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === this.currentRoomId && d.health > 0 && (d.awake?.() ?? true));
+	}
 }
 
 /**

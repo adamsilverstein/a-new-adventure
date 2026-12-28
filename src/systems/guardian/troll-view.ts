@@ -154,6 +154,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 
 	return {
 		group,
+		rings: [ring, targetRing],
 		offer(o) {
 			offer = o;
 		},
@@ -178,7 +179,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 
 			// The landing ring: through a slam or lob wind-up, and under a boulder in the air.
 			const lands = landing(brain);
-			target.visible = lands !== null;
+			target.visible = targetRing.visible = lands !== null;
 			if (lands) {
 				const p = local(lands.x, lands.z);
 				target.position.set(p.x, 0, p.z);

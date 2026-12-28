@@ -725,7 +725,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (seal && seal.breakMs !== null) seal.breakMs = SPENT;
 		if (!played) return;
 		if (seal) seal.afterMs = 0;
-		ctx.bus.emit('bark:show', { id: 'seal-after', text: t(sealCaption(seal?.sealId ?? '', RIVER_OPEN)), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
+		const next = sealCaption(seal?.sealId ?? '', RIVER_OPEN);
+		if (next) ctx.bus.emit('bark:show', { id: 'seal-after', text: t(next), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
 	}
 
 	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>, gate?: SealGate): Seal {
@@ -1014,7 +1015,6 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'guardian.troll': 'Old Tollan',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
 				'seal.after.forest': 'The seal is broken. The west door stands open to the river. The lit waystone leads home.',
-				'seal.after.river': 'The river seal is broken. The castle past the gate is still to come.',
 			});
 			if (typeof document !== 'undefined') {
 				title = createTitle(c.overlay);

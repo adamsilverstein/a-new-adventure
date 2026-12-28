@@ -34,6 +34,13 @@ export interface GameEvents {
 	'home:answered': { generation: number; stay: boolean };
 	/** The heir has come home for good: the fireside scene starts and lasts `seconds` of game time, until `cinematic:ended` with id `home-fire`. `still` holds it on one picture. */
 	'home:fire': { giver: HeirLook; heir: HeirLook; tier: GiftTier; seconds: number; still: boolean };
+	/**
+	 * The river seal is broken and the family is told of it by the fire (#803): the scene runs for `seconds` of game time, until
+	 * `cinematic:ended` with id `home-telling`. `comes`: when each of `family` steps into the light. Sent again with a later `at` when a press jumps ahead.
+	 */
+	'home:telling': { teller: HeirLook; family: readonly HeirLook[]; comes: readonly number[]; seconds: number; at: number; still: boolean };
+	/** Request (owner: world/): set the heir down before the family house's door, wherever they are. */
+	'home:return': Record<string, never>;
 	/** The shield an heir was given turned a blow (combat/). `left`: how many more it can turn. `direction`: the way the heir is pushed, so the blow came from the opposite side. */
 	'gift:blocked': { left: number; position: Vec3; direction?: Vec3 };
 	/** A crest-locked ancestor chest was opened by the heir it was meant for. camera/ and audio/ react. */
@@ -195,7 +202,7 @@ export interface GameEvents {
 	'bark:hide': { id: string };
 	'npc:talked': { npcId: string; roomId: RoomId };
 
-	// Camera (requests: anyone; started and ended owner: camera/, and generation/ for `home-ask` and `home-fire`, which hold the heir but don't move the camera)
+	// Camera (requests: anyone; started and ended owner: camera/, and generation/ for `home-ask`, `home-fire` and `home-telling`, which hold the heir but don't move the camera)
 	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. `pitchDeg`: how far down it looks, instead of the usual 20. `sight`: points besides the heir that scenery must not hide. `path`: the camera opens on its first pose, a cut, and moves along it through the push and the hold instead. */
 	'cinematic:request': { id: string; focus: Vec3; distance: number; pitchDeg?: number; pushMs: number; holdMs: number; skipAfterMs?: number; sight?: readonly Vec3[]; path?: readonly { atMs: number; focus: Vec3; distance: number; pitchDeg: number; yawDeg?: number }[] };
 	'cinematic:started': { id: string };

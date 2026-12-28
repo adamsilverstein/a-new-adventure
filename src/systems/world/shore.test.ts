@@ -55,6 +55,24 @@ describe('drawn edges of water and pits (#639)', () => {
 		expect(wrong).toEqual([]);
 	});
 
+	it('never closes an opening over, however small it is', () => {
+		const closed: string[] = [];
+		for (const { name, def, input } of rooms) {
+			for (const [n, s] of input.shores.entries()) {
+				const { caps } = lay(s, def, input.seed + n * 101);
+				for (const r of s.area) {
+					let ground = 0;
+					for (const { at: [ax, az, bx, bz, cx, cz] } of caps) {
+						if (within(r, (ax + bx + cx) / 3, (az + bz + cz) / 3) > 0) ground += Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) / 2;
+					}
+					const share = ground / (r.w * r.d);
+					if (share > 0.7) closed.push(`${name}: ${(share * 100).toFixed(0)}% of the ${s.kind} at ${r.x}, ${r.z}`);
+				}
+			}
+		}
+		expect(closed).toEqual([]);
+	});
+
 	it('takes every bank of deep water down past the lowest water, under the bridge', () => {
 		for (const over of ['ground', 'ford'] as const) expect(bankSteps({ kind: 'deep', over }).at(-1)!.y).toBeLessThan(-BRIDGE_WATER_DEPTH);
 	});

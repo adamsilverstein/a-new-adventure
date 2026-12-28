@@ -46,6 +46,8 @@ const UNDER_BOARDS = 0.03;
 const WADE = 0.62;
 /** How round corners are worn, metres. */
 const ROUND = { deep: 0.8, ford: 1.5, pit: 0.6 } as const;
+/** The most of an opening's shorter side that a worn corner takes, or a small pool would close over. */
+const ROUND_SHARE = 0.4;
 const CELL = 0.3;
 /** Water's surface in a ford, metres. */
 export const FORD_LEVEL = -0.06;
@@ -93,7 +95,6 @@ function edgesOf(s: Shore, w: number, d: number): Edge[] {
 /** Drawn ground where this is over 0, for a point in the opening: how far the ground reaches there, less how far in the point is. */
 export function shoreAt(s: Shore, w: number, d: number, seed: number): (x: number, z: number) => { reach: number; over: 'ground' | 'ford' } {
 	const edges = edgesOf(s, w, d);
-	const round = ROUND[s.kind];
 	const most = s.kind === 'ford' ? WADE : OVERHANG;
 	return (x, z) => {
 		let near = Infinity;
@@ -115,6 +116,7 @@ export function shoreAt(s: Shore, w: number, d: number, seed: number): (x: numbe
 		// A cell further than the boards, so that no facet under them has a wandering corner.
 		const straight = s.decks?.some((r) => inside(r, x, z, CELL + 0.02));
 		const here = s.area.find((r) => inside(r, x, z, EPS)) ?? s.area[0]!;
+		const round = Math.min(ROUND[s.kind], Math.min(here.w, here.d) * ROUND_SHARE);
 		// A narrow stretch keeps most of its width.
 		const wide = straight ? UNDER_BOARDS : Math.min(most, Math.min(here.w, here.d) * (s.kind === 'ford' ? 0.32 : 0.18));
 		// Long lazy bends with a ragged edge on them.

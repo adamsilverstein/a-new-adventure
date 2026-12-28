@@ -20,7 +20,7 @@ import { SWARM, alarmSwarm, aliveCount, createSwarm, hitSwarm, killSwarmMember, 
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
 import { behindBoat } from './hidden';
 import { createTankView, prepareTankModel, slamAim, tankWarmUp, type TankView } from './tank-view';
-import { createCritterView, createEnemyView, createShotView, createSwarmTellView, createWarmUp, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
+import { createCritterView, createEnemyView, createShotView, createSwarmTellView, createWarmUp, enemyFirsts, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
 /** Enemy body centre height, for event positions. */
 const BODY_Y = 0.6;
@@ -645,6 +645,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			c.scene.add(warmUp);
 			marks = new AlarmMarks();
 			c.scene.add(marks.group);
+			c.shaders?.add(enemyFirsts);
 			ctx = c;
 			rng = c.rng.fork('enemies');
 

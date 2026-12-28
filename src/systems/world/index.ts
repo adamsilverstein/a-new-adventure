@@ -17,7 +17,7 @@ import { groups, Layer } from '@core/physics';
 import type { RoomId, RoomStateId, Vec2 } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { BOAT_STRINGS, boatIn, createBoat } from './boat';
-import { buildRoom, type BuiltRoom } from './build';
+import { buildRoom, type BuiltRoom, forestFirsts, riverFirsts } from './build';
 import { createReveal, revealSpots } from './glint';
 import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway, stopAtDoor } from './geometry';
 import { applyPalette, createMaterials } from './materials';
@@ -35,6 +35,8 @@ import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, ST
 import { BOAT_ID } from './rooms/boats';
 import { dueToLight, isLit, leadsTo, STAG_ROOM, WAYSTONES, type WaystoneDef } from './waystones';
 
+/** Frames of black behind a door with a large shader to draw, which is drawn in the second. */
+const DARK_FRAMES = 5;
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
 const BARRED_REPEAT = 2.5;
 /** Seconds between the rings a wader leaves on the water. */
@@ -92,6 +94,8 @@ export function createWorldSystem(): GameSystem {
 	/** Ids of cinematics now running (camera/ may overlap them). */
 	const cinematics = new Set<string>();
 	let fade = 0;
+	/** Frames the black behind a door was held for a shader. */
+	let darkFrames = 0;
 	/** Game time a barred door last answered. */
 	let barredAt = -Infinity;
 	/** Something holds the doors (`doors:shut`), and the line they answer with meanwhile. */
@@ -144,7 +148,10 @@ export function createWorldSystem(): GameSystem {
 
 	function loadRiver(): Promise<void> {
 		riverLoading ??= import('@art/kit/river/index').then(
-			(m) => void (river = m),
+			(m) => {
+				river = m;
+				ctx.shaders?.add(() => riverFirsts(m, mats));
+			},
 			// Offline or a failed chunk: the river rooms build with the forest's kit instead.
 			() => undefined,
 		);
@@ -288,7 +295,10 @@ export function createWorldSystem(): GameSystem {
 			room: { x: 0, z: 0, w: def.size.width, d: def.size.depth },
 			solids: state.blocks.filter((b) => b.kind !== 'gap' && b.kind !== 'water' && b.kind !== 'plank'),
 		});
-		if (transition) fade = 1;
+		if (transition) {
+			fade = 1;
+			darkFrames = 0;
+		}
 		ctx.bus.emit('room:entered', { roomId, stateId: record.stateId, fromRoomId, doorId: viaDoor, spawn });
 		// Walked out past the family's chest: its picture, once a life, over the way back (#726).
 		if (door?.to === START_ROOM && fromRoomId === START_ROOM && !chestPassed && !inheritedOpenedThisRun && !ctx.kingdom.get().inheritedChest.opened) {
@@ -322,9 +332,24 @@ export function createWorldSystem(): GameSystem {
 		}
 	}
 
+	/**
+	 * Draws a large shader behind a door's black: its first draw holds the picture, and nobody sees it there. The graphics
+	 * process runs a few frames behind, so the black stays until it has caught up. True while it has to.
+	 */
+	function drawUnseen(): boolean {
+		if (fade < 1 || darkFrames === DARK_FRAMES || (darkFrames === 0 && !ctx.shaders?.largeReady)) return false;
+		// The first frame only puts the black on the screen.
+		if (++darkFrames === 2) ctx.shaders?.drawUnseen();
+		return true;
+	}
+
 	/** This room's own grass comes first, and nothing while the screen is still fading. */
 	function lookAhead(): void {
-		if (!ahead || fade > 0 || built?.living?.stats().grown === false) return;
+		// Before the first room there is no light or fog yet, and shaders built then would be the wrong ones.
+		if (!room || fade > 0 || built?.living?.stats().grown === false) return;
+		// Never in a fight. One thing a frame, and that is enough for the frame.
+		if (ctx.shaders?.waiting && !ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === room?.id)) return ctx.shaders.step();
+		if (!ahead) return;
 		const until = performance.now() + AHEAD_MS;
 		do {
 			if (ahead.next().done) ahead = null;
@@ -706,6 +731,7 @@ export function createWorldSystem(): GameSystem {
 			});
 			c.bus.on('home:return', () => enterRoom(START_ROOM, null, false, HOME_STEP));
 			c.bus.on('waystone:travel', ({ from, to }) => travel(from, to));
+			c.shaders?.add(() => forestFirsts(mats));
 			c.bus.on('run:started', () => {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.
 				cinematics.clear();
@@ -741,6 +767,8 @@ export function createWorldSystem(): GameSystem {
 			c.debug.expose('reveal', () => ({ radius: revealRadius, lit: reveal.lit() }));
 			c.debug.expose('sealLanterns', () => lanterns?.flames() ?? null);
 			c.debug.expose('riverKitLoaded', () => river !== null);
+			c.debug.expose('shadersWaiting', () => c.shaders?.waiting ?? 0);
+			c.debug.action('buildShaders', () => c.shaders?.finish());
 			c.debug.expose('roomState', () => (room ? c.kingdom.room(room.id).stateId : null));
 			c.debug.expose('world', () =>
 				built && room
@@ -773,6 +801,8 @@ export function createWorldSystem(): GameSystem {
 			clock += realDt;
 			stirGrass(realDt);
 			kickUp();
+			ctx.shaders?.sweep();
+			const held = drawUnseen();
 			lookAhead();
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);
@@ -785,7 +815,7 @@ export function createWorldSystem(): GameSystem {
 			}
 			while (works[0] && works[0].at <= clock) works.shift()!.show();
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
-			if (fade > 0) fade = clearFade(fade, realDt);
+			if (fade > 0 && !held) fade = clearFade(fade, realDt);
 			if (fadeEl) fadeEl.style.opacity = Math.max(fade, boat?.dark() ?? 0).toFixed(3);
 		},
 		dispose() {

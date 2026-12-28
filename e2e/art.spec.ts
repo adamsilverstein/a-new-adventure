@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, noPixels, test } from './game';
+import { bootGame, buildShaders, expect, noPixels, test } from './game';
 
 test.beforeEach(({ page }) => noPixels(page));
 
@@ -114,6 +114,7 @@ test('the log measures a hit from the attack, not from where the heir stands', a
 
 test('re-entering rooms and smashing props never grows GPU geometry', async ({ page }) => {
 	await bootGame(page, 'art-no-leak');
+	await buildShaders(page);
 	const counts = await page.evaluate(async () => {
 		const g = window.__game! as unknown as {
 			ctx: { renderer: { info: { memory: { geometries: number } } } | null; entities: { damageables: { get(id: string): { onDeath?(): void } | undefined } } };

@@ -1,5 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { Mesh, Vector3 } from 'three';
+import { Mesh, type Object3D, Vector3 } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, HitInfo } from '@core/entities';
 import type { GuardianMemory } from '@core/kingdom';
@@ -155,6 +155,13 @@ interface Slice {
 	wounds?: Record<string, { generation: number; health: number; hunted: boolean }>;
 }
 
+/** One of everything drawn only at a guardian or a seal, for its shaders to be built before the heir gets there. */
+const guardianFirsts = (): (() => Object3D)[] => [
+	() => createGuardianView('old-stag').group,
+	() => createBloom({ ...BED, allows: () => true }).group,
+	() => createSealView().group,
+];
+
 /**
  * guardian/ (#65): the forest seal guardian. The Old Stag fights until it is
  * brought low, then kneels: walk out of the glade to spare it, or strike once
@@ -168,6 +175,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	let guardian: Guardian | null = null;
 	let seal: Seal | null = null;
 	let toll: Toll | null = null;
+	/** Its shaders are in the queue to be built ahead. */
+	let queued = false;
 	/** Toll requests sent this session, for unique request ids. */
 	let tollRequests = 0;
 	/** The gift shot while it plays: the troll is handing its gift over. */
@@ -1110,6 +1119,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				// The troll's body is in the river kit's chunk: have it in before a heir reaches the bridge.
 				prepareGuardianModels();
 				void loadTrollKit();
+				if (!queued) c.shaders?.add(...guardianFirsts());
+				queued = true;
 				heirDown = false;
 				smashed.clear();
 			});

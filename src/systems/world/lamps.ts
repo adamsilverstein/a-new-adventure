@@ -21,6 +21,9 @@ const poolAt = POOL.getAttribute('position');
 POOL.setAttribute('color', new Float32BufferAttribute(Array.from({ length: poolAt.count }, (_, i) => (1 - Math.hypot(poolAt.getX(i), poolAt.getZ(i)) / POOL_R) ** 2).flatMap((v) => [v, v, v]), 3));
 POOL.userData.shared = true;
 
+/** For its shader to be built ahead: nothing else in the plain light is drawn as this is. */
+export const lampPool = (): Mesh => new Mesh(POOL, POOL_LIGHT);
+
 /** Behind the panes, softer than a flame so the glazing still shows. */
 const WINDOW_LIGHT = new MeshBasicMaterial({ color: new Color(0xffa040).multiplyScalar(1.7) });
 const HOME_PANE = new PlaneGeometry(0.66, 0.7);
@@ -82,7 +85,7 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, g
 		glass.name = 'lantern-glass';
 		glass.position.set(at.x, at.y, at.z);
 		post.add(glass);
-		const pool = new Mesh(POOL, POOL_LIGHT);
+		const pool = lampPool();
 		pool.position.set(lamp.x + Math.cos(lamp.facing ?? 0) * at.x, (lamp.y ?? 0) + 0.05, lamp.z - Math.sin(lamp.facing ?? 0) * at.x);
 		pools.push(pool);
 		group.add(pool);

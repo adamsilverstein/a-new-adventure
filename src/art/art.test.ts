@@ -1,4 +1,5 @@
-import { DirectionalLight, Fog, HemisphereLight, Scene } from 'three';
+import type { Fog} from 'three';
+import { DirectionalLight, HemisphereLight, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { applyLighting, createLights, LIGHT_NAMES, LIGHTING } from './lighting';
 import { material, materials } from './materials';
@@ -16,7 +17,8 @@ describe('lighting', () => {
 		expect(scene.getObjectByName(LIGHT_NAMES.sky)).toBeInstanceOf(HemisphereLight);
 		expect(scene.children.filter((c) => c.name === LIGHT_NAMES.sun)).toHaveLength(1);
 		expect(scene.userData.lighting).toBe('village');
-		expect(scene.fog).toBeNull();
+		// There, so the shaders are the forest's, but further off than anything drawn.
+		expect((scene.fog as Fog).near).toBeGreaterThan(500);
 	});
 
 	it('keeps the sun low and warm', () => {
@@ -33,10 +35,10 @@ describe('lighting', () => {
 		const scene = new Scene();
 		createLights(scene);
 		applyLighting(scene, 'forest');
-		expect(scene.fog).toBeInstanceOf(Fog);
+		expect((scene.fog as Fog).near).toBeLessThan(100);
 		expect(RIM.rimStrength.value).toBe(LIGHTING.forest.rim.strength);
 		applyLighting(scene, 'village');
-		expect(scene.fog).toBeNull();
+		expect((scene.fog as Fog).near).toBeGreaterThan(500);
 		expect(RIM.rimStrength.value).toBe(LIGHTING.village.rim.strength);
 	});
 });

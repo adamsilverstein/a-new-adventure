@@ -133,7 +133,7 @@ function bedMaterial(): MeshStandardMaterial {
 			.replace('#include <color_fragment>', `#include <color_fragment>\n${PAINT}`)
 			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, pool);')
 			.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += vec3(0.95, 0.92, 0.78) * fleck;
-			#ifdef USE_FOG
+			#ifdef ATM_AIR
 				// Cool light off the open sky: on the pools, and along the ripples of the wet mud between them.
 				totalEmissiveRadiance += atmOn * mix(vec3(0.02, 0.034, 0.042) + vec3(0.045, 0.08, 0.095) * wet * bedCrisp(-rib - 0.3 - broken * 0.6), sky * 0.36, pool);
 			#endif`);

@@ -88,7 +88,8 @@ export function applyLighting(scene: Scene, area: LightingArea): void {
 	}
 	if (scene.background instanceof Color) scene.background.setHex(p.background);
 	else scene.background = new Color(p.background);
-	scene.fog = p.fog ? new Fog(p.fog.color, p.fog.near, p.fog.far) : null;
+	// Never null: a scene that gains fog rebuilds every shader in it. Where there is none, it starts past anything drawn.
+	scene.fog = p.fog ? new Fog(p.fog.color, p.fog.near, p.fog.far) : new Fog(0x000000, 1000, 2000);
 	RIM.rimColor.value.setHex(p.rim.color);
 	RIM.rimStrength.value = p.rim.strength;
 	RIM.rimPower.value = p.rim.power;

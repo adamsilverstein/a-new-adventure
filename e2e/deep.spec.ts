@@ -1,4 +1,4 @@
-import { expect, test } from './game';
+import { buildShaders, expect, test } from './game';
 
 /** Something swims under the jetty once, before the family has met Old Tollan (#779). */
 
@@ -12,6 +12,7 @@ for (const [room, x] of [['ferry-landing', 1], ['stepping-stones', -7]] as const
 	test(`a shape passes the heir once in a quiet room, with no shader built for it, at ${room} (#779)`, async ({ page }) => {
 		await page.goto(`/?room=${room}&skipIntro=1`);
 		await page.waitForFunction(() => (window as unknown as { __game?: Hook }).__game?.deep?.ready);
+		await buildShaders(page);
 		// The first-run keys are words too, and would hold it back.
 		await page.addStyleTag({ content: '.hud-teach { display: none !important }' });
 		await page.evaluate((x) => {

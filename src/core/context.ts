@@ -1,3 +1,4 @@
+import type { CompileAhead } from './compile-ahead';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { EventBus } from './bus';
@@ -20,6 +21,8 @@ export interface GameContext {
 	camera: PerspectiveCamera;
 	/** Null with ?renderer=none. */
 	renderer: WebGLRenderer | null;
+	/** Queue here whatever first shows mid-game, and world/ builds its shaders while nothing is happening. See src/art/README.md. */
+	shaders?: CompileAhead | null;
 	physics: { rapier: Rapier; world: RAPIER.World };
 	bus: EventBus<GameEvents>;
 	/** Persistent kingdom world-state (the save). */

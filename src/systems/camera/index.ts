@@ -152,6 +152,7 @@ export function createCameraSystem(): GameSystem {
 			ctx = c;
 			c.camera.fov = RIG.fovDeg;
 			lens = c.camera.near;
+			c.shaders?.also((piece) => cutaway.warmUp(piece, null));
 			c.camera.updateProjectionMatrix();
 			c.bus.on('room:entered', ({ roomId }) => {
 				roomSize = ROOMS[roomId]?.size ?? null;

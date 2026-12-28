@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, noPixels, test, type GameHook } from './game';
+import { buildShaders, expect, type GameHook, noPixels, test } from './game';
 import { bootHeld as boot } from './held-clock';
 
 test.beforeEach(({ page }) => noPixels(page));
@@ -103,6 +103,7 @@ for (const [room, form] of [
 			);
 		}
 		expect((await walkIn(page, room)).form).toBe(form);
+		await buildShaders(page);
 		const built = await page.evaluate(async () => {
 			const g = window.__game as Hook;
 			const frame = () => new Promise(requestAnimationFrame);

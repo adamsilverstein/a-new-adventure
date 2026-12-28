@@ -194,7 +194,7 @@ export function riverWave(reach: EbbReach, white = 1): Wave {
 			.replace('#include <common>', `#include <common>\n${FRAGMENT}`)
 			.replace('#include <color_fragment>', PAINT)
 			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, clamp(foam, 0.0, 1.0));')
-			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (waveGlow * 0.6 * through + waveMid * 0.35 * face * (1.0 - foam) + vec3(0.05, 0.11, 0.13) * waveWhite * foam);\n#ifdef USE_FOG\ntotalEmissiveRadiance += atmOn * (waveGlow * 0.22 * face * (1.0 - foam) + vec3(0.30, 0.34, 0.33) * waveWhite * foam);\n#endif');
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (waveGlow * 0.6 * through + waveMid * 0.35 * face * (1.0 - foam) + vec3(0.05, 0.11, 0.13) * waveWhite * foam);\n#ifdef ATM_AIR\ntotalEmissiveRadiance += atmOn * (waveGlow * 0.22 * face * (1.0 - foam) + vec3(0.30, 0.34, 0.33) * waveWhite * foam);\n#endif');
 	};
 	material.customProgramCacheKey = () => `ana-river-wave:${atmosphereKey(material)}`;
 	const mesh = new Mesh(geometry, material);

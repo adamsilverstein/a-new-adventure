@@ -51,7 +51,7 @@ import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin, exitPinSize } from './exit-markers';
 import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
 import { INDOOR_ROOMS } from './indoors';
-import { homeLights } from './lamps';
+import { homeLights, lampPool } from './lamps';
 import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, joins, sitsOn, keepClear, nextClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, captionBox, sizeCaption, slideIn, tellIcon, type Animator } from './tells';
@@ -101,6 +101,23 @@ const TELL_CAPTION_RANGE = 6;
 export type GoalTarget = NonNullable<GameEvents['goal:point']['target']>;
 
 /** What the system needs from the shared world while building a room. */
+/** The glowing ring on a sealed door `h` high. */
+function doorRune(h: number, mats: WorldMaterials): Mesh {
+	const rune = new Mesh(runeShape(Math.min(0.55, h * 0.3), 0.07, Math.min(0.9, h * 0.5)), mats.sealRune);
+	rune.receiveShadow = true;
+	return rune;
+}
+
+/** What the forest shows first and the village doesn't, for its shaders to be built before the heir gets there. */
+export function forestFirsts(mats: WorldMaterials): Object3D[] {
+	return [kit.bramble({ seed: 1, material: mats.brambleKit }), lampPool()];
+}
+
+/** What the river shows first, for its shaders to be built before the heir gets there. */
+export function riverFirsts({ riverKit }: typeof RiverKit, mats: WorldMaterials): Object3D[] {
+	return [riverKit.water({ w: 2, d: 2 }).group, doorRune(2.9, mats), riverKit.castleCard(0).group];
+}
+
 export interface BuildEnv {
 	ctx: GameContext;
 	mats: WorldMaterials;
@@ -694,7 +711,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			ring.name = 'door-seal-rune';
 			ring.position.set(0, h * 0.55, 0.27);
 			stone.add(ring);
-			mesh(runeShape(Math.min(0.55, h * 0.3), 0.07, Math.min(0.9, h * 0.5)), mats.sealRune, ring).castShadow = false;
+			ring.add(doorRune(h, mats));
 			if (!low) stone.traverse((o) => o instanceof Mesh && (o.userData.cutaway = { side: door.side }));
 			const bars = shut();
 			let opened = false;

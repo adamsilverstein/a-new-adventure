@@ -1,4 +1,4 @@
-import { expect, test } from './game';
+import { buildShaders, expect, test } from './game';
 
 /** The river breaks beside the bridge as Tollan's club sticks, and goes when he yields (#778). */
 
@@ -15,6 +15,7 @@ test.setTimeout(120_000);
 test('the river rises with each stuck club, great and then low, and is gone when he yields (#778)', async ({ page }) => {
 	await page.goto('/?room=ruined-bridge&skipIntro=1');
 	await page.waitForFunction(() => (window as unknown as { __game?: Hook }).__game?.surge?.warm);
+	await buildShaders(page);
 	const seen = await page.evaluate(async () => {
 		const g = (window as unknown as { __game: Hook }).__game;
 		const frame = () => new Promise((done) => requestAnimationFrame(done));

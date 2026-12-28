@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, gotoGame, test, type GameHook } from './game';
+import { bootGame, buildShaders, expect, type GameHook, gotoGame, test } from './game';
 
 /** The heir's death (#637): the fall is seen, in slow motion and red on grey, and a press goes past it. */
 
@@ -90,6 +90,7 @@ for (const calm of [false, true]) {
 		if (calm) await page.emulateMedia({ reducedMotion: 'reduce' });
 		await byHand(page);
 		await bootGame(page, `heir-fall-${calm}`, 'room=stag-approach');
+		await buildShaders(page);
 		await takeOver(page);
 		const before = await colours(page);
 		expect(before.coloured).toBeGreaterThan(0.3);

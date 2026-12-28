@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, gotoGame, noPixels, test, type GameHook } from './game';
+import { buildShaders, expect, type GameHook, gotoGame, noPixels, test } from './game';
 import { bootHeld } from './held-clock';
 
 test.beforeEach(({ page }) => noPixels(page));
@@ -115,6 +115,7 @@ test('the stag goes down with nothing said until it lies still, and no shader is
 	await page.setViewportSize({ width: 320, height: 180 });
 	await bootHeld(page, 'fall-stag');
 	await slay(page);
+	await buildShaders(page);
 	expect(await state(page)).toEqual({ cinematic: 'guardian-fall', heir: true, words: false, hearts: false, bands: true });
 	expect(await lateShaders(page)).toEqual([]);
 	expect(await state(page)).toEqual({ cinematic: null, heir: true, words: true, hearts: true, bands: false });
@@ -314,6 +315,7 @@ test('the seal breaks without building a shader, and the hearts wait for it', as
 	});
 	// In at the door, whose light it sees on the way.
 	await settle(page);
+	await buildShaders(page);
 	await page.evaluate(async () => {
 		const g = window.__game as Hook;
 		g.ctx.entities.player.teleport({ x: 0, y: 0, z: -0.2 });

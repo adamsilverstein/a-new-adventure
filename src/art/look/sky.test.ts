@@ -1,6 +1,7 @@
+import { Group, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { moodFor } from './moods';
-import { drawsInSoftware, toneOf } from './sky';
+import { drawsInSoftware, toneOf, withPlainLight } from './sky';
 
 describe('drawsInSoftware (#573)', () => {
 	it('knows the browsers that draw on the processor', () => {
@@ -37,5 +38,21 @@ describe('toneOf (#668)', () => {
 		// Paler by day than under the moon at the far end.
 		expect(moodFor('river', 0.8).mistFlat).toBeGreaterThan(moodFor('river', 1).mistFlat);
 		expect(moodFor('river', 1).mistFlat).toBeGreaterThan(0);
+	});
+});
+
+describe('withPlainLight', () => {
+	it('draws a painted close-up without the rain, and gives it back as it was (#804)', () => {
+		for (const falling of [true, false]) {
+			const scene = new Scene();
+			const rain = new Group();
+			rain.name = 'rain';
+			rain.visible = falling;
+			scene.add(rain);
+			let drawn = true;
+			withPlainLight(scene, () => (drawn = rain.visible), ['beyond', 'rain']);
+			expect(drawn).toBe(false);
+			expect(rain.visible).toBe(falling);
+		}
 	});
 });

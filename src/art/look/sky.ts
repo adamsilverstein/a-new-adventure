@@ -210,13 +210,13 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 	};
 }
 
-/** Run `draw` with three's own light and no backdrop: the painted chest close-up keeps the family's colours (D42). */
-export function withPlainLight(scene: Scene, draw: () => void): void {
-	const beyond = scene.getObjectByName('beyond');
+/** Run `draw` with three's own light and without what `hide` names: the painted chest close-up keeps the family's colours (D42). That one hides the rain too, which would hang still in the air. */
+export function withPlainLight(scene: Scene, draw: () => void, hide: readonly string[] = ['beyond']): void {
+	const gone = hide.map((name) => scene.getObjectByName(name)).filter((o) => o?.visible);
 	const on = ATMOSPHERE.atmOn.value;
 	ATMOSPHERE.atmOn.value = 0;
-	if (beyond) beyond.visible = false;
+	for (const o of gone) o!.visible = false;
 	draw();
-	if (beyond) beyond.visible = true;
+	for (const o of gone) o!.visible = true;
 	ATMOSPHERE.atmOn.value = on;
 }

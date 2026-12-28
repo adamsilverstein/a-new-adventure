@@ -4,6 +4,7 @@ import { PALETTE } from '@art/palette';
 import { t as tr } from '@core/strings';
 import type { DoorTell, WallSide } from './rooms';
 import type { WorldMaterials } from './materials';
+import type { ScreenBox } from './tell-pins';
 import {
 	BoxGeometry,
 	CanvasTexture,
@@ -340,13 +341,34 @@ export function tellIcon(kind: DoorTell['kind'], mats: WorldMaterials): TellVisu
 }
 
 const middle = new Vector3();
-/** Whether all of a caption is in the picture. Cut off at the edge it reads as something else. */
-export function wholeInView(caption: Sprite, camera: Camera): boolean {
+/** Where a caption is on screen, or null where part of it is out of the picture: cut off at the edge it reads as something else. */
+export function captionBox(caption: Sprite, camera: Camera): ScreenBox | null {
 	const size = camera.projectionMatrix.elements;
 	const depth = -caption.getWorldPosition(middle).applyMatrix4(camera.matrixWorldInverse).z;
+	if (depth <= 0) return null;
 	middle.applyMatrix4(camera.projectionMatrix);
-	return depth > 0 && Math.abs(middle.x) + (caption.scale.x / 2) * (size[0]! / depth) <= 1 && Math.abs(middle.y) + (caption.scale.y / 2) * (size[5]! / depth) <= 1;
+	const w = (caption.scale.x / 2) * (size[0]! / depth);
+	const h = (caption.scale.y / 2) * (size[5]! / depth);
+	if (Math.abs(middle.x) + w > 1 || Math.abs(middle.y) + h > 1) return null;
+	return { x0: middle.x - w, x1: middle.x + w, y0: middle.y - h, y1: middle.y + h };
 }
+
+/** Where a caption at `home`, in its parent's space, goes to have its whole width in the picture: written to `out`. */
+export function slideIn(caption: Sprite, home: Vector3, camera: Camera, out: Vector3): Vector3 {
+	const parent = caption.parent;
+	out.copy(home);
+	if (!parent) return out;
+	parent.updateWorldMatrix(true, false);
+	parent.localToWorld(out).applyMatrix4(camera.matrixWorldInverse);
+	const depth = -out.z;
+	if (depth <= 0) return out.copy(home);
+	const room = Math.max(0, (CAPTION_EDGE * depth) / camera.projectionMatrix.elements[0]! - caption.scale.x / 2);
+	out.x = Math.max(-room, Math.min(room, out.x));
+	return parent.worldToLocal(out.applyMatrix4(camera.matrixWorld));
+}
+
+/** Words stay this far inside the frame, in normalised screen units. */
+export const CAPTION_EDGE = 0.98;
 
 /** A door caption's height in metres, and its letters'. */
 const CAPTION = { h: 0.6, letter: 0.3 };

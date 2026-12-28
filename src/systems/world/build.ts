@@ -52,9 +52,9 @@ import { buildBarredMarker, buildExitMarker, buildExitPin, exitPinSize } from '.
 import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
 import { INDOOR_ROOMS } from './indoors';
 import { homeLights } from './lamps';
-import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, nextClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
+import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, joins, sitsOn, keepClear, nextClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
-import { BARE_THRESHOLD_TELLS, buildTell, sizeCaption, tellIcon, wholeInView, type Animator } from './tells';
+import { BARE_THRESHOLD_TELLS, buildTell, captionBox, sizeCaption, slideIn, tellIcon, type Animator } from './tells';
 import { showsSeal } from './seals';
 import { LANDMARKS, wildness } from './wildness';
 import { waystonesIn, type WaystoneDef } from './waystones';
@@ -503,6 +503,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	}
 
 	const pins: TellPin[] = [];
+	/** The words for each changed room next door: at its door, or on the door's pin while that is up. Rooms this heir hasn't been in come first, then door order. */
+	const signs: { tried: boolean; caption: Sprite | null; pin: TellPin | null }[] = [];
 	/** This frame's pin points, one per pin, reused so the pin loop allocates nothing (#200). */
 	const aims: (PinAt | null)[] = [];
 	const pinTarget = new Vector3();
@@ -731,9 +733,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				const fresh = behind.changedInGeneration === ctx.kingdom.get().generation && behind.changedInGeneration > 0;
 				const shown = buildTell(tell, mats, fresh, door.side);
 				local.add(shown.group);
-				const caption = shown.group.getObjectByName('tell-caption');
+				const caption = (shown.group.getObjectByName('tell-caption') as Sprite | undefined) ?? null;
+				const sign: (typeof signs)[number] = { tried: ctx.run.roomsVisited.includes(door.to), caption, pin: null };
+				signs.push(sign);
+				signs.sort((a, b) => Number(a.tried) - Number(b.tried));
 				const halo = shown.group.getObjectByName('tell-halo');
 				const captionHome = caption?.position.clone();
+				const captionSpot = new Vector3();
 				const icon = shown.group.getObjectByName('tell-icon-anchor');
 				const iconHome = icon?.position.clone();
 				// An heir who just came from that room knows how it is: no label until they have walked away from the door.
@@ -752,9 +758,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					if (!caption || !captionHome) return;
 					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE && !env.reading?.();
 					if (!caption.visible) return;
-					sizeCaption(caption as Sprite, ctx.camera, pinFrame.height || ctx.overlay.clientHeight, ctx.settings.get().textScale);
-					placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
-					caption.visible = wholeInView(caption as Sprite, ctx.camera);
+					sizeCaption(caption, ctx.camera, pinFrame.height || ctx.overlay.clientHeight, ctx.settings.get().textScale);
+					placeClearOfHeir(caption, slideIn(caption, captionHome, ctx.camera, captionSpot), heirAt, ctx.camera, dt);
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
 				const anchor = shown.group.getObjectByName('tell-icon-anchor');
@@ -763,6 +768,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					pin.group.name = `tell-pin:${door.id}`;
 					group.add(pin.group);
 					pins.push(pin);
+					sign.pin = pin;
 					animators.push(pin.animate);
 				}
 			}
@@ -1831,8 +1837,12 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				clearArrows(player);
 				const { textScale } = ctx.settings.get();
 				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera, pinFrame.height, textScale);
-				const said: ScreenBox[] = [];
-				for (const pin of pins) pin.yieldTo?.(said);
+			}
+			// One set of words for each door, and none on another's.
+			const said: ScreenBox[] = [];
+			for (const { caption, pin } of signs) {
+				const pinned = pin?.yieldTo?.(said) ?? false;
+				if (caption?.visible) caption.visible = !pinned && joins(captionBox(caption, ctx.camera), said);
 			}
 			goal?.pin.animate(t);
 			const bottom = pins.length ? pinBottom : PIN_EDGE.bottom;

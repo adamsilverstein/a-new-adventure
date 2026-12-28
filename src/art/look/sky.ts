@@ -81,14 +81,13 @@ class Shadows extends Fades {
 	}
 }
 
-/** Light on open ground: half way from shade to sun in the painted light, and all of three's own. */
-const painted = (m: Mood): Color => m.ramp[2]!.clone().lerp(m.ramp[3]!, 0.35);
+/** Light on open ground, all of it three's own. */
 function plain(area: LightingArea): Color {
 	const { sun, sky } = LIGHTING[area];
 	return new Color(sun.color).multiplyScalar(sun.intensity * Math.sin(sun.elevation)).add(new Color(sky.color).multiplyScalar(sky.intensity));
 }
 const over = (a: Color, b: Color): Color => new Color(a.r / b.r, a.g / b.g, a.b / b.b);
-const HOME = over(painted(moodFor('village', 0)), plain('village'));
+const HOME = over(moodFor('village', 0).open, plain('village'));
 
 /** Light through leaves, which three's warm forest sun has none of: without it the brown earth turns red. */
 const LEAVES = new Color(1.05, 1.25, 1);
@@ -99,11 +98,10 @@ const DIMMEST = 0.52;
 
 /** What the last quality step lays over three's light so a room keeps its own tone: cold at the river, dim and green in the deep forest, nothing in the village (#668). */
 export function toneOf(mood: Mood, area: LightingArea): Color {
-	const t = over(over(painted(mood), plain(area)), HOME);
+	const t = over(over(mood.open, plain(area)), HOME);
 	// Not all the way: with no shafts or pools of light, a dark room would only be dark.
 	t.setRGB(t.r ** 0.8, t.g ** 0.8, t.b ** 0.8);
 	if (area === 'forest') t.multiply(LEAVES);
-	t.multiplyScalar(mood.plain);
 	return t.multiplyScalar(Math.max(1, DIMMEST / bright(t)));
 }
 

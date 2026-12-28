@@ -32,6 +32,8 @@ describe('shortNote (#634)', () => {
 		const rest = change('swarm-hive', 'scorched');
 		const danger = change('well-yard', 'flooded');
 		const open = change('thorn-maze', 'scorched');
+		// Minnow's boat (#724) saves the next heir more than any room's change.
+		expect(shortNote(ROOMS, { fellIn: 'weir', changes: [rest, danger, open], boat: true })).toBe("I fell at the weir. Minnow's boat waits at the willow gate. Row it to the fisher's hut.");
 		expect(shortNote(ROOMS, { fellIn: 'weir', changes: [rest, danger, open] })).toContain('In the thorn maze, fire burned a road through.');
 		expect(shortNote(ROOMS, { fellIn: 'weir', changes: [rest, danger] })).toContain('In the well yard, the well burst.');
 		expect(shortNote(ROOMS, { fellIn: 'weir', changes: [rest] })).toContain('At the swarm hive, the hive tree burned out.');

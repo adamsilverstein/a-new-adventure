@@ -414,7 +414,8 @@ export function playRoom(a: BotArgs): BotResult {
 		[-Math.SQRT1_2, Math.SQRT1_2],
 		[-Math.SQRT1_2, -Math.SQRT1_2],
 	];
-	let seed = a.seed >>> 0;
+	// Mixed first: the generator's own steps leave seeds that are close together, or eleven apart, close together (#734).
+	let seed = Math.imul(a.seed ^ (a.seed << 13) ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
 	const rand = () => {
 		seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 		return seed / 4294967296;
@@ -685,6 +686,8 @@ export function playRoom(a: BotArgs): BotResult {
 					// nearby that leaves the least still to walk, so the bot never turns back to rejoin.
 					let best = Infinity;
 					let near = -1;
+					let closest = Infinity;
+					let any = -1;
 					const r = Math.ceil(2 / f.cell);
 					const ci = Math.floor((pos.x + f.width / 2) / f.cell);
 					const cj = Math.floor((pos.z + f.depth / 2) / f.cell);
@@ -694,9 +697,13 @@ export function playRoom(a: BotArgs): BotResult {
 							if (!onWay(k)) continue;
 							const p = centre(k);
 							const total = Math.hypot(p.x - pos.x, p.z - pos.z) * 1.5 + f.togo[k]!;
+							const d = Math.hypot(p.x - pos.x, p.z - pos.z);
+							if (d < closest) [closest, any] = [d, k];
 							if (total < best && lineOnWay(pos.x, pos.z, p.x, p.z)) [best, near] = [total, k];
 						}
 					}
+					// On the spot of a pot it has smashed the field still holds the pot, and no line is clear: out by the shortest way.
+					if (near < 0) near = any;
 					if (near >= 0) {
 						const p = centre(near);
 						const len = Math.hypot(p.x - pos.x, p.z - pos.z) || 1;

@@ -28,6 +28,9 @@ export interface MotorStep {
 	swing: Swing | null;
 }
 
+/** Metres a second below which a throw counts as over. What is left of it then carries the heir a few centimetres. */
+const THROWN = 0.5;
+
 const len = (v: Vec2): number => Math.hypot(v.x, v.z);
 const norm = (v: Vec2): Vec2 => {
 	const l = len(v);
@@ -73,6 +76,11 @@ export class HeirMotor {
 
 	get dashing(): boolean {
 		return this.dashLeft > 0;
+	}
+
+	/** A blow is carrying the heir. */
+	get thrown(): boolean {
+		return len(this.knockback) >= THROWN;
 	}
 
 	/** Dashes ready now and the most there can be (two with the kingfisher feather). */

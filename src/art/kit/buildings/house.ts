@@ -4,7 +4,7 @@ import type { Footprint } from '../nature';
 import { Parts } from '../parts';
 import { courses, cuts, MORTAR, STONES } from './masonry';
 import { gableRoof } from './roof';
-import { batten, beam, block, cutout, type Face, flush, ivy, jig, leaf, on, pick, pillow, sleeve, Soup, stud, type V3, wrap } from './shapes';
+import { batten, beam, block, cutout, type Face, flush, ivy, jig, leaf, on, type Pane, pick, pillow, sleeve, Soup, stud, type V3, wrap } from './shapes';
 
 const TILES: readonly (readonly number[])[] = [
 	[PALETTE.roof, 0xb95234, 0x9c4029, 0xc4633f],
@@ -50,14 +50,16 @@ export const MENDED: Mended = 3;
  */
 export function house(f: Footprint, mended: Mended = MENDED): Group {
 	const p = new Parts(f.seed ?? 1);
-	const { doorAt } = raiseHouse(p, f, undefined, mended);
+	const { doorAt, panes } = raiseHouse(p, f, undefined, mended);
 	const g = wrap('kit:house', p);
+	g.userData.panes = panes;
 	g.userData.lights = houseLights(f, doorAt);
 	return g;
 }
 
-/** Build a house into `p`. Returns where its door stands across the front. */
-export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: HouseLook, mended: Mended = MENDED): { doorAt: number } {
+/** Build a house into `p`. Returns where its door stands across the front, and its front windows. */
+export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: HouseLook, mended: Mended = MENDED): { doorAt: number; panes: Pane[] } {
+	const panes: Pane[] = [];
 	const { rng } = p;
 	const plaster = look?.plaster ?? pick(rng, PLASTER);
 	const shutter = look?.shutter ?? pick(rng, SHUTTERS);
@@ -129,10 +131,12 @@ export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: Ho
 		const a = i % 2 ? [l + 0.1, l + bay - 0.1] as const : [l + bay - 0.1, l + 0.1] as const;
 		if (!look?.stone) timber(front, [a[0], sill + 0.05], [a[1], rail - 0.04], 0.13, 0.03);
 		if (bay > 1.9) {
+			const y = foot + (h - foot) * WINDOW_AT;
 			p.hush = mended < 2;
-			window(p, front, mid, foot + (h - foot) * WINDOW_AT, shutter, true);
+			window(p, front, mid, y, shutter, true);
 			p.hush = false;
 			if (mended < 2) boarded.push(mid);
+			panes.push({ x: mid, y, z: d / 2 + 0.036, w: 0.68, h: 0.72 });
 		}
 		// Short braces up to the plate.
 		if (i === 0) timber(front, [l + 0.05, plate - 0.75], [l + 0.4, plate], 0.12, 0.035);
@@ -167,7 +171,7 @@ export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: Ho
 	finishRoof();
 	for (const x of boarded) boards(p, front, x, foot + (h - foot) * WINDOW_AT);
 	if (mended < 2) works(p, { x: -w / 2 + 0.55, z: d / 2, eave, mended });
-	return { doorAt };
+	return { doorAt, panes };
 }
 
 const WINDOW_AT = 0.64;

@@ -1,5 +1,5 @@
 import type { Object3D, Vector3 } from 'three';
-import type { RoomId, Team, Vec3 } from './types';
+import type { RoomId, Team, Vec2, Vec3 } from './types';
 
 /** The heir, as other systems see it. Set by player/. */
 export interface PlayerHandle {
@@ -14,6 +14,8 @@ export interface PlayerHandle {
 	controllable: boolean;
 	/** Dashes ready now and the most the heir can hold, for hud/. Absent on a handle that doesn't track them. */
 	dashCharges?: { left: number; max: number };
+	/** A blow is carrying the heir, so no door takes them unless they dash at it. */
+	thrown?: boolean;
 	/** Metres the heir is drawn above the floor they stand on, or below it: down on a river bed, up on a wave. */
 	lift?: number;
 	/** Written by camera/: it has faded a guardian that stands in front of the heir, so player/ draws them over it. */
@@ -148,6 +150,8 @@ export class Entities {
 	dry: ((x: number, z: number) => boolean) | null = null;
 	/** The circles on the ground that say where a guardian's next blow lands, while they show; a strip is a row of them. Written by guardian/; hud/ keeps its lines off them. */
 	warnings: (() => { x: number; z: number; r: number }[]) | null = null;
+	/** Where a step from one spot to another ends for a thrown heir: short of any open door they aren't dashing at. Written by world/. */
+	stopAtDoors: ((from: Vec2, to: Vec2) => Vec2) | null = null;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
 }

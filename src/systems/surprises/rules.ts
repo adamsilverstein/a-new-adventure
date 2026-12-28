@@ -71,6 +71,8 @@ export interface TravellerRecord extends Spot {
 	repaid: number | null;
 	/** An heir has read the cairn. */
 	mourned: boolean;
+	/** Where they are in the room as it was when last looked: looking takes a while. */
+	rest?: { stateId: RoomStateId; at: Spot | null };
 }
 
 /**

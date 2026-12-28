@@ -406,7 +406,7 @@ for (const textScale of [1, 2]) {
 		const seen = await page.evaluate(async (textScale) => {
 			const g = window.__game as Any;
 			g.do('setSettings', { textScale, damageTaken: 0 });
-			for (const [room, state] of [['forest-edge', 'overgrown'], ['swarm-hive', 'scorched']]) Object.assign(g.ctx.kingdom.room(room), { stateId: state, changedInGeneration: 1 });
+			for (const [room, state] of [['forest-edge', 'overgrown'], ['ember-hollow', 'cleared']]) Object.assign(g.ctx.kingdom.room(room), { stateId: state, changedInGeneration: 1 });
 			g.ctx.kingdom.update((k: Any) => {
 				k.generation = 2;
 				k.relics.push({ id: 'relic-small', roomId: 'village', position: { x: 2, y: 0, z: 2 }, coins: 114, generation: 1, heirName: 'Aldric' });
@@ -436,14 +436,15 @@ for (const textScale of [1, 2]) {
 			await wait();
 			read();
 			g.do('enterRoom', 'bramble-path');
-			for (const d of g.world.doors) {
-				g.ctx.entities.player.teleport({ x: d.x * 0.7, y: 0, z: d.z * 0.7 });
+			// By its west and east doors, 3 m off.
+			for (const x of [-8, 8]) {
+				g.ctx.entities.player.teleport({ x, y: 0, z: 0 });
 				await wait();
 				read();
 			}
 			return out;
 		}, textScale);
-		expect(seen.map((s) => s.text)).toEqual(expect.arrayContaining(['relic', 'Overgrown']));
+		expect(seen.map((s) => s.text)).toEqual(expect.arrayContaining(['relic', 'Overgrown', 'Cleared']));
 		for (const s of seen) {
 			expect(s.inside, s.text).toBe(true);
 			expect(s.height, s.text).toBeGreaterThanOrEqual(12.5 * Math.min(textScale, 1.6));

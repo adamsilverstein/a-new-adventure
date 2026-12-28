@@ -1576,7 +1576,7 @@ export function createHudSystem(): GameSystem {
 			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"]'), () => (named ? cornerBoxes(rect, named) : []), () => cornerBoxes(rect, '.hud-item, .hud-toasts > .hud-guardian'), (at) => {
 				const who = at ?? ctx.entities.player?.position;
 				return who ? bodyBox(who, 0.4, rect) : null;
-			}, () => [...noteCorners(rect), ...(named ? cornerBoxes(rect, named) : [])]);
+			}, () => [...noteCorners(rect), ...(named ? cornerBoxes(rect, named) : [])], () => cornerBoxes(rect, ".hud-toasts > .hud-guardian[data-state='yield'] .hud-guardian-choice"));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

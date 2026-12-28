@@ -142,11 +142,12 @@ export class BarkLayer {
 	 * held that low it would cover them (#339, #356), and always whole on screen.
 	 * Beside its speaker it also keeps over the boxes `keepAbove` gives: a phone's on-screen buttons (#477).
 	 * It keeps over the boxes `toasts` gives too (a find, the guardian's row on a short screen), but those give way first.
+	 * Of those only the guardian's `choices` stay clear: rather than cross one, it goes over the boxes `clear` gives.
 	 * A line shown with `bothInSight` goes to the head of the screen instead of over the boxes `bodyAt` gives, for its speaker and (null) the heir.
 	 * There it stands clear of `corners`: the coins too, which on a phone stand outside the box of the top left corner.
 	 * With no room for that it may cross the boxes `clear` gives, but never those `keepOff` gives (the guardian's name and bar).
 	 */
-	update(realDt: number, camera: Camera, width: number, height: number, top: number, cap: () => ScreenRect | null = () => null, clear: () => ScreenRect[] = () => [], keepAbove: () => ScreenRect[] = () => [], keepOff: () => ScreenRect[] = () => [], toasts: () => ScreenRect[] = () => [], bodyAt: (at: Vec3 | null) => ScreenRect | null = () => null, corners: () => ScreenRect[] = clear): void {
+	update(realDt: number, camera: Camera, width: number, height: number, top: number, cap: () => ScreenRect | null = () => null, clear: () => ScreenRect[] = () => [], keepAbove: () => ScreenRect[] = () => [], keepOff: () => ScreenRect[] = () => [], toasts: () => ScreenRect[] = () => [], bodyAt: (at: Vec3 | null) => ScreenRect | null = () => null, corners: () => ScreenRect[] = clear, choices: () => ScreenRect[] = () => []): void {
 		let boxes: ScreenRect[] | null = null;
 		let buttons: ScreenRect[] | null = null;
 		let notes: ScreenRect[] | null = null;
@@ -187,12 +188,26 @@ export class BarkLayer {
 				};
 				const low = (notes ??= toasts());
 				let best = over([...keep, ...low]);
-				if (best.off > 0 && low.length) best = over(keep);
+				/** The better side with the boxes `clear` gives crossed, those `keepOff` gives not, and its foot over `above`. */
+				const crossing = (above: ScreenRect[]) => {
+					for (const s of [spot, otherSpot]) {
+						const fit = s ? this.fitBeside(b, s, at, feet, keepOff(), top, height, key ?? null, above) : null;
+						if (fit && fit.off < best.off) best = fit;
+					}
+				};
+				if (best.off > 0 && low.length) {
+					// The guardian's name and bar give way, but not what it asks: over the hearts' corner first (#798).
+					const asked = choices();
+					if (asked.length) {
+						best = over([...keep, ...asked]);
+						if (best.off > 0) crossing([...keep, ...asked]);
+					}
+					if (best.off > 0) best = over(keep);
+				}
 				if (best.off > 0 && keep.length) {
 					// Neither side has room under the hearts and the generation and over the buttons: a phone at 200% text (#477).
 					// Then over the hearts' corner, which can wait, rather than off the screen's foot or over a button the player needs.
-					const both = [spot, otherSpot].filter((s): s is Beside => !!s).map((s) => this.fitBeside(b, s, at, feet, keepOff(), top, height, key ?? null, keep));
-					for (const fit of both) if (fit.off < best.off) best = fit;
+					crossing(keep);
 				}
 				// No room over or under the key cap, as with the camera still on its way to a low speaker (#690):
 				// as far under it as the screen goes, and the cap crosses it until there is room.

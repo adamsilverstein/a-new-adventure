@@ -237,13 +237,13 @@ for (const textScale of [1, 2]) {
 	});
 }
 
-for (const touch of [true, false]) test.describe(touch ? 'on the smallest phone' : 'in a window as small, with a mouse (#798)', () => {
-	test.use({ hasTouch: touch, viewport: { width: 568, height: 320 } });
+for (const size of [{ width: 568, height: 320 }, { width: 844, height: 390 }]) for (const touch of [true, false]) test.describe(`${size.width}x${size.height}, ${touch ? 'a phone' : 'a window with a mouse (#798)'}`, () => {
+	test.use({ hasTouch: touch, viewport: size });
 
 	for (const textScale of [1, 2]) {
-		test(`the troll's plea is in sight once he yields, at 568x320 and ${textScale * 100}% text`, async ({ page }) => {
+		test(`the troll's plea is in sight once he yields, at ${textScale * 100}% text`, async ({ page }) => {
 			test.slow();
-			await fight(page, { width: 568, height: 320 }, textScale, 'ruined-bridge');
+			await fight(page, size, textScale, 'ruined-bridge');
 			const seen = await page.evaluate(async () => {
 				const g = window.__game as Hook;
 				const pleas: string[] = [];

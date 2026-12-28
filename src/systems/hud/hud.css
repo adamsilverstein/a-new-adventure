@@ -1528,11 +1528,6 @@
 	}
 
 	.hud-toasts:has(> .hud-guardian[data-state='yield']:not([hidden])) {
-		inset-block-end: 0.25em;
 		padding-inline: 4.9em;
-	}
-
-	.hud-bark[data-anchor='world'] {
-		padding-block: 0.25em;
 	}
 }

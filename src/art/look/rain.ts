@@ -1,16 +1,18 @@
-import { BufferAttribute, BufferGeometry, Color, type Camera, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, MeshBasicMaterial, RingGeometry, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, type Camera, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, RingGeometry, Vector3 } from 'three';
 
-const DROPS = 800;
+const DROPS = 500;
 const RINGS = 110;
-const BOX = { w: 30, h: 13, d: 24 };
+const BOX = { w: 30, h: 8, d: 24 };
 const FALL = 17;
 const LEAN = 2.2;
+/** Half a drop's width, metres. */
+const THIN = 0.013;
 const rand = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
 /** Falling rain round what the camera looks at, and rings where it lands. Two draws. */
 export class Rain {
 	readonly group = new Group();
-	private readonly at = new Float32Array(DROPS * 6);
+	private readonly at = new Float32Array(DROPS * 12);
 	private readonly line = new BufferAttribute(this.at, 3);
 	private readonly rings: InstancedMesh;
 	private readonly m = new Matrix4();
@@ -19,7 +21,8 @@ export class Rain {
 	constructor() {
 		const g = new BufferGeometry();
 		g.setAttribute('position', this.line);
-		const drops = new LineSegments(g, new LineBasicMaterial({ color: new Color(0xc8dcf0), transparent: true, opacity: 0.6, depthWrite: false, fog: false }));
+		g.setIndex(Array.from({ length: DROPS }, (_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)).flat());
+		const drops = new Mesh(g, new MeshBasicMaterial({ color: new Color(0xc8dcf0), transparent: true, opacity: 0.6, depthWrite: false, fog: false, side: DoubleSide }));
 		const ring = new RingGeometry(0.8, 1, 10);
 		ring.rotateX(-Math.PI / 2);
 		this.rings = new InstancedMesh(ring, new MeshBasicMaterial({ color: new Color(0xb8d0e4), transparent: true, opacity: 0.32, depthWrite: false, fog: false }), RINGS);
@@ -30,6 +33,7 @@ export class Rain {
 		this.time += dt;
 		camera.getWorldDirection(this.look);
 		const t = camera.position.y / -this.look.y;
+		const rx = -this.look.z * THIN, rz = this.look.x * THIN;
 		const cx = camera.position.x + this.look.x * t, cz = camera.position.z + this.look.z * t;
 		const wrap = (v: number, c: number, s: number) => c + ((((v - c) / s + 0.5) % 1) + 1) % 1 * s - s / 2;
 		for (let i = 0; i < DROPS; i++) {
@@ -37,7 +41,8 @@ export class Rain {
 			const y = BOX.h - ((this.time * speed + rand(i) * BOX.h) % BOX.h);
 			const x = wrap(rand(i + 1000) * BOX.w - (y / FALL) * -LEAN, cx, BOX.w), z = wrap(rand(i + 2000) * BOX.d, cz, BOX.d);
 			const long = 0.55 + rand(i + 5) * 0.4;
-			this.at.set([x, y, z, x + (LEAN / FALL) * long, y + long, z], i * 6);
+			const x1 = x + (LEAN / FALL) * long;
+			this.at.set([x - rx, y, z - rz, x + rx, y, z + rz, x1 - rx, y + long, z - rz, x1 + rx, y + long, z + rz], i * 12);
 		}
 		this.line.needsUpdate = true;
 		for (let i = 0; i < RINGS; i++) {

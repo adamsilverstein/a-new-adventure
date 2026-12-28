@@ -1,3 +1,4 @@
+import { airHour } from '@art/look/air';
 import { type Neighbour, crackShape, isShared, kit, runeShape, speciesNamed, wellWater } from '@art/kit/index';
 import type { Habitat, HouseLights, Landmark, Mended } from '@art/kit/index';
 import type { Clippings } from '@art/kit/living/clippings';
@@ -1494,7 +1495,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			});
 			holder.add(piece);
 			const lights = piece.userData.lights as HouseLights;
-			holder.add(homeLights(lights, lit));
+			// Somebody is always up by moonlight (#804): the lantern burns by the door, mended or not.
+			holder.add(lit || !airHour().lamps ? homeLights(lights, lit) : homeLights({ windows: [], lantern: lights.lantern }));
 			// An heir who came home for good left them on the step (#618).
 			if (!ctx.kingdom.get().history.some((h) => h.cause === 'banked')) return;
 			const pair = kit.boots();

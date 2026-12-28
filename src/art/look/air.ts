@@ -59,6 +59,7 @@ export const airRains = (): boolean => raining;
 const asked = (key: string): string | null => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(key));
 /** The hour of this heir's life. */
 export const airHour = (): Hour => HOURS[(asked('hour') ?? 'day') as keyof typeof HOURS] ?? HOURS.day;
+const hourIn = (place: MoodPlace): Hour => (place === 'village' ? { ...airHour(), ...airHour().village } : airHour());
 
 /** How dark the room has been made, 0 to 1, and where that is going. */
 const dim = { from: 0, to: 0, now: 0, t: 1, seconds: 1 };
@@ -66,7 +67,7 @@ const dim = { from: 0, to: 0, now: 0, t: 1, seconds: 1 };
 /** Walk into a room: its light eases in from the last room's, or is there at once at the start of a run. */
 export function enterAir(room: AirRoom, atOnce = false): void {
 	state.from = state.now;
-	const hour = airHour();
+	const hour = hourIn(room.place);
 	raining = room.place !== 'indoors' && !!hour.rain;
 	state.to = room.place === 'indoors' ? moodFor(room.place, room.distance) : underHour(moodFor(room.place, room.distance), hour, Number(asked('lean') ?? 1));
 	state.t = atOnce || state.still || !state.room ? 1 : 0;

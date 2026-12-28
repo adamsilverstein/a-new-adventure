@@ -45,6 +45,8 @@ export function createSurprisesSystem(): GameSystem {
 	let standing: { x: number; z: number }[] = [];
 	/** Whose life that was: an heir who dies leaves the room only as the next one's begins. */
 	let whose = 0;
+	/** That life is over. The steps go on behind the card, already in the next one's name. */
+	let over = false;
 	let quiet = 0;
 	/** Seconds it has waited in this room for clear floor round the heir. */
 	let cramped = 0;
@@ -351,14 +353,21 @@ export function createSurprisesSystem(): GameSystem {
 				c.kingdom.save();
 			});
 			c.bus.on('player:died', () => {
+				over = true;
 				end(false);
 				thief.away();
 			});
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			// One cut short by a death never sends its end.
-			c.bus.on('run:started', () => cinematics.clear());
-			c.bus.on('generation:started', () => (card = !c.options?.skipIntro));
+			c.bus.on('run:started', () => {
+				cinematics.clear();
+				over = false;
+			});
+			c.bus.on('generation:started', () => {
+				card = !c.options?.skipIntro;
+				over = true;
+			});
 			c.bus.on('intro:finished', () => (card = false));
 			// A caster keeps its distance, and is a fight all the same.
 			const attacked = () => void (ambush && (ambush.alone = 0));
@@ -392,11 +401,14 @@ export function createSurprisesSystem(): GameSystem {
 			runaway?.update(dt);
 			reading = Math.max(0, reading - dt);
 			const roomId = ctx.entities.currentRoomId;
-			whose = ctx.kingdom.get().generation;
-			standing = roomId && ROOMS[roomId]?.area === 'river' ? foes(roomId).map((d) => d.position()) : [];
+			if (!over) {
+				whose = ctx.kingdom.get().generation;
+				standing = roomId && ROOMS[roomId]?.area === 'river' ? foes(roomId).map((d) => d.position()) : [];
+			}
 			if (ambush) return step(ambush, dt);
 			if (!armed) return;
 			if (followed) {
+				if (over) return;
 				if (!ready(armed, SURPRISE.caughtGap)) return;
 				// The doors shut at once, or a runner would be out of the other one; the eyes and the birds still get their full time.
 				spring(armed);

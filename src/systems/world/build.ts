@@ -50,7 +50,7 @@ import { buildBarredMarker, buildExitMarker, buildExitPin, exitPinSize } from '.
 import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
 import { INDOOR_ROOMS } from './indoors';
 import { homeLights } from './lamps';
-import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
+import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, nextClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 import { showsSeal } from './seals';
@@ -1583,41 +1583,36 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	/** The speech bubbles on screen. They move with the camera, so their boxes are read every frame one is up. */
 	const bubbles = (): ScreenBox[] => [...ctx.overlay.querySelectorAll('.hud-bark[data-anchor="world"]')].map(screenBox).filter((b) => b !== null);
 
-	/** Exit arrows step off the HUD's corners and the heir, or go when there is no room; one under a speech bubble goes. */
+	/**
+	 * An exit arrow under the HUD's corners or the heir steps to one side, or on along the edge to the next clear spot:
+	 * it goes only when there is none. One under a speech bubble goes.
+	 */
 	function clearArrows(player: { x: number; z: number } | null): void {
 		if (!pinFrame.width || !aims.some(Boolean)) return;
 		const px = exitPinSize(pinFrame.height) / 2 + ARROW_GAP;
 		const half = { x: (2 * px) / pinFrame.width, y: (2 * px) / pinFrame.height };
-		const free = (p: PinAt, i: number) => !corners.some((b) => sitsOn(p, half, b)) && !aims.some((o, j) => o && j !== i && Math.abs(o.x - p.x) < half.x * 2 && Math.abs(o.y - p.y) < half.y * 2);
+		const heir = player && screenBoxOf(ctx.camera, player, HEIR_HALF_WIDTH, HEIR_HEIGHT);
 		for (let i = 0; i < pins.length; i++) {
 			const at = aims[i];
 			if (!at || !isExitPin(pins[i]!)) continue;
-			const under = corners.find((b) => sitsOn(at, half, b));
-			if (under) aims[i] = besideHeir(at, under, half, 0, (p) => free(p, i))?.at ?? null;
+			const onHeir = !!heir && sitsOn(at, half, heir);
+			const under = onHeir ? heir : corners.find((b) => sitsOn(at, half, b));
+			if (!onHeir) pinSides[i] = 0;
+			if (!under) continue;
+			readGoalBoxes();
+			const free = (p: PinAt) =>
+				!(heir && sitsOn(p, half, heir)) &&
+				!corners.some((b) => sitsOn(p, half, b)) &&
+				!aims.some((o, j) => o && j !== i && Math.abs(o.x - p.x) < half.x * 2 && Math.abs(o.y - p.y) < half.y * 2);
+			const clear = (p: PinAt) => free(p) && !goalBoxes.some((b) => sitsOn(p, half, b));
+			const slide = (ok: (p: PinAt) => boolean) => nextClear(at, exitBottom, pinFrame.width / pinFrame.height, ok);
+			const moved = besideHeir(at, under, half, pinSides[i] ?? 0, clear);
+			if (onHeir) pinSides[i] = moved?.side ?? 0;
+			// At 200% text the controls lesson covers most of a small screen: then only the corners and the heir count.
+			aims[i] = moved?.at ?? slide(clear) ?? slide(free);
 		}
-		const heir = player && screenBoxOf(ctx.camera, player, HEIR_HALF_WIDTH, HEIR_HEIGHT);
-		if (heir) offHeir(heir, half);
 		const said = bubbles();
 		if (said.length) for (let i = 0; i < pins.length; i++) if (aims[i] && isExitPin(pins[i]!) && said.some((b) => sitsOn(aims[i]!, half, b))) aims[i] = null;
-	}
-
-	/** Exit arrows under the heir step to one side, or go when both are taken. */
-	function offHeir(heir: ScreenBox, half: { x: number; y: number }): void {
-		for (let i = 0; i < pins.length; i++) {
-			const at = aims[i];
-			if (!at || !isExitPin(pins[i]!)) continue;
-			if (!sitsOn(at, half, heir)) {
-				pinSides[i] = 0;
-				continue;
-			}
-			const clear = (p: PinAt) => {
-				readGoalBoxes();
-				return !goalBoxes.some((b) => sitsOn(p, half, b)) && !aims.some((o, j) => o && j !== i && Math.abs(o.x - p.x) < half.x * 2 && Math.abs(o.y - p.y) < half.y * 2);
-			};
-			const moved = besideHeir(at, heir, half, pinSides[i] ?? 0, clear);
-			pinSides[i] = moved?.side ?? 0;
-			aims[i] = moved?.at ?? null;
-		}
 	}
 
 	/** A guardian out of the picture has its mark at the edge; in it, it needs none. */

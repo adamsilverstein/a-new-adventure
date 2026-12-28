@@ -338,6 +338,52 @@ test('an exit arrow keeps off the hearts and the coins on a small phone', async 
 	expect(seen.arrows).toBeGreaterThan(8);
 });
 
+for (const [width, height, textScale] of [[568, 320, 1], [568, 320, 2], [667, 375, 1]] as const) {
+	test(`the HUD moves an exit arrow but never costs one, at ${width}x${height} and text ${textScale}x`, async ({ page }) => {
+		test.setTimeout(120_000);
+		await page.setViewportSize({ width, height });
+		await bootGame(page, 'probe', 'renderer=none');
+		await page.evaluate((textScale) => (window.__game as Any).do('setSettings', { textScale, damageTaken: 0 }), textScale);
+		await readArrows(page);
+		const seen = await page.evaluate(async () => {
+			const g = window.__game as Any;
+			const { shown, under, frames, enter } = (window as Any).__arrows;
+			const names = () => shown().map((a: Any) => a.name).sort();
+			const corner = '.hud-tl > *, .hud-tr, .touch-menu-button';
+			g.ctx.run.pouch = 1234;
+			g.ctx.kingdom.get().bank = 4321;
+			const bare = document.createElement('style');
+			bare.textContent = '.hud-tl, .hud-tr, .touch-menu-button { display: none !important; }';
+			const out = { arrows: 0, lost: [] as string[], under: [] as string[] };
+			for (const room of ['woodcutter-camp', 'village']) {
+				enter(room);
+				for (const x of [3, 6, 9])
+					for (const z of [5, -7, -4, -1, 3]) {
+						g.ctx.entities.player.teleport({ x, y: 0, z });
+						g.step(60);
+						// Nothing moves between the two looks.
+						g.ctx.time.speed = 0;
+						await frames(20);
+						const withHud = names();
+						for (const name of under(shown(), corner)) out.under.push(`${name} in ${room} from ${x},${z}`);
+						document.head.append(bare);
+						await frames(4);
+						for (const name of names()) {
+							out.arrows++;
+							if (!withHud.includes(name)) out.lost.push(`${name} in ${room} from ${x},${z}`);
+						}
+						bare.remove();
+						g.ctx.time.speed = 1;
+					}
+			}
+			return out;
+		});
+		expect(seen.lost).toEqual([]);
+		expect(seen.under).toEqual([]);
+		expect(seen.arrows).toBeGreaterThan(30);
+	});
+}
+
 test('an exit arrow goes while a speech bubble is over it, and comes back', async ({ page }) => {
 	await page.setViewportSize({ width: 844, height: 390 });
 	await bootGame(page, 'probe', 'renderer=none');

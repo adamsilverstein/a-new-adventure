@@ -2,6 +2,7 @@ import { Color, DirectionalLight, Fog, type Scene, Vector3 } from 'three';
 import { LIGHT_NAMES, placeSun } from '../lighting';
 import { RIM } from '../rim';
 import { ATMOSPHERE, MAX_DOORS, MAX_GLOWS } from './atmosphere';
+import { type Hour, HOURS, underHour } from './hours';
 import { blendMood, darkenMood, type Mood, type MoodPlace, moodFor } from './moods';
 
 /** A warm (or runelit) light in a room: it lights what's round it and flickers if it's a flame. */
@@ -53,6 +54,8 @@ const lit = (g: Glow): State['lit'][number] => ({ x: g.x, y: g.y, z: g.z, reach:
 const start = moodFor('village', 0);
 const state: State = { room: null, from: start, to: start, now: start, t: 1, still: false, lit: [] };
 let moved = true;
+let raining = false;
+export const airRains = (): boolean => raining;
 
 /** How dark the room has been made, 0 to 1, and where that is going. */
 const dim = { from: 0, to: 0, now: 0, t: 1, seconds: 1 };
@@ -60,7 +63,10 @@ const dim = { from: 0, to: 0, now: 0, t: 1, seconds: 1 };
 /** Walk into a room: its light eases in from the last room's, or is there at once at the start of a run. */
 export function enterAir(room: AirRoom, atOnce = false): void {
 	state.from = state.now;
-	state.to = moodFor(room.place, room.distance);
+	const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+	const hour: Hour = HOURS[(asked?.get('hour') ?? 'day') as keyof typeof HOURS] ?? HOURS.day;
+	raining = room.place !== 'indoors' && !!hour.rain;
+	state.to = room.place === 'indoors' ? moodFor(room.place, room.distance) : underHour(moodFor(room.place, room.distance), hour, Number(asked?.get('lean') ?? 1));
 	state.t = atOnce || state.still || !state.room ? 1 : 0;
 	state.room = room;
 	// `from` is what is on screen, so a room left dark eases into the next one.

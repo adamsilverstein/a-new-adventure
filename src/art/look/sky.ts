@@ -1,12 +1,13 @@
 import type { AirLevel } from '@core/quality';
 import { Color, DirectionalLight, LinearSRGBColorSpace, NoToneMapping, type PerspectiveCamera, type Scene, Vector2, type WebGLRenderer } from 'three';
 import { LIGHT_NAMES, LIGHTING, type LightingArea, withPresetLight } from '../lighting';
-import { airMood, airRoom, holdAir, stepAir } from './air';
+import { airRains, airMood, airRoom, holdAir, stepAir } from './air';
 import { ATMOSPHERE, installAtmosphere } from './atmosphere';
 import { Beyond } from './beyond';
 import { Fades } from './fades';
 import { Footprints } from './footprints';
 import { type Mood, moodFor } from './moods';
+import { Rain } from './rain';
 import { AtmospherePost, canPost } from './post';
 
 /** Draws the game's frame with its light and air (#573). */
@@ -131,6 +132,8 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 	installAtmosphere();
 	const beyond = new Beyond();
 	scene.add(beyond.group);
+	const rain = new Rain();
+	scene.add(rain.group);
 	const post = canPost(renderer) ? new AtmospherePost(renderer) : null;
 	if (post) {
 		// A shader is made for where it draws to and what the renderer does there. With nothing left to do on the canvas,
@@ -166,6 +169,7 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 			}
 			// At every level but the last, which has its own way round this: drawing straight to the screen would need every material's shader built again.
 			const p = level === 'off' ? null : post;
+			if ((rain.group.visible = airRains() && !(window as unknown as { __noRain?: boolean }).__noRain && level !== 'off')) rain.update(camera, realDt);
 			u.atmOn.value = 1;
 			// The light breaks into bands and dither with the post passes; the lowest rungs keep it smooth.
 			u.atmDither.value = p && level !== 'plain' ? 1 : 0;

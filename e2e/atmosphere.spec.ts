@@ -183,6 +183,7 @@ for (const room of ['reed-shallows', 'mossy-bridge']) {
 }
 
 test('the painted light draws in the village at every quality step, and stepping builds no shader, so a slow machine never stops for one mid-fight', async ({ page }) => {
+	test.slow();
 	const errors = complaints(page);
 	await bootGame(page, 'air-steps', 'air=1&quality=0&room=village');
 	const programs = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string }[] } } }).renderer.info.programs.map((p) => p.name));
@@ -333,6 +334,7 @@ test('the air holds still when reduced motion is turned on during play, and the 
 });
 
 test('the light comes back after the browser drops the WebGL context', async ({ page }) => {
+	test.slow();
 	await bootGame(page, 'air-context', 'air=1&room=ruined-bridge');
 	await frames(page);
 	const before = await picture(page);

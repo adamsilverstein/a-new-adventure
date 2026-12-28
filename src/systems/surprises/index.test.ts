@@ -54,6 +54,7 @@ function setup(storage = new MemoryStorage()) {
 		run(seconds: number) {
 			for (let t = 0; t < seconds; t += 1 / 60) system.update!(1 / 60);
 		},
+		surprise: () => debug.snapshot().surprise,
 		flown: () => (debug.snapshot().surprise as { ambush: { flown: boolean } | null }).ambush?.flown,
 		clear: () => foes.splice(0).forEach((off) => off()),
 	};
@@ -455,6 +456,32 @@ describe('a runaway due where it can hardly run', () => {
 		g.enter('mossy-bridge');
 		g.run(0.5);
 		expect(slice.last).toEqual({ event: 'traveller', roomId: 'mossy-bridge' });
+	});
+
+	it('is no ambush on Heron island, which has its own fight: it stays due and comes in the next room', () => {
+		const g = setup();
+		const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 1, rooms: 9, done: false, last: null }));
+		let seed = 1;
+		while (pickSurprise(seed, 1, null) !== 'ambush') seed++;
+		g.kingdom.update((s) => void (s.seed = seed));
+		g.enter('heron-island');
+		g.run(3);
+		expect([g.log, g.ready]).toEqual([[], []]);
+		expect(slice).toMatchObject({ last: null, done: false });
+		g.enter('weir');
+		g.run(3);
+		expect(g.log).toEqual(['warned', 'shut', 'wave 2']);
+	});
+
+	it('is no ambush in a runaway’s stead there either: the runaway stays due', () => {
+		const g = setup();
+		g.kingdom.update((s) => void (s.generation = 9));
+		const due = () => Object.assign(g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: null })), { generation: 9, rooms: 9, done: false, last: null, met: { ambush: 8, traveller: 8, runaway: 1 } });
+		due();
+		g.enter('heron-island');
+		expect((g.surprise() as { armed: string; kind: string })).toMatchObject({ armed: 'heron-island', kind: 'runaway' });
+		g.run(3);
+		expect([g.log.filter((l) => l !== 'warned'), g.ready]).toEqual([[], []]);
 	});
 
 	it('never seats a traveller for the family’s first heir, however hurt: their ambush stays due', () => {

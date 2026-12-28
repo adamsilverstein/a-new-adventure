@@ -29,6 +29,10 @@ describe('river states B1: stepping-stones, heron-island, fishers-hut (#276)', (
 		}
 	});
 
+	it('heron-island: no single dash leads past the island, so the way north is over it in every state', () => {
+		for (const stateId of Object.keys(heron.states)) expect(dashesFrom(heron, stateId, 'west', arrival(heron, 'north')), stateId).toBe(2);
+	});
+
 	it('heron-island: high water follows the reeds, and drowns the reed bed', () => {
 		expect(heron.states.flooded!.from).toEqual(['base', 'overgrown']);
 		expect(heron.states.overgrown!.blocks.map((b) => b.id)).toContain('reeds-w');

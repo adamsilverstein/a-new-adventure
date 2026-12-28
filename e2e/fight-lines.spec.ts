@@ -237,8 +237,8 @@ for (const textScale of [1, 2]) {
 	});
 }
 
-test.describe('on the smallest phone', () => {
-	test.use({ hasTouch: true, viewport: { width: 568, height: 320 } });
+for (const touch of [true, false]) test.describe(touch ? 'on the smallest phone' : 'in a window as small, with a mouse (#798)', () => {
+	test.use({ hasTouch: touch, viewport: { width: 568, height: 320 } });
 
 	for (const textScale of [1, 2]) {
 		test(`the troll's plea is in sight once he yields, at 568x320 and ${textScale * 100}% text`, async ({ page }) => {
@@ -263,7 +263,7 @@ test.describe('on the smallest phone', () => {
 					g.emit('bark:show', { id: 'fight', text: "Oi. That's my bridge you're stamping on.", speaker: 'Old Tollan', position: { x, y: 3.9, z }, durationMs: 9000, channel: 'bark' });
 					for (let n = 0; n < 200 && !pleas.length; n++) g.do('hurtGuardian', 100);
 				}
-				const out = { pleas, shown: 0, off: 0, captioned: 0, lines: 0 };
+				const out = { pleas, shown: 0, off: 0, captioned: 0, lines: 0, overChoice: 0, where: '' };
 				for (let i = 0; i < 240; i++) {
 					await new Promise((done) => requestAnimationFrame(done));
 					const all = [...document.querySelectorAll<HTMLElement>('.hud-bark')];
@@ -274,6 +274,13 @@ test.describe('on the smallest phone', () => {
 					if (el.dataset.anchor !== 'world') out.captioned++;
 					const r = el.getBoundingClientRect();
 					if (!el.getAnimations().length && (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight)) out.off++;
+					for (const c of document.querySelectorAll<HTMLElement>('.hud-guardian-choice')) {
+						const o = c.getBoundingClientRect();
+						if (o.width && r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top) {
+							out.overChoice++;
+							out.where = `line ${JSON.stringify(r)}, choice ${JSON.stringify(o)}, he ${JSON.stringify(g.guardian)}`;
+						}
+					}
 				}
 				return out;
 			});
@@ -281,6 +288,7 @@ test.describe('on the smallest phone', () => {
 			expect(seen.lines).toBe(1);
 			expect(seen.captioned).toBe(0);
 			expect(seen.off).toBe(0);
+			expect(seen.overChoice, seen.where).toBe(0);
 			expect(seen.shown).toBeGreaterThan(200);
 		});
 	}

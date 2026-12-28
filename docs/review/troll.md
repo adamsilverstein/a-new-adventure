@@ -26,9 +26,9 @@ Clean: every line passes the mechanical rules.
 |  | `story.troll.fight-3` | No toll, then? Have it your way. | 7 | npc troll, moment fight |
 | **read** | `story.troll.fight-first` | First visit, and you swing at me? Charming. | 8 | npc troll, moment fight, guardian:troll:met 1, fightBy swing |
 | **unsure** | `story.troll.fight-payer` | {trollPayer} paid, you know. Just saying. | 6 | npc troll, moment fight, trollPayer exists true |
-|  | `story.troll.first` | Halt. Nobody crosses my bridge for free. The post is just there. | 12 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, guardian:troll:met 1 |
-|  | `story.troll.first-2` | A thousand years I've kept this bridge. Pay at the post, and it's yours to cross. | **16** | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, guardian:troll:met 1 |
-| **read** | `story.troll.first-3` | Another little heir. The toll's at the post. I don't take promises. | 12 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, guardian:troll:met 1 |
+|  | `story.troll.first` | Halt. Nobody crosses my bridge for free. 30 coins, at the post. | 12 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, guardian:troll:met 1 |
+|  | `story.troll.first-2` | A thousand years I've kept this bridge. Pay 30 at the post, and it's yours to cross. | **17** | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, guardian:troll:met 1 |
+| **read** | `story.troll.first-3` | Another little heir. The toll's 30 coins, at the post. I don't take promises. | 14 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, guardian:troll:met 1 |
 | **read** | `story.troll.flood` | River's up and my bridge is groaning. The toll still stands. | 11 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, riverTurn flood |
 | **read** **unsure** | `story.troll.founder` | I remember {founder}. Your whole family has that same stubborn chin. | 11 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, founder exists true |
 |  | `story.troll.friend` | Sit a while. Nobody visits a troll just for the chat. | 11 | npc troll, guardian:troll:disposition friendly, guardian:troll:now exists false |
@@ -56,9 +56,9 @@ Clean: every line passes the mechanical rules.
 | **read** | `story.troll.pouch` | That pouch jingles nicely. The post is just there, {heir}. | 10 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, pouch gte 30 |
 |  | `story.troll.pouch-rich` | Look at that pouch. I could retire on it. I won't, mind. | 12 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, pouch gte 100 |
 | **unsure** | `story.troll.put-by` | I've something put by for your family. It's not ready yet. Good things keep. | 14 | npc troll, guardian:troll:disposition friendly, guardian:troll:now exists false, guardian:troll:last spared |
-| **unsure** | `story.troll.short` | That pouch won't stretch to my toll. Come back heavier, {heir}. | 11 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, pouch lt 30, guardian:troll:met 1 |
-| **read** | `story.troll.short-2` | Short? The toll's the same as last time. It's always the same. | 12 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, pouch lt 30, guardian:troll:met gte 2 |
-|  | `story.troll.short-payer` | {trollPayer} came with a full pouch. Yours rattles, {heir}. | 9 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, pouch lt 30, trollPayer exists true |
+| **unsure** | `story.troll.short` | My toll's 30 coins, and that pouch won't stretch to it. Come back heavier, {heir}. | 15 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, pouch lt 30, guardian:troll:met 1 |
+| **read** | `story.troll.short-2` | Short? The toll's 30, same as last time. It's always the same. | 12 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, pouch lt 30, guardian:troll:met gte 2 |
+|  | `story.troll.short-payer` | {trollPayer} brought all 30. Your pouch rattles, {heir}. | 8 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, pouch lt 30, trollPayer exists true |
 |  | `story.troll.spared` | You had me, and you walked away. I'll not forget that, {heir}. | 12 | npc troll, guardian:troll:now spared, guardian:troll:disposition friendly |
 | **read** | `story.troll.spared-2` | Not many walk off my bridge when they could finish it. No toll for your family, ever. | **17** | npc troll, guardian:troll:now spared, guardian:troll:disposition friendly |
 | **read** | `story.troll.spared-3` | Sore, but standing. Go on, friend. The bridge is yours to cross. | 12 | npc troll, guardian:troll:now spared, guardian:troll:disposition friendly |

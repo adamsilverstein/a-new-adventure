@@ -26,9 +26,9 @@ export const TROLL = witness('troll', [
 	['hello-4', {}, "Planks, nails and tolls. That's a troll's whole life, that is."],
 
 	// Wary: the first meeting, and what it remembers of the family.
-	['first', { ...wary, 'guardian:troll:met': 1 }, 'Halt. Nobody crosses my bridge for free. The post is just there.'],
-	['first-2', { ...wary, 'guardian:troll:met': 1 }, "A thousand years I've kept this bridge. Pay at the post, and it's yours to cross."],
-	['first-3', { ...wary, 'guardian:troll:met': 1 }, "Another little heir. The toll's at the post. I don't take promises."],
+	['first', { ...wary, 'guardian:troll:met': 1 }, `Halt. Nobody crosses my bridge for free. ${TROLL_TOLL} coins, at the post.`],
+	['first-2', { ...wary, 'guardian:troll:met': 1 }, `A thousand years I've kept this bridge. Pay ${TROLL_TOLL} at the post, and it's yours to cross.`],
+	['first-3', { ...wary, 'guardian:troll:met': 1 }, `Another little heir. The toll's ${TROLL_TOLL} coins, at the post. I don't take promises.`],
 	['founder', { ...wary, founder: { exists: true } }, 'I remember {founder}. Your whole family has that same stubborn chin.'],
 	// Never resolved, so never `now` either: one condition fewer than `wary`, to stay under a light pouch.
 	['again', { 'guardian:troll:disposition': 'wary', 'guardian:troll:last': { exists: false }, 'guardian:troll:met': { gte: 2 } }, "Back again? Your family keeps coming, and the toll's still not paid."],
@@ -44,9 +44,9 @@ export const TROLL = witness('troll', [
 	['pouch-rich', { ...wary, pouch: { gte: 100 } }, "Look at that pouch. I could retire on it. I won't, mind."],
 
 	// A light pouch, on talk or a toll the heir can't pay: always outranks the talk above.
-	['short', { ...light, 'guardian:troll:met': 1 }, "That pouch won't stretch to my toll. Come back heavier, {heir}."],
-	['short-2', { ...light, 'guardian:troll:met': { gte: 2 } }, "Short? The toll's the same as last time. It's always the same."],
-	['short-payer', { ...light, trollPayer: { exists: true } }, '{trollPayer} came with a full pouch. Yours rattles, {heir}.'],
+	['short', { ...light, 'guardian:troll:met': 1 }, `My toll's ${TROLL_TOLL} coins, and that pouch won't stretch to it. Come back heavier, {heir}.`],
+	['short-2', { ...light, 'guardian:troll:met': { gte: 2 } }, `Short? The toll's ${TROLL_TOLL}, same as last time. It's always the same.`],
+	['short-payer', { ...light, trollPayer: { exists: true } }, `{trollPayer} brought all ${TROLL_TOLL}. Your pouch rattles, {heir}.`],
 
 	// The toll paid.
 	['paid', { 'guardian:troll:now': 'paid' }, 'Pleasure doing business. Mind the loose planks.'],

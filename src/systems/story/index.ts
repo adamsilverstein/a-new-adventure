@@ -54,6 +54,9 @@ interface Witness {
 	unregister: () => void;
 }
 
+/** How long after the fireside telling a line about the place comes, in seconds. */
+const AFTER_TALE_S = 5;
+
 /**
  * story/ (#58, #68): salience storylets and the village witnesses. On each
  * trigger it builds the world-state facts, fires the most specific matching
@@ -69,6 +72,11 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 	let clock = 0;
 	/** The line a kneeling guardian is asking its mercy with. */
 	let pleading: string | null = null;
+
+	/** The fireside telling of the river seal is on screen (generation/, #803). */
+	let telling = false;
+	/** A place's line that waits until the heir has been home a moment, and the seconds left. */
+	let held: { say(): void; seconds: number } | null = null;
 
 	const facts = (extra: Record<string, FactValue> = {}): Facts => ({ ...buildFacts(ctx.kingdom.get(), ROOMS, ctx.run), ...extra });
 
@@ -199,6 +207,8 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 			c.bus.on('kingdom:reset', () => {
 				slice = c.kingdom.slice('story', newStorySlice);
 				shown.length = 0;
+				telling = false;
+				held = null;
 			});
 
 			c.bus.on('generation:started', ({ generation }) => chronicle(generation));
@@ -206,7 +216,10 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 			c.bus.on('room:exited', () => {
 				clearWitnesses();
 				said.clear();
+				held = null;
 			});
+			c.bus.on('cinematic:started', ({ id }) => void (id === 'home-telling' && (telling = true)));
+			c.bus.on('cinematic:ended', ({ id }) => void (id === 'home-telling' && (telling = false)));
 			c.bus.on('enemy:hit', ({ kind, position }) => {
 				// A hit before any wind-up: the heir swung first. A wind-up first means they only stepped on (#334).
 				if (kind === 'troll') fightMoment('troll', c.entities.currentRoomId, 'fight', position, 'swing');
@@ -237,6 +250,11 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 				if (pouches.some((r) => r.generation < save.generation)) extra.relicHere = true;
 				else if (pouches.some(away)) extra.pouchHere = true;
 				if (save.history.at(-1)?.roomId === roomId) extra.hereIsLastRoom = true;
+				if (telling) {
+					// The tale's last words come first.
+					held = { seconds: AFTER_TALE_S, say: () => void (tell('place', extra, roomId, spawn) && c.kingdom.save()) };
+					return;
+				}
 				// world/ saves right after room:entered, which keeps what fired here.
 				tell('place', extra, roomId, spawn);
 			});
@@ -244,6 +262,12 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 			c.debug.expose('story', () => ({ fired: slice.fired, chronicle: slice.chronicle, shown, witnesses: witnesses.map((w) => w.def) }));
 			c.debug.action('storyFacts', (() => facts()) as never);
 			c.debug.action('tell', ((channel: StoryChannel, extra?: Record<string, FactValue>) => tell(channel, extra)?.id ?? null) as never);
+		},
+		update(dt) {
+			if (!held || (held.seconds -= dt) > 0) return;
+			const { say } = held;
+			held = null;
+			say();
 		},
 		frame(_alpha, realDt) {
 			clock += realDt;

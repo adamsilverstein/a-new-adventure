@@ -5,8 +5,10 @@ import type { HeirLook, RoomId } from '@core/types';
 import { START_ROOM } from '../world/rooms';
 import { createHomeGlow, type HomeGlow } from './home-glow';
 import { createHomeView, type HomeView } from './home-view';
+import { planTale, type Deed, type TalePlan, type Telling } from './tale';
 
 export const HOME_ID = 'village:home';
+export const TELL_ID = 'village:tell';
 /** Before the family house's door, a few steps from where the heir starts a run, so a new run never opens on the prompt. */
 const DOOR = { x: -7.35, y: 0, z: -4 };
 const DOOR_RADIUS = 1.35;
@@ -26,6 +28,9 @@ const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
 
 const ASK = 'home-ask';
 const FIRE = 'home-fire';
+const TELLING = 'home-telling';
+/** The seal's own shot in guardian/, which the telling follows. */
+const SEAL_SHOT = 'seal-break:kneel';
 
 export const HOME_STRINGS: Record<string, string> = {
 	'home.prompt': 'Rest by the fire',
@@ -58,6 +63,12 @@ export interface HomeHooks {
 	stay(): { giver: HeirLook; heir: HeirLook; heirName: string; gift: HeirGift };
 	/** The scene is over: hand on. */
 	done(): void;
+	/** The river seal is broken and the family hasn't been told (#803), with an heir out in the world to do it. */
+	untold(): boolean;
+	/** Who tells it, the family before them, and a deed for each. */
+	tale(): { deeds: Deed[]; teller: HeirLook; family: HeirLook[] };
+	/** The family has been told: once, for good. */
+	told(): void;
 }
 
 /**
@@ -68,7 +79,14 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 	const view: HomeView | null = ctx.overlay ? createHomeView(ctx.overlay, (stay) => answer(stay)) : null;
 	const glow: HomeGlow | null = ctx.scene ? createHomeGlow(ctx.scene, DOOR) : null;
 	let offDoor: (() => void) | null = null;
-	let phase: 'away' | 'asking' | 'letting-go' | 'fire' = 'away';
+	let offTell: (() => void) | null = null;
+	let phase: 'away' | 'asking' | 'letting-go' | 'fire' | 'telling' = 'away';
+	/** The tale being told, and the scene core/setpiece.ts draws. */
+	let tale: (TalePlan & { scene: Telling }) | null = null;
+	/** The seal's shot is over: the telling starts on the next step, once every system has heard. */
+	let sealShown = false;
+	/** When a press may next do something in the telling. */
+	let pressFrom = 0;
 	/** When the phase began, on the game's clock. */
 	let since = 0;
 	let offerAt: number | null = null;
@@ -80,7 +98,11 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 		phase = next;
 		since = ctx.time.elapsed;
 	};
-	const open = (): boolean => phase === 'away' && hooks.open();
+	/** The family hears of the seal before anyone settles down. */
+	const untold = (): boolean => phase === 'away' && hooks.untold();
+	const open = (): boolean => phase === 'away' && hooks.open() && !hooks.untold();
+	const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const offSeal = ctx.bus.on('cinematic:ended', ({ id }) => void (id === SEAL_SHOT && (sealShown = true)));
 
 	function ask(): void {
 		if (!open()) return;
@@ -99,9 +121,42 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 		to('fire');
 		ctx.bus.emit('cinematic:ended', { id: ASK });
 		ctx.bus.emit('cinematic:started', { id: FIRE });
-		const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-		ctx.bus.emit('home:fire', { giver, heir, tier: gift.tier, seconds: FIRE_S, still });
+		ctx.bus.emit('home:fire', { giver, heir, tier: gift.tier, seconds: FIRE_S, still: reducedMotion() });
 		view?.fire([t('home.fire.1', { giver: gift.from }), t('home.fire.2'), t(`home.fire.3.${gift.tier}`, { heir: heirName })]);
+	}
+
+	/** By the fire, the living heir tells the whole family's story. Whole from here on: a wound can't cut it short. */
+	function tell(): void {
+		if (!untold()) return;
+		const { deeds, teller, family } = hooks.tale();
+		const plan = planTale(deeds);
+		tale = { ...plan, scene: { teller, family, comes: plan.comes, seconds: plan.seconds, still: reducedMotion() } };
+		to('telling');
+		pressFrom = SKIP_AFTER_S;
+		ctx.bus.emit('heal:request', { amount: Number.MAX_SAFE_INTEGER, sourceId: TELLING });
+		ctx.bus.emit('cinematic:started', { id: TELLING });
+		ctx.bus.emit('home:telling', { ...tale.scene, at: 0 });
+		view?.fire(plan.pages.map((p) => p.text), plan.pages.map((p) => p.at));
+	}
+
+	/** One press brings the last picture, a second ends the scene. */
+	function tellOn(): void {
+		if (!tale) return;
+		const pressed = elapsed() >= pressFrom && SKIP_ACTIONS.some((a) => ctx.input.pressed(a));
+		if (pressed && elapsed() < tale.closeAt) {
+			since = ctx.time.elapsed - tale.closeAt;
+			pressFrom = tale.closeAt + SKIP_AFTER_S;
+			ctx.bus.emit('home:telling', { ...tale.scene, at: tale.closeAt });
+		} else if (pressed || elapsed() >= tale.seconds) {
+			hooks.told();
+			// Behind the picture still: the room changes before the scene goes.
+			ctx.bus.emit('home:return', {});
+			ctx.input.endStep(SKIP_ACTIONS);
+			// The tale's last words are left alone a while, before the fire is offered too.
+			quietAt = Math.max(quietAt, ctx.time.elapsed + QUIET_S);
+			return reset();
+		}
+		view?.fireAt(elapsed());
 	}
 
 	/** Drop whatever is up without an answer. */
@@ -109,7 +164,8 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 		view?.close();
 		offerAt = null;
 		if (phase === 'away') return;
-		const id = phase === 'fire' ? FIRE : ASK;
+		const id = phase === 'fire' ? FIRE : phase === 'telling' ? TELLING : ASK;
+		tale = null;
 		to('away');
 		ctx.bus.emit('cinematic:ended', { id });
 	}
@@ -124,17 +180,26 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 		ctx.bus.emit('bark:show', { id: 'home.offer', text: t('home.offer'), speaker: null, position: null, durationMs: OFFER_MS, channel: 'bark' });
 	}
 
+	const close = (): void => {
+		offDoor?.();
+		offTell?.();
+		offDoor = offTell = null;
+	};
+
 	ctx.debug.action('homeAnswer', ((stay: boolean) => answer(stay)) as never);
-	ctx.debug.expose('home', () => ({ phase, open: open(), seconds: phase === 'fire' ? elapsed() : 0 }));
+	ctx.debug.expose('home', () => ({ phase, open: open(), seconds: phase === 'fire' || phase === 'telling' ? elapsed() : 0, untold: hooks.untold(), closeAt: tale?.closeAt ?? null }));
 
 	return {
 		/** The heir has chosen the fire, and the next has not been handed to yet. */
 		get staying(): boolean {
 			return phase === 'fire';
 		},
+		/** The family is being told of the river seal. */
+		get telling(): boolean {
+			return phase === 'telling';
+		},
 		enter(roomId: RoomId): void {
-			offDoor?.();
-			offDoor = null;
+			close();
 			if (roomId !== START_ROOM) return;
 			offDoor = ctx.entities.interactables.add({
 				id: HOME_ID,
@@ -146,15 +211,29 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 				enabled: open,
 				interact: ask,
 			});
+			offTell = ctx.entities.interactables.add({
+				id: TELL_ID,
+				roomId,
+				radius: DOOR_RADIUS,
+				prompt: 'tale.prompt',
+				labelled: true,
+				position: () => DOOR,
+				enabled: untold,
+				interact: tell,
+			});
 		},
 		leave(): void {
-			offDoor?.();
-			offDoor = null;
-			if (phase !== 'fire') reset();
+			close();
+			if (phase !== 'fire' && phase !== 'telling') reset();
 		},
 		reset,
 		update(): void {
+			if (sealShown) {
+				sealShown = false;
+				tell();
+			}
 			offer();
+			if (phase === 'telling') return tellOn();
 			if (phase === 'letting-go' && elapsed() >= LET_GO_S) {
 				to('away');
 				ctx.bus.emit('cinematic:ended', { id: ASK });
@@ -168,11 +247,12 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 		},
 		frame(realDt: number): void {
 			view?.poll(realDt);
-			glow?.update(offDoor !== null && phase !== 'fire' && hooks.open(), realDt);
+			glow?.update(offDoor !== null && phase !== 'fire' && phase !== 'telling' && (hooks.open() || hooks.untold()), realDt);
 		},
 		dispose(): void {
 			offBark();
-			offDoor?.();
+			offSeal();
+			close();
 			view?.dispose();
 			glow?.dispose();
 		},

@@ -73,7 +73,9 @@ for (const { name, file } of SAVES) {
 				}
 				// M2 had no river, so no turns to keep. Its waystones light on load, which 'plays on' checks.
 				expect(k.regionEvents).toEqual(save.regionEvents ?? []);
-				if (save.waystones) expect(k.waystones).toEqual(save.waystones);
+				if (save.waystones) expect(k.waystones).toMatchObject(save.waystones);
+				// The one at the ring wakes for a family that had reached the stag before it stood there (#802).
+				expect(!!k.waystones['mushroom-ring']).toBe(!!save.rooms['guardian-glade']?.visited);
 				const [now, then] = [slices(k), slices(save)];
 				expect(now.generation.changes).toEqual(then.generation.changes);
 				expect(now.generation.riverReachedIn ?? null).toBe(then.generation.riverReachedIn ?? null);

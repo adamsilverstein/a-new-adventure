@@ -34,6 +34,8 @@ export const SURPRISE = {
 	limit: 90,
 	/** And after this long with no enemy near the heir or attacking them, counted the same way. */
 	idle: 20,
+	/** And sooner, counted the same way, when water lies between the heir and everyone left and none of them is shooting over it. */
+	apart: 5,
 	near: 4,
 	/** Hearts back for seeing it through. */
 	heal: 1,
@@ -92,6 +94,11 @@ const TIGHT: Readonly<Record<RoomId, readonly RoomStateId[]>> = {
 };
 
 export const isTight = (roomId: RoomId, stateId: RoomStateId): boolean => TIGHT[roomId]?.includes(stateId) ?? false;
+
+/** Rooms whose way through is a fight already, where no ambush comes on top of it. The other kinds still may. */
+const OWN_FIGHT: ReadonlySet<RoomId> = new Set(['heron-island']);
+
+export const hasOwnFight = (roomId: RoomId): boolean => OWN_FIGHT.has(roomId);
 
 /** Whether the doors of a room may slam: out in the wild, with nobody living there, no guardian, no tank and nothing being taught. */
 export function mayAmbush(roomId: RoomId, stateId: RoomStateId): boolean {

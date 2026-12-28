@@ -37,4 +37,11 @@ describe('the part of the screen the HUD leaves to the heir (#651)', () => {
 		const clear = clearOf(800, 390, [all], all, [all]);
 		for (const share of [clear.top, clear.bottom, clear.thumbs.left, clear.thumbs.right]) expect(share).toBeGreaterThanOrEqual(0.3);
 	});
+
+	it('gives way to the choice over a kneeling guardian as high as the middle of the screen (#750)', () => {
+		const choice = { left: 150, top: 170, right: 420, bottom: 310 };
+		const bottom = (kneeling: boolean) => clearOf(568, 320, [choice], null, [], [], kneeling).bottom;
+		expect(bottom(false)).toBe(0.3);
+		expect(bottom(true)).toBeCloseTo((2 * 170) / 320 - 1 - GAP);
+	});
 });

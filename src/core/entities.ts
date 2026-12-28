@@ -78,6 +78,8 @@ export interface Interactable {
 	radius: number;
 	/** Short string-table key for a prompt, e.g. `prompt.open`. */
 	prompt: string;
+	/** The prompt says how things stand, not what Use does: a screen reader hears it as it is, not after "Press E to". */
+	readonly statement?: boolean;
 	/** Fills the `{tokens}` in the prompt's line. */
 	promptParams?: Record<string, string | number>;
 	/** Show the prompt's verb beside the key cap, for things a stranger wouldn't guess (the bank). Wordless otherwise. */

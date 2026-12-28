@@ -1,6 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { prefersReducedMotion } from '@core/motion';
-import { DEEP, deepAt, DEEPS, laneFor } from './rules';
+import { ROOMS } from '../world/rooms';
+import { DEEP, deepAt, DEEPS, startFor } from './rules';
 import { createDeepView, type DeepView } from './view';
 
 interface DeepSlice {
@@ -18,6 +19,8 @@ const NOTE = 6;
 export function createDeepSystem(): GameSystem {
 	let ctx: GameContext;
 	let view: DeepView | null = null;
+	/** The room's water, as it lies in this state. */
+	let blocks: Parameters<typeof startFor>[1] = [];
 	/** Frames left of drawing it out of sight, so its shader is built with the room. */
 	let warming = 0;
 	let swim: { x: number; z: number; t: number } | null = null;
@@ -49,9 +52,9 @@ export function createDeepSystem(): GameSystem {
 		quiet = warming = 0;
 	}
 
-	function begin(x: number, z: number): void {
-		// It passes the heir halfway.
-		swim = { x, z: z + (prefersReducedMotion() ? 0 : DEEP.goes / 2), t: 0 };
+	function begin({ x, z }: { x: number; z: number }): void {
+		// With reduced motion it lies where it would have passed them.
+		swim = { x, z: z - (prefersReducedMotion() ? DEEP.goes / 2 : 0), t: 0 };
 		fled = null;
 	}
 
@@ -69,10 +72,12 @@ export function createDeepSystem(): GameSystem {
 		id: 'deep',
 		init(c) {
 			ctx = c;
-			c.bus.on('room:entered', ({ roomId }) => {
+			c.bus.on('room:entered', ({ roomId, stateId }) => {
 				clear();
-				if (!DEEPS[roomId] || slice().seen !== null || met()) return;
-				view = createDeepView();
+				const deep = DEEPS[roomId];
+				if (!deep || slice().seen !== null || met()) return;
+				blocks = (ROOMS[roomId]!.states[stateId] ?? ROOMS[roomId]!.states.base).blocks;
+				view = createDeepView(deep.size, deep.glow);
 				c.scene.add(view.mesh);
 				warming = 3;
 			});
@@ -90,13 +95,13 @@ export function createDeepSystem(): GameSystem {
 			c.bus.on('generation:started', () => (card = !c.options?.skipIntro));
 			c.bus.on('intro:finished', () => (card = false));
 			c.debug.expose('deep', () => ({ ready: view !== null && warming === 0, t: swim?.t ?? null, x: swim?.x ?? null, z: view?.mesh.position.z ?? null, fled: fled !== null, seen: slice().seen }));
-			/** Now, wherever the heir stands. For specs and captures. */
+			/** Now, whatever the heir is doing. For specs and captures. */
 			c.debug.action('startDeep', (() => {
 				const p = c.entities.player?.position;
 				const room = c.entities.currentRoomId;
 				if (!view || !p || !room) return;
-				const [first, ...rest] = DEEPS[room]!.lanes;
-				begin(rest.reduce((a, b) => (Math.abs(b - p.x) < Math.abs(a - p.x) ? b : a), first!), p.z);
+				const start = startFor(room, blocks, p.x, p.z);
+				if (start) begin(start);
 			}) as never);
 		},
 		update(dt) {
@@ -111,9 +116,9 @@ export function createDeepSystem(): GameSystem {
 				return;
 			}
 			const p = ctx.entities.player?.position;
-			const lane = p ? laneFor(ctx.entities.currentRoomId!, p.x) : null;
-			quiet = now && lane !== null ? quiet + dt : 0;
-			if (quiet >= DEEP.quiet) begin(lane!, p!.z);
+			const start = now && p ? startFor(ctx.entities.currentRoomId!, blocks, p.x, p.z) : null;
+			quiet = start ? quiet + dt : 0;
+			if (start && quiet >= DEEP.quiet) begin(start);
 		},
 		frame() {
 			if (!view) return;

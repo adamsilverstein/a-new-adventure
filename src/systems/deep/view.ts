@@ -1,5 +1,5 @@
 import { Mesh, PlaneGeometry, ShaderMaterial } from 'three';
-import { DEEP } from './rules';
+import { EYES } from './rules';
 
 /** Just over the shallows, foam and all, which are the highest water: the banks, the stones and the jetty stand over it and hide the rest. */
 const LEVEL = -0.05;
@@ -9,6 +9,7 @@ varying vec2 at;
 uniform float shown;
 uniform float eyes;
 uniform float time;
+uniform float glow;
 float deepHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float deepNoise(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
@@ -37,11 +38,11 @@ void main() {
 	float body = smoothstep(1.14, 0.8, d) * 0.86;
 	vec3 colour = vec3(0.004, 0.018, 0.045);
 	// Two eyes that open and shut from the lids in.
-	vec2 e = vec2(abs(at.x) - 0.085, at.y - 0.6);
+	vec2 e = vec2(abs(at.x) - ${EYES.out}, at.y - ${EYES.ahead});
 	float ball = length(e * vec2(1.0, 1.25 / max(eyes, 0.05)));
-	float glow = length(e * vec2(1.0, 1.25));
-	float lit = smoothstep(0.044, 0.032, ball) * step(0.05, eyes);
-	float halo = pow(max(0.0, 1.0 - glow / 0.2), 2.0) * eyes;
+	float away = length(e * vec2(1.0, 1.25));
+	float lit = smoothstep(${EYES.r}, ${EYES.r * 0.73}, ball) * step(0.05, eyes);
+	float halo = pow(max(0.0, 1.0 - away / glow), 2.0) * eyes;
 	colour += vec3(2.6, 1.7, 0.25) * lit + vec3(0.7, 0.42, 0.05) * halo;
 	gl_FragColor = vec4(colour, max(body, max(lit, halo * 0.8)) * shown);
 	#include <colorspace_fragment>
@@ -53,9 +54,9 @@ export interface DeepView {
 	dispose(): void;
 }
 
-/** A dark shape under the water with two yellow eyes, swimming north: one card, so one draw. */
-export function createDeepView(): DeepView {
-	const uniforms = { shown: { value: 0 }, eyes: { value: 0 }, time: { value: 0 } };
+/** A dark shape under the water with two yellow eyes, swimming north: one card, so one draw. `size` across, its eyes glowing `glow` metres round. */
+export function createDeepView(size: number, glow: number): DeepView {
+	const uniforms = { shown: { value: 0 }, eyes: { value: 0 }, time: { value: 0 }, glow: { value: (glow * 2) / size } };
 	const material = new ShaderMaterial({
 		transparent: true,
 		depthWrite: false,
@@ -72,7 +73,7 @@ export function createDeepView(): DeepView {
 		mesh,
 		pose(x, z, shown, eyes, time) {
 			mesh.position.set(x, LEVEL, z);
-			mesh.scale.set(DEEP.size, 1, DEEP.size);
+			mesh.scale.set(size, 1, size);
 			uniforms.shown.value = shown;
 			uniforms.eyes.value = eyes;
 			uniforms.time.value = time;

@@ -1,7 +1,7 @@
 import type { HeirLook } from '@core/types';
 import { type BufferAttribute, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { bodyFor, FAMILY, LOOK_PARAMS } from './body';
+import { bodyFor, bright, FAMILY, HAIR_APART, LOOK_PARAMS } from './body';
 import { buildHeir } from './build';
 import { CLIP_NAMES } from './clips';
 import { atAge, lookFor } from './look';
@@ -64,6 +64,18 @@ describe('the family likeness (#800)', () => {
 			for (const [first, age] of [[1, 'young'], [2, 'adult']] as const) {
 				const hair = Array.from({ length: 8 }, (_, i) => bodyFor(lookFor(seed, first + i * 3, age)).hair);
 				hair.forEach((style, i) => expect(hair.slice(Math.max(0, i - 2), i), `seed ${seed}, ${age}`).not.toContain(style));
+			}
+		}
+	});
+
+	it('gives no heir the tunic of the one before at the same age, nor hair as bright as their skin', () => {
+		for (let seed = 1; seed <= 20; seed++) {
+			for (const age of ['young', 'adult', 'old'] as const) {
+				const colours = Array.from({ length: 12 }, (_, i) => bodyFor(lookFor(seed, i + 1, age)).colors);
+				colours.forEach((c, i) => {
+					expect(Math.abs(bright(c.hair) - bright(c.skin)), `seed ${seed}, ${age} ${i + 1}`).toBeGreaterThanOrEqual(HAIR_APART);
+					expect(c.tunic).not.toBe(colours[i - 3]?.tunic);
+				});
 			}
 		}
 	});

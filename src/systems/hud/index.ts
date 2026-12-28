@@ -176,7 +176,7 @@ export function createHudSystem(): GameSystem {
 	let controlsTaught = false;
 	let castTaught = false;
 	/** The chronicle line for the coming card. story/ sends it just before generation:started reaches us. */
-	let pendingChronicle: string | null = null;
+	let pendingChronicle: { text: string; spare: string } | null = null;
 	let cardSeconds = CARD_SECONDS;
 	/** A spell:cast answered the Cast press now being handled; without one, magic/ refused it. */
 	let castAnswered = false;
@@ -534,8 +534,13 @@ export function createHudSystem(): GameSystem {
 		}
 	}
 
-	function showChronicle(text: string | null): void {
-		chronicleEl.textContent = text ?? '';
+	/** `spare`, the end of the line, goes on the smallest phones (hud.css). */
+	function showChronicle(line: { text: string; spare: string } | null): void {
+		const { text, spare } = line ?? { text: '', spare: '' };
+		const rest = document.createElement('span');
+		rest.className = 'hud-chronicle-spare';
+		rest.textContent = spare;
+		chronicleEl.replaceChildren(text.slice(0, text.length - spare.length), rest);
 		chronicleEl.hidden = !text;
 	}
 
@@ -1071,7 +1076,7 @@ export function createHudSystem(): GameSystem {
 				if (c.options.skipIntro) {
 					veil.hidden = true;
 					// No card to carry the chronicle: show it as a caption instead.
-					if (pendingChronicle) barks.show(pendingChronicle, null, null, CHRONICLE_CARD_SECONDS * 1000);
+					if (pendingChronicle) barks.show(pendingChronicle.text, null, null, CHRONICLE_CARD_SECONDS * 1000);
 					pendingChronicle = null;
 					c.bus.emit('intro:finished', { generation });
 					// Next frame, not inside generation/'s own emit.
@@ -1164,10 +1169,11 @@ export function createHudSystem(): GameSystem {
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
-			c.bus.on('bark:show', ({ id, text, speaker, position, durationMs, channel, bothInSight }) => {
+			c.bus.on('bark:show', ({ id, text, speaker, position, durationMs, channel, bothInSight, spare = '' }) => {
 				if (channel === 'chronicle') {
-					if (cardTime >= 0 || veil.dataset.mode === 'prompt') showChronicle(text);
-					else pendingChronicle = text;
+					const line = { text, spare: text.endsWith(spare) ? spare : '' };
+					if (cardTime >= 0 || veil.dataset.mode === 'prompt') showChronicle(line);
+					else pendingChronicle = line;
 				} else if (isPlaceLine(id) && ['chest', 'letter'].includes(readStage() ?? '')) {
 					laterLine = { id, text, durationMs };
 					return;

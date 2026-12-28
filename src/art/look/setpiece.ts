@@ -13,18 +13,24 @@ import { buildPortrait, CARD_WORDS, type PortraitStage } from './portrait';
 const CARD_CSS = `
 	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) {
 		padding-inline: max(var(--safe-left), 3vw) ${100 - CARD_WORDS * 100}vw;
-		padding-block: max(var(--safe-top), 2vh) 6vh;
+		padding-block: max(var(--safe-top), 2vh) 12vh;
 		align-content: end;
 		background: radial-gradient(ellipse 52% 78% at 22% 82%, #0b0a0de0 35%, transparent), linear-gradient(to bottom, transparent 60%, #0b0a0d99);
 	}
 	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-chronicle:not([hidden]) { position: static; inline-size: auto; max-inline-size: 100%; }
-	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { row-gap: 1.5vh; padding-block-end: 4vh; }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { row-gap: 1.5vh; padding-block-end: 9vh; }
+	[data-setpiece='card'] .hud-card-heir { font-size: 5em; }
+	/* The card says whose turn it is; the hearts and the coins are for play. */
+	[data-setpiece='card'] :is(.hud-tl, .hud-tr) { visibility: hidden; }
 	[data-setpiece='card'] .hud-card-heir, [data-setpiece='card'] .hud-card-gen { text-shadow: 2px 2px 0 #110d11; }
 	@container hud (max-height: 30em) {
+		[data-setpiece='card'] .hud-card-heir { font-size: 3em; }
+		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { padding-block-end: 5vh; }
 		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) { justify-content: safe flex-end; background: linear-gradient(to right, #0b0a0de0 ${CARD_WORDS * 55}%, transparent ${CARD_WORDS * 108}%); }
 	}
 	/* The smallest phones at 200% text: still above the usual size, and the whole line and the button fit the column. */
 	@container hud (max-height: 14em) {
+		[data-setpiece='card'] .hud-card-heir { font-size: 1.8em; }
 		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-chronicle:not([hidden]) { font-size: 0.68em; line-height: 1.25; padding-inline: 0; }
 		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-continue { font-size: 0.68em; }
 	}

@@ -88,6 +88,13 @@ const TUNIC: Record<HeirAge, readonly [number, number]> = {
 	old: [0x8e6a46, 0x74583e],
 };
 
+/** Three to an age since #800, still told apart by it: greens, blues, browns. */
+const TUNICS: Record<HeirAge, readonly number[]> = {
+	young: [0x8cba38, 0x5a9636, 0x3a865c],
+	adult: [0x3d64a8, 0x2a3f78, 0x2f7488],
+	old: [0x9c7632, 0x6c523c, 0x744646],
+};
+
 type AgeBase = Omit<Body, 'hair' | 'beard' | 'face' | 'colors'>;
 
 const AGES: Record<HeirAge, AgeBase> = {
@@ -95,7 +102,7 @@ const AGES: Record<HeirAge, AgeBase> = {
 		age: 'young',
 		legLen: 0.64,
 		torsoLen: 0.42,
-		neckLen: 0.05,
+		neckLen: 0.035,
 		// Big head on a small body: the read that holds when you only see one heir.
 		headR: 0.138,
 		shoulderW: 0.15,
@@ -113,9 +120,9 @@ const AGES: Record<HeirAge, AgeBase> = {
 		age: 'adult',
 		legLen: 0.8,
 		torsoLen: 0.55,
-		neckLen: 0.08,
+		neckLen: 0.04,
 		headR: 0.11,
-		shoulderW: 0.215,
+		shoulderW: 0.205,
 		upperArm: 0.29,
 		foreArm: 0.26,
 		girth: 1.1,
@@ -130,7 +137,7 @@ const AGES: Record<HeirAge, AgeBase> = {
 		age: 'old',
 		legLen: 0.76,
 		torsoLen: 0.53,
-		neckLen: 0.07,
+		neckLen: 0.045,
 		headR: 0.112,
 		shoulderW: 0.19,
 		upperArm: 0.28,
@@ -170,6 +177,21 @@ function along(stops: readonly number[], t: number): number {
 
 const choose = <T>(t: number, from: readonly (readonly [below: number, T])[]): T => (from.find(([below]) => t < below) ?? from[from.length - 1]!)[1];
 
+/** How bright a colour looks, 0 to 1. */
+export const bright = (hex: number): number => (0.3 * (hex >> 16) + 0.59 * ((hex >> 8) & 255) + 0.11 * (hex & 255)) / 255;
+/** Hair and skin are at least this far apart in brightness, so a face never melts into its hair (#800). */
+export const HAIR_APART = 0.2;
+
+/** Fair hair goes fairer and dark hair darker until it stands off the skin; where white is not enough, the skin gives way. */
+function apart(hair: number, skin: number): { hair: number; skin: number } {
+	const fair = bright(hair) >= bright(skin);
+	for (let i = 0; i < 40 && Math.abs(bright(hair) - bright(skin)) < HAIR_APART; i++) {
+		if (fair && bright(hair) >= 0.9) skin = mix(skin, 0x5c3420, 0.05);
+		else hair = mix(hair, fair ? 0xfff2c8 : 0x1c1012, 0.08);
+	}
+	return { hair, skin };
+}
+
 const HAIR: Record<HeirAge, readonly (readonly [number, HairStyle])[]> = {
 	young: [[0.24, 'mop'], [0.46, 'crop'], [0.68, 'curls'], [0.86, 'loose'], [1, 'braid']],
 	adult: [[0.2, 'tied'], [0.4, 'crop'], [0.6, 'loose'], [0.8, 'braid'], [1, 'curls']],
@@ -203,6 +225,10 @@ export function bodyFor(look: HeirLook): Body {
 	const styles = before ? stylesBefore(age, param(look, 'hairStyle', 0), beard) : { hair: choose(param(look, 'cut'), HAIR[age]), beard: choose(beard, BEARD[age]) };
 	const tone = param(look, 'hairTone');
 	const hairTone = before ? mix(FAMILY.hair[0], FAMILY.hair[1], tone) : along(TONES.hair, tone);
+	// Greys with age; keeps a trace of the family's red, more of it where it was dark.
+	const hair = age === 'old' ? mix(0xece6dc, hairTone, before ? 0.08 : 0.06 + 0.2 * tone) : hairTone;
+	const skin = before ? mix(FAMILY.skin[0], FAMILY.skin[1], param(look, 'skinTone')) : along(TONES.skin, param(look, 'skinTone'));
+	const shade = param(look, 'tunicShade');
 	const oval = about('oval', 0, 1);
 	return {
 		...base,
@@ -227,10 +253,8 @@ export function bodyFor(look: HeirLook): Body {
 			iris: before ? FAMILY.eyes : along(TONES.eyes, param(look, 'eyes')),
 		},
 		colors: {
-			// Greys with age; keeps a trace of the family's red, more of it where it was dark.
-			hair: age === 'old' ? mix(0xece6dc, hairTone, before ? 0.08 : 0.06 + 0.2 * tone) : hairTone,
-			skin: before ? mix(FAMILY.skin[0], FAMILY.skin[1], param(look, 'skinTone')) : along(TONES.skin, param(look, 'skinTone')),
-			tunic: mix(TUNIC[age][0], TUNIC[age][1], param(look, 'tunicShade')),
+			...(before ? { hair, skin } : apart(hair, skin)),
+			tunic: before ? mix(TUNIC[age][0], TUNIC[age][1], shade) : TUNICS[age][Math.min(2, Math.floor(shade * 3))]!,
 		},
 	};
 }

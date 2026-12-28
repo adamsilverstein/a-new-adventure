@@ -77,6 +77,9 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		const channel = s.channel === 'chronicle' ? 'chronicle' : 'bark';
 		const changes = channel === 'chronicle' ? chronicleChanges(t(s.line), f) : [];
 		const text = [t(s.line, vars), ...changes.map((key) => t(key, vars))].join(' ');
+		// A place no heir has seen has no name to look for: the least of the lines.
+		const last = changes[changes.length - 1];
+		const spare = last?.startsWith('story.chronicle.changed.unseen') ? t(last, vars) : null;
 		const speaker = s.speaker ? t(s.speaker) : null;
 		ctx.bus.emit('bark:show', {
 			id: s.id,
@@ -85,6 +88,7 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 			position,
 			durationMs: channel === 'chronicle' ? CHRONICLE_MS : s.when.moment === 'yield' ? YIELD_MS : barkMs(text),
 			channel,
+			...(spare && { spare }),
 		});
 		shown.push({ id: s.id, channel: s.channel, speaker, text });
 		if (shown.length > 20) shown.shift();

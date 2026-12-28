@@ -14,8 +14,12 @@ import {
 	PlaneGeometry,
 	Scene,
 	SphereGeometry,
+	Euler,
+	Quaternion,
 } from 'three';
+import { param } from '../heir/body';
 import { buildHeir, type HeirModel } from '../heir/build';
+import type { BoneName } from '../heir/rig';
 import { lumpy, Parts } from '../kit/parts';
 import { PALETTE } from '../palette';
 
@@ -46,6 +50,30 @@ export type PortraitFraming = 'card' | 'bust';
 export const CARD_WORDS = 0.56;
 /** Metres of the heir the card shows from top to bottom, for one 1.75 m tall. */
 const CARD_SHOWS = 1.22;
+
+type Stance = Partial<Record<BoneName, readonly [number, number, number]>>;
+
+/** How an heir stands on the card, as turns on top of the idle clip's first moments: the family's sword down at the side in all of them. */
+const STANCES: readonly Stance[] = [
+	// A hand on the brooch, the eyes on the castle.
+	{ Head: [0.02, -0.35, 0.04], 'UpperArm.L': [-0.4, -0.85, 0], 'LowerArm.L': [-1.95, 0, 0] },
+	// A fist on the hip and the weight on one leg.
+	{ Hips: [0, 0.08, 0.07], Spine: [0, 0, -0.06], Chest: [0, 0, -0.05], Head: [0, -0.1, 0.09], 'UpperArm.L': [0.25, 0, 0.62], 'LowerArm.L': [-0.35, 0, -1.55], 'UpperLeg.L': [0, 0, -0.07], 'UpperLeg.R': [0, 0, -0.07] },
+	// Both hands down, turned half away with the chin up.
+	{ Chest: [-0.05, -0.18, 0], Head: [-0.1, 0.42, -0.03], 'UpperArm.L': [0.1, 0, 0.06] },
+	// Both hands on the hilt.
+	{ Hips: [0, -0.06, -0.05], Spine: [0, 0, 0.05], Head: [0.06, -0.2, -0.06], 'UpperArm.R': [-0.2, 0.55, 0], 'LowerArm.R': [-0.6, 0, 0], 'Hand.R': [0.55, 0, 0], 'UpperArm.L': [-0.35, -0.75, 0], 'LowerArm.L': [-0.75, 0, 0] },
+];
+/** An old heir bends over it. */
+const BENT: Stance = { Spine: [0.1, 0, 0], Neck: [-0.05, 0, 0] };
+
+/** Put `heir` in the stance that goes with their look. Heirs one or three after each other stand differently, as the cut of their hair does. */
+function stand(heir: HeirModel, look: HeirLook): void {
+	const stance = STANCES[Math.floor(param(look, 'cut', 0) * STANCES.length) % STANCES.length]!;
+	for (const part of [stance, ...(heir.body.age === 'old' ? [BENT] : [])]) {
+		for (const [bone, turn] of Object.entries(part) as [BoneName, readonly [number, number, number]][]) heir.rig.bones[bone].quaternion.multiply(new Quaternion().setFromEuler(new Euler(...turn, 'YXZ')));
+	}
+}
 
 function sky(): Mesh {
 	const geo = new SphereGeometry(80, 24, 16);
@@ -121,14 +149,15 @@ export function buildPortrait(look: HeirLook, framing: PortraitFraming = 'card')
 	key.position.set(-4, 3, 5);
 	const rim = new DirectionalLight(0xff9955, 2.6);
 	rim.position.set(3, 2, -6);
-	scene.add(key, rim, new HemisphereLight(0x8899cc, 0x442a1a, 0.9));
+	scene.add(key, rim, new HemisphereLight(0x6f84d8, 0x33264a, 0.75));
 	const camera = new PerspectiveCamera(30, framing === 'card' ? 16 / 9 : 1, 0.1, 300);
 
-	const place = (heir: HeirModel) => {
-		heir.pose('idle', 0.6);
+	const place = (heir: HeirModel, of: HeirLook) => {
+		heir.pose('idle', framing === 'card' ? 0 : 0.6);
 		scene.add(heir.group);
 		const headY = heir.height * 0.88;
 		if (framing === 'card') {
+			stand(heir, of);
 			heir.group.position.set(0, 0, 0);
 			heir.group.rotation.y = -0.3;
 			// Shown alike big whatever their age: the hair just under the top edge, and as much of a short heir as of a tall one.
@@ -154,7 +183,7 @@ export function buildPortrait(look: HeirLook, framing: PortraitFraming = 'card')
 			scene.remove(stage.heir.group);
 			stage.heir.dispose();
 			stage.heir = buildHeir(next);
-			place(stage.heir);
+			place(stage.heir, next);
 		},
 		fit(aspect) {
 			if (camera.aspect === aspect && camera.view) return;
@@ -173,6 +202,6 @@ export function buildPortrait(look: HeirLook, framing: PortraitFraming = 'card')
 			});
 		},
 	};
-	place(stage.heir);
+	place(stage.heir, look);
 	return stage;
 }

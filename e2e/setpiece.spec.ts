@@ -112,6 +112,36 @@ test("the line on Continue stays whole, and the river's mark gives way to it (#6
 	expect(fits).toEqual({ '568x320@1': 'full', '568x320@2': 'name', '844x390@1': 'full', '844x390@2': 'full', '1280x720@1': 'full', '1280x720@2': 'full' });
 });
 
+test("the card's words keep off the heir, and all of them fit the smallest phone (#800)", async ({ page }) => {
+	test.slow();
+	await gotoGame(page, '/?seed=1&fresh=1&title=0&kingdom=setpiece-words');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished') && (window.__game as unknown as { setPiece: SetPiece }).setPiece.loaded);
+	await page.evaluate(() => window.__game!.do('damagePlayer', 10));
+	await expect(page.getByRole('button', { name: /^Continue as / })).toBeVisible({ timeout: 20_000 });
+	for (const [width, height, scale] of [[1280, 720, 1], [844, 390, 1], [568, 320, 2]] as const) {
+		await page.setViewportSize({ width, height });
+		const got = await page.evaluate(async (scale) => {
+			const g = window.__game as unknown as { do(a: string, b: object): void; emit(t: string, p: object): void };
+			g.do('setSettings', { textScale: scale });
+			const spare = 'Somewhere no heir has been, something has changed.';
+			g.emit('bark:show', { id: 'x', text: `First Aldric, then Gareth, then Della, then Nye, who fell in the village square. Now the tale is Fenna's to carry. ${spare}`, spare, speaker: null, position: null, durationMs: 3000, channel: 'chronicle' });
+			for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+			for (const a of document.getAnimations()) a.finish();
+			const words = document.createRange();
+			words.selectNodeContents(document.querySelector('.hud-chronicle')!);
+			const boxes = [document.querySelector('.hud-card')!, words, document.querySelector('#hud-continue')!].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+			const seen = (at: string) => document.querySelector(at)!.checkVisibility({ visibilityProperty: true });
+			return { top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)), right: Math.max(...boxes.map((b) => b.right)), named: seen('.hud-card-heir') || seen('.hud-continue-named'), spare: seen('.hud-chronicle-spare'), hearts: seen('.hud-hearts') };
+		}, scale);
+		const at = `${width}x${height}`;
+		expect(got.top, at).toBeGreaterThanOrEqual(0);
+		expect(got.bottom, at).toBeLessThanOrEqual(height);
+		// The heir stands in the right part, from about here.
+		expect(got.right, at).toBeLessThanOrEqual(width * 0.62);
+		expect(got, at).toMatchObject({ named: true, spare: width > 600, hearts: false });
+	}
+});
+
 test('only the chest cinematics are painted', async ({ page }) => {
 	await bootGame(page, 'setpiece-chest');
 	// The painter loads in its own chunk after boot; a loaded runner can take a while.

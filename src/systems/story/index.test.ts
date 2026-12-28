@@ -69,6 +69,19 @@ describe('story system', () => {
 		expect(line?.text).not.toMatch(/\{\w+\}/);
 	});
 
+	it('tells which sentence the card can spare: a change where no heir has been (#800)', () => {
+		const storage = new MemoryStorage();
+		const save = { ...threeGenerations(), kingdomId: 'test' };
+		for (const r of Object.values(save.rooms)) r.changedInGeneration = Math.min(r.changedInGeneration, 2);
+		save.rooms['thorn-maze'] = { stateId: 'burnt', changedInGeneration: 3, visited: false, cleared: [], scuffs: [] };
+		storage.setItem('ana:kingdom:test', JSON.stringify(save));
+		const s = setup(storage);
+		s.started();
+		const [line] = s.of('bark:show') as { text: string; spare?: string }[];
+		expect(line?.spare).toBe('Somewhere no heir has been, something has changed.');
+		expect(line?.text.endsWith(` ${line.spare}`)).toBe(true);
+	});
+
 	it('says nothing about changes when nothing changed at this handoff', () => {
 		const storage = new MemoryStorage();
 		const save = { ...threeGenerations(), kingdomId: 'test' };

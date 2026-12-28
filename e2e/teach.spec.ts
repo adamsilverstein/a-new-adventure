@@ -36,6 +36,30 @@ test.describe('teaching the controls', () => {
 		await expect(page.locator('#hud-teach')).toBeHidden();
 	});
 
+	test('the panel leaves a kneeling guardian the picture until the choice is made (#791)', async ({ page }) => {
+		await bootGame(page, 'teach-kneel', 'renderer=none');
+		const panel = page.locator('#hud-teach');
+		await expect(panel).toBeVisible();
+		const tell = (type: string, more: object = {}) =>
+			page.evaluate(([type, more]) => {
+				const { ctx } = window.__game as unknown as { ctx: { bus: { emit(type: string, payload: unknown): void }; entities: { currentRoomId: string } } };
+				ctx.bus.emit(type, { guardianId: 'old-stag', roomId: ctx.entities.currentRoomId, position: { x: 0, y: 0, z: -6 }, ...more });
+			}, [type, more] as const);
+		await tell('guardian:encountered', { disposition: 'neutral' });
+		await expect(page.locator('.hud-guardian')).toBeVisible();
+		await expect(panel).toBeVisible();
+		await tell('guardian:yielded');
+		await expect(panel).toBeHidden();
+		// The heir is still playing: walking up to it is a step tried.
+		await page.keyboard.down('KeyD');
+		await expect.poll(async () => (await teach(page)).tried).toEqual(['move']);
+		await page.keyboard.up('KeyD');
+		await expect(panel).toBeHidden();
+		await tell('guardian:resolved', { outcome: 'spared' });
+		await expect(panel).toBeVisible();
+		await expect(panel.locator('[data-step="move"]')).toHaveAttribute('data-done', 'true');
+	});
+
 	test('a later heir is not taught again, even after a reload', async ({ page }) => {
 		await bootGame(page, 'teach-later', 'renderer=none');
 		await page.evaluate(() => window.__game!.do('nextGeneration'));

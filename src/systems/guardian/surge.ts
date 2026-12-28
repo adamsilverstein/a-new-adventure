@@ -12,6 +12,8 @@ import type { BlockDef } from '../world/rooms';
 
 /** Seconds of it: up, down, and over. Within `TROLL.slam.stuck` (tested). */
 export const SURGE = { up: 0.35, down: 1.2, over: 1.65 } as const;
+/** Seconds it takes to go when the club comes free early, above all by his yield. */
+export const SINKS = 0.3;
 /** Metres from the water to the crest: well over the rails, and a swell that stays under the deck. */
 const TALL = 4.3;
 const LOW = 1.35;
@@ -63,6 +65,8 @@ export interface Surge {
 	start(z: number, great: boolean, still: boolean): void;
 	/** Gone at once. */
 	stop(): void;
+	/** The opening ended early: back into the river over `SINKS` seconds, from however high it stands. */
+	sink(): void;
 	/** Once a frame, in game time. */
 	frame(dt: number): void;
 	/** Thin the spray for a slower machine: a `quality:changed` level. */
@@ -102,6 +106,8 @@ export function createSurge(art: Pick<typeof RiverArt, 'riverWave' | 'createSpra
 	let from = 0;
 	let crest = 0;
 	let due = 0;
+	/** Seconds it has been sinking, or null. */
+	let sunk: number | null = null;
 	let share = 1;
 	// Drawn a few times as the room opens, too small to see, so no shader is built in the fight.
 	let warming = 3;
@@ -140,7 +146,7 @@ export function createSurge(art: Pick<typeof RiverArt, 'riverWave' | 'createSpra
 	};
 
 	const stop = () => {
-		t = null;
+		t = sunk = null;
 		due = 0;
 		spray.clear();
 		group.visible = false;
@@ -159,6 +165,7 @@ export function createSurge(art: Pick<typeof RiverArt, 'riverWave' | 'createSpra
 			group.visible = true;
 		},
 		stop: () => void (warming === 0 && stop()),
+		sink: () => void (t !== null && (sunk ??= 0)),
 		frame(dt) {
 			if (warming > 0) {
 				if (warming === 3) pose(0, 1);
@@ -171,10 +178,12 @@ export function createSurge(art: Pick<typeof RiverArt, 'riverWave' | 'createSpra
 			if (t === null) return;
 			t += dt;
 			const now = surgeAt(t);
-			if (!now) return stop();
+			if (sunk !== null) sunk += dt;
+			const left = sunk === null ? 1 : 1 - smooth(sunk / SINKS);
+			if (!now || left <= 0) return stop();
 			crest = from + now.run;
-			pose(t, now.rise);
-			if (!still) throwSpray(dt, now.rise);
+			pose(t, now.rise * left);
+			if (!still && sunk === null) throwSpray(dt, now.rise);
 			spray.update(dt, () => surface);
 		},
 		setLevel: (level) => spray.setShare((share = [1, 0.75, 0.45, 0.25][Math.min(3, level)]!)),

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { Camera } from 'three';
+import type { Camera, Mesh, MeshBasicMaterial, Object3D } from 'three';
 import { bootGame, expect, test } from './game';
 
 /**
@@ -276,6 +276,44 @@ test("the last quality step takes the area's own light, so a dull place doesn't 
 	expect(last.mood).toEqual(painted.mood);
 	expect(last.drawn).not.toBeNull();
 	expect(last.drawn).not.toEqual(last.mood);
+});
+
+test('a red warning is nearly as red on the last quality step as with the painted light (#845)', async ({ page }) => {
+	await bootGame(page, 'air-ring', 'air=1&quality=4&room=forest-edge');
+	/** The middle of the screen under the band of a rusher's ring, held up before the camera. */
+	const red = () =>
+		page.evaluate(async () => {
+			const g = window.__game! as unknown as { ctx: { scene: Object3D; renderer: { getContext(): WebGL2RenderingContext; setRenderTarget(t: null): void }; camera: Object3D }; do(a: string): void };
+			let sign: Mesh | null = null;
+			g.ctx.scene.traverse((o) => {
+				const m = (o as Mesh).material as MeshBasicMaterial | undefined;
+				if (!sign && (o as Mesh).geometry?.type === 'RingGeometry' && m?.color?.getHex() === 0xff3b30) sign = (o as Mesh).clone();
+			});
+			const ring = sign! as Mesh;
+			ring.visible = true;
+			ring.scale.setScalar(40);
+			ring.rotation.set(0, 0, 0);
+			ring.position.set(-0.96 * 40, 0, -8);
+			ring.renderOrder = 99;
+			g.ctx.scene.add(g.ctx.camera);
+			g.ctx.camera.add(ring);
+			await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+			g.do('drawFrame');
+			g.ctx.renderer.setRenderTarget(null);
+			const gl = g.ctx.renderer.getContext();
+			const px = new Uint8Array(4);
+			gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+			ring.removeFromParent();
+			return [...px].slice(0, 3);
+		});
+	await frames(page, 3);
+	const painted = await red();
+	await page.evaluate(() => window.__game!.do('setQuality', 5));
+	await frames(page);
+	const last = await red();
+	const by = ([r, g, b]: number[]) => r! - Math.max(g!, b!);
+	expect(by(painted), `${painted}`).toBeGreaterThan(100);
+	expect(by(last), `${last} against ${painted}`).toBeGreaterThan(by(painted) * 0.8);
 });
 
 test("the last quality step keeps the heir's own colours in a dull place", async ({ page }) => {

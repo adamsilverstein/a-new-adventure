@@ -107,8 +107,8 @@ export function toneOf(mood: Mood, area: LightingArea): Color {
 
 const encoded = new Color();
 const size = new Vector2();
-/** CSS pixels an enemy's outline gains on the last quality step, where there is no mist or edge light behind it (#691). */
-const WIDER_INK = 1.25;
+/** CSS pixels an enemy's outline gains on the last quality step, where there is no mist or edge light behind it (#691, #845). */
+const WIDER_INK = 2;
 
 /**
  * The last quality step: three's own light straight to the canvas, for what a frame cost before the painted light.

@@ -491,6 +491,14 @@ const TO_SCREEN = /* glsl */ `
 			gl_FragColor.rgb *= atmLift;
 		#endif
 		gl_FragColor.rgb = atmSrgb( clamp( atmNeutral( gl_FragColor.rgb ), 0.0, 1.0 ) );
+		#ifdef ATM_CLEAR
+			// Signs (warnings, outlines, lit exits) keep the strength they have with the post passes (#845): their contrast, and
+			// how solid they are. Those blend in light, where a bright one lets less of a dark floor through than in screen colours.
+			gl_FragColor.rgb = clamp( ( gl_FragColor.rgb - 0.4 ) * 1.12 + 0.4, 0.0, 1.0 );
+			#if ! defined( OPAQUE ) && ! defined( ATM_ADDITIVE )
+				gl_FragColor.a = mix( gl_FragColor.a, pow( gl_FragColor.a, 1.0 / 2.2 ), max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) );
+			#endif
+		#endif
 		#if ! defined( ATM_FIGURE ) && ! defined( ATM_CLEAR )
 			// Some of the contrast the shadows gave. The heir, enemies and warnings keep their colours.
 			// By brightness alone: channel by channel it would turn dark brown red. And by a share, so a night room never goes black.

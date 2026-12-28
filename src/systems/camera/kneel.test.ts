@@ -25,6 +25,13 @@ describe('clearLook (#750)', () => {
 		}
 	});
 
+	it('leaves room over its head for what it says', () => {
+		const [foe, heir] = [stag(0, 0), { x: 2.6, z: 1 }];
+		const screen = { ...phone, head: 90 };
+		const { look } = clearLook({ x: 0, z: 0, distance: RIG.distance }, foe, heir, RIG, screen);
+		expect(hiddenAt(look, foe, heir, RIG, screen)).toBe(0);
+	});
+
 	it('comes no further out than it must, with the guardian well inside the picture', () => {
 		const { look } = clearLook({ x: 5, z: 4, distance: 21 }, stag(0, 0), { x: 2.6, z: 1 }, RIG, desk);
 		expect(look.distance).toBe(RIG.distance);

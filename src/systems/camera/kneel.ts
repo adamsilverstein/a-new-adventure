@@ -15,6 +15,10 @@ const REST = '.touch-rest';
 
 /** Pixels kept between them and a box or the edge of the screen. */
 const ROOM = 10;
+/** What the guardian needs above it, pixels: the exit arrows stand along the top. */
+const ARROWS = 48;
+/** What it says hangs over its head, and needs its own height there. */
+const PLEA = '.hud-bark[data-anchor="world"]';
 /** Points on the heir: feet, middle to each side, and head. */
 const HEIR = [[0, 0], [-0.45, 0.9], [0.45, 0.9], [0, 1.8]] as const;
 /** The heir counts for more than a part of the guardian. */
@@ -41,6 +45,8 @@ export interface Screen {
 	width: number;
 	height: number;
 	boxes: readonly Box[];
+	/** Kept free over the guardian, pixels from the top. */
+	head?: number;
 }
 
 /** Where a point of the room is on the screen from `look`, in pixels, or null behind the lens. */
@@ -55,14 +61,14 @@ function onScreen(look: Look, { x, y, z }: Vec3, rig: CameraRig, { width, height
 
 /** How much of the two is hidden with the picture looking at `look`: 1 for each point of the guardian, 3 for one of the heir. */
 export function hiddenAt(look: Look, foe: readonly Vec3[], heir: Vec2, rig: CameraRig, screen: Screen): number {
-	const { width, height, boxes } = screen;
-	const hidden = (q: Vec3) => {
+	const { width, height, boxes, head = ARROWS } = screen;
+	const hidden = (q: Vec3, top = ROOM) => {
 		const at = onScreen(look, q, rig, screen);
-		if (!at || at.x < ROOM || at.x > width - ROOM || at.y < ROOM || at.y > height - ROOM) return true;
+		if (!at || at.x < ROOM || at.x > width - ROOM || at.y < top || at.y > height - ROOM) return true;
 		return boxes.some((b) => at.x > b.left - ROOM && at.x < b.right + ROOM && at.y > b.top - ROOM && at.y < b.bottom + ROOM);
 	};
 	let sum = 0;
-	for (const q of foe) if (hidden(q)) sum++;
+	for (const q of foe) if (hidden(q, head)) sum++;
 	for (const [side, up] of HEIR) if (hidden({ x: heir.x + side, y: up, z: heir.z })) sum += HEIR_WEIGHT;
 	return sum;
 }
@@ -130,6 +136,7 @@ export class KneelView {
 			});
 		const hud = boxes(BOXES);
 		this.rest = overlay.querySelector('.touch-button') ? (boxes(REST)[0] ?? this.rest) : null;
-		return { width: frame.width, height: frame.height, boxes: this.rest ? [...hud, this.rest] : hud };
+		const head = Math.max(ARROWS, ...boxes(PLEA).map((b) => b.bottom - b.top + 2 * ROOM));
+		return { width: frame.width, height: frame.height, boxes: this.rest ? [...hud, this.rest] : hud, head };
 	}
 }

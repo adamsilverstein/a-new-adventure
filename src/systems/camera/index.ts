@@ -19,6 +19,9 @@ const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
 /** Points on a kneeling guardian to keep in sight: metres to its side, up, and ahead. Its middle low and high, each side, its tail, its neck and a stag's lowered antlers. */
 const KNEELING = [[0, 0.6, 0], [0, 2, 0], [1.2, 0.7, 0], [-1.2, 0.7, 0], [0, 0.7, -1.4], [0, 0.6, 1.7], [0.8, 0.5, 2.8], [-0.8, 0.5, 2.8]] as const;
 
+/** And the top of a troll, who sits as tall as a stag stands. Only the framing needs these: its middle is enough to clear scenery off it. */
+const TROLL_SITS = [[0, 3.1, 0], [0.9, 2.6, 0], [-0.9, 2.6, 0]] as const;
+
 /** The heir's death (#637): how close the camera comes, and how far below the body it looks, so there is room for the words. */
 const FALL_VIEW = { distance: 6, below: 0.6, pitchDeg: 52 } as const;
 /** From a fallen heir's feet to the middle of them and to their head, metres. */
@@ -58,6 +61,8 @@ export function createCameraSystem(): GameSystem {
 	let warm = 0;
 	/** `KNEELING` in the world while a guardian waits for the heir's choice, else empty. */
 	let beheld: Vector3[] = [];
+	/** What of it the picture has to hold. */
+	let framed: Vector3[] = [];
 	/** The same, kept for the shot of it falling if it is slain. */
 	let falling: Vector3[] = [];
 	let roomSize: { width: number; depth: number } | null = null;
@@ -123,7 +128,7 @@ export function createCameraSystem(): GameSystem {
 			kneeling = false;
 			return desired.set(x, RIG.distance, z);
 		}
-		const look = beheld.length ? kneel.follow(ctx.overlay, realDt, { x: shown.x, z: shown.z, distance }, beheld, player.position, RIG) : null;
+		const look = beheld.length ? kneel.follow(ctx.overlay, realDt, { x: shown.x, z: shown.z, distance }, framed, player.position, RIG) : null;
 		// It sets off from the picture as it is.
 		if (look && !kneeling) focus.copy(shown);
 		kneeling = !!look;
@@ -156,9 +161,11 @@ export function createCameraSystem(): GameSystem {
 				viewing.clear();
 			});
 			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => void (foeId = disposition === 'friendly' ? null : `${roomId}:${guardianId}`));
-			c.bus.on('guardian:yielded', ({ position, facing: f = { x: 0, y: 0, z: 1 } }) => {
+			c.bus.on('guardian:yielded', ({ guardianId, position, facing: f = { x: 0, y: 0, z: 1 } }) => {
 				kneel.clear();
-				beheld = KNEELING.map(([side, up, ahead]) => new Vector3(position.x + f.z * side + f.x * ahead, up, position.z - f.x * side + f.z * ahead));
+				const place = ([side, up, ahead]: readonly [number, number, number]) => new Vector3(position.x + f.z * side + f.x * ahead, up, position.z - f.x * side + f.z * ahead);
+				beheld = KNEELING.map(place);
+				framed = guardianId === 'troll' ? [...beheld.slice(0, 6), ...TROLL_SITS.map(place)] : beheld;
 			});
 			c.bus.on('guardian:resolved', ({ outcome }) => {
 				falling = outcome === 'slain' ? beheld : [];

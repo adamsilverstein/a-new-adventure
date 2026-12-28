@@ -446,6 +446,13 @@ export function createHudSystem(): GameSystem {
 		pouchShort.hidden = true;
 	}
 
+	/** The coins knocked out are off the ground, or said elsewhere. */
+	function hideSpilled(): void {
+		spilledLeft = 0;
+		spilledEl.hidden = true;
+		if (shortGrab) hideShort();
+	}
+
 	/** `el` lies over the heir or an enemy. */
 	function coversBody(el: HTMLElement): boolean {
 		const box = laidOut(el);
@@ -1075,6 +1082,8 @@ export function createHudSystem(): GameSystem {
 				teach.dropLesson('armour');
 				teach.dropLesson('deflect');
 				closeNote();
+				// What was left on the ground is back in the pouch.
+				hideSpilled();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
 				if (guardian.state !== 'resolved') guardian.hide();
 			});
@@ -1170,9 +1179,7 @@ export function createHudSystem(): GameSystem {
 				if (sourceId !== 'pouch') return;
 				if (!bossFight && !ctx.entities.foeUp()) {
 					// loot/ says this one over the heir: the last one's words go, so there are never two.
-					spilledLeft = 0;
-					spilledEl.hidden = true;
-					if (shortGrab) hideShort();
+					hideSpilled();
 					return;
 				}
 				spilledEl.textContent = t('hud.spilled', { coins: value });

@@ -116,6 +116,24 @@ test('a spill with nobody about takes the place of the words by the pouch (#709)
 	expect(seen).toEqual({ near: ['-6', 'Grab the coins!'], alone: ['Dropped 6 coins - grab them!'] });
 });
 
+test('the words by the pouch stay behind when the heir leaves the room, as the coins do not (#709)', async ({ page }) => {
+	await bootGame(page, 'loot-spill-leave', 'room=forest-edge&renderer=none');
+	const seen = await page.evaluate(async () => {
+		const g = window.__game as unknown as Hook & { ctx: { run: { pouch: number }; entities: { foeUp(): boolean; player: { position: { x: number; z: number } } } } };
+		const said = () => [...document.querySelectorAll<HTMLElement>('.hud-spilled, .hud-pouch-short')].filter((e) => !e.hidden).map((e) => e.innerText);
+		const { x, z } = g.ctx.entities.player.position;
+		g.do('clearEnemies');
+		g.do('spawnEnemy', 'rusher', x + 3, z);
+		for (let n = 0; n < 300 && !g.ctx.entities.foeUp(); n++) g.step(1);
+		g.ctx.run.pouch = 40;
+		g.do('damagePlayer', 0.5);
+		const near = said();
+		g.do('enterRoom', 'village');
+		return { near, after: said(), pouch: g.ctx.run.pouch };
+	});
+	expect(seen).toEqual({ near: ['-6', 'Grab the coins!'], after: [], pouch: 40 });
+});
+
 for (const [width, height, scale] of [
 	[844, 390, 1],
 	[568, 320, 1],

@@ -128,7 +128,7 @@ function bringLow(s: ReturnType<typeof setup>): void {
 	expect(s.state()?.state).toBe('kneel');
 }
 
-const showOf = (s: ReturnType<typeof setup>) => s.debugSnapshot().sealShow as { ms: number; rooms: string[] } | null;
+const showOf = (s: ReturnType<typeof setup>) => s.debugSnapshot().sealShow as { ms: number } | null;
 
 describe('guardian system', () => {
 	it('meets the heir in the glade, wary, and records the meeting', () => {
@@ -445,16 +445,13 @@ describe('guardian system', () => {
 		}
 	});
 
-	it('stages the seal break and names the rooms the family changed, and clears on cinematic:ended', () => {
+	it('stages the seal break, and clears on cinematic:ended', () => {
 		const s = setup();
-		s.kingdom.update((k) => {
-			k.history.push({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'glade', coinsBanked: 0, coinsLost: 0, changes: [{ roomId: 'glade', from: 'base', to: 'trampled', reason: 'fought' }] });
-		});
 		s.enter('glade');
 		bringLow(s);
 		s.enter('seal');
 		s.entities.interactables.get('seal:seal-stone')!.interact();
-		expect(showOf(s)).toMatchObject({ ms: 0, rooms: ['glade'] });
+		expect(showOf(s)).toMatchObject({ ms: 0 });
 		s.step(1.6);
 		const cues = s.events.filter((e) => e.type === 'fx:sound').map((e) => (e.payload as { cue: string }).cue);
 		expect(cues).toEqual(expect.arrayContaining(['seal-crack', 'seal-break']));
@@ -1392,7 +1389,7 @@ describe('guardian system, the bridge troll', () => {
 		s.entities.interactables.get('seal:river-seal')!.interact();
 		s.step(1.5);
 		expect(sealOf().way.run).toBe(0);
-		// The light sets off after the burst and reaches the gate while the lines are up.
+		// The light sets off after the burst and reaches the gate while the pieces hang.
 		s.step(1);
 		expect(sealOf().way.run).toBeGreaterThan(0);
 		expect(sealOf().way.run).toBeLessThan(1);

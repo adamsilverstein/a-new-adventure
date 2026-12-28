@@ -397,3 +397,59 @@ for (const [w, h, textScale] of [
 		expect(errors).toEqual([]);
 	});
 }
+
+for (const textScale of [1, 2]) {
+	test(`door labels and a fallen heir's name can be read on the smallest phone, at text ${textScale}x (#801)`, async ({ page }) => {
+		test.setTimeout(120_000);
+		await page.setViewportSize({ width: 568, height: 320 });
+		await bootGame(page, `labels-small-${textScale}`, 'renderer=none');
+		const seen = await page.evaluate(async (textScale) => {
+			const g = window.__game as Any;
+			g.do('setSettings', { textScale, damageTaken: 0 });
+			for (const [room, state] of [['forest-edge', 'overgrown'], ['ember-hollow', 'cleared']]) Object.assign(g.ctx.kingdom.room(room), { stateId: state, changedInGeneration: 1 });
+			g.ctx.kingdom.update((k: Any) => {
+				k.generation = 2;
+				k.relics.push({ id: 'relic-small', roomId: 'village', position: { x: 2, y: 0, z: 2 }, coins: 114, generation: 1, heirName: 'Aldric' });
+			});
+			const cam = g.ctx.camera;
+			const out: { text: string; height: number; inside: boolean }[] = [];
+			/** Every sign up now: how tall its smallest letters are in pixels, and whether all of it is on screen. */
+			const read = () => {
+				cam.updateMatrixWorld();
+				g.ctx.scene.updateMatrixWorld(true);
+				g.ctx.scene.traverse((o: Any) => {
+					if (!o.isSprite) return;
+					for (let n = o; n; n = n.parent) if (!n.visible) return;
+					const relic = Math.abs(o.scale.x / o.scale.y - 3.6 / 0.99) < 0.01 && !o.userData.caption;
+					if (!o.userData.caption && !relic) return;
+					const V = cam.position.clone();
+					const p = o.getWorldPosition(V.clone()).applyMatrix4(cam.matrixWorldInverse);
+					const e = cam.projectionMatrix.elements;
+					// A pin's words are drawn larger with their pin.
+					const size = o.getWorldScale(V.clone());
+					const [x, y] = [(p.x * e[0]) / -p.z, ((p.y + size.y * (0.5 - o.center.y)) * e[5]) / -p.z];
+					const [hw, hh] = [(size.x * e[0]) / -p.z / 2, (size.y * e[5]) / -p.z / 2];
+					out.push({ text: o.userData.caption ?? 'relic', height: hh * 320 * (relic ? 0.26 / 0.99 : 0.5), inside: Math.abs(x) + hw <= 1.001 && Math.abs(y) + hh <= 1.001 });
+				});
+			};
+			const wait = () => new Promise((r) => setTimeout(r, 700));
+			g.do('enterRoom', 'village');
+			g.ctx.entities.player.teleport({ x: 0, y: 0, z: 3.5 });
+			await wait();
+			read();
+			g.do('enterRoom', 'bramble-path');
+			// By its west and east doors, 3 m off.
+			for (const x of [-8, 8]) {
+				g.ctx.entities.player.teleport({ x, y: 0, z: 0 });
+				await wait();
+				read();
+			}
+			return out;
+		}, textScale);
+		expect(seen.map((s) => s.text)).toEqual(expect.arrayContaining(['relic', 'Overgrown', 'Cleared']));
+		for (const s of seen) {
+			expect(s.inside, s.text).toBe(true);
+			expect(s.height, s.text).toBeGreaterThanOrEqual(12.5 * Math.min(textScale, 1.6));
+		}
+	});
+}

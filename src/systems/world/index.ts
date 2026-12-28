@@ -170,7 +170,11 @@ export function createWorldSystem(): GameSystem {
 			const price = nextProject(0)!.needs;
 			const posts = VILLAGE_PROJECTS.find(({ id }) => id === 'lamps')!.steps.map((s) => price + s).filter((s) => s > before && s <= given);
 			posts.forEach((coins, i) => at(first + (pour * i) / posts.length, () => lightAgain(coins)));
-			at(first + pour, () => built?.mendHouse(3, HOUSE_LIGHTS, next));
+			at(first + pour, () => {
+				// Whatever a gift just before this one had still to light comes on with the last.
+				lightAgain(given);
+				built?.mendHouse(3, HOUSE_LIGHTS, next);
+			});
 		}
 		works.sort((a, b) => a.at - b.at);
 	}
@@ -422,7 +426,9 @@ export function createWorldSystem(): GameSystem {
 		barredAt = ctx.time.elapsed;
 		const p = doorPosition(room, door);
 		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: p.x, y: 1, z: p.z } });
-		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : slammed ? heldLine : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base')), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
+		const text = t(sealed ? 'door.sealed' : slammed ? heldLine : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base'));
+		// The lines that say what may open it take longer to read.
+		ctx.bus.emit('bark:show', { id: 'door-blocked', text, speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: Math.max(2200, 60 * text.length), channel: 'bark' });
 	}
 
 	/** True while the player steers towards `door`'s wall: a knockback alone never counts. */
@@ -554,8 +560,10 @@ export function createWorldSystem(): GameSystem {
 				'tell.garden': 'A garden was planted',
 				'tell.fallen-bridge': 'The bridge fell',
 				'tell.weir-boards': 'The boards came down',
-				'door.barred': 'Barred shut. Something on the other side has to change first.',
-				'door.barred.here': 'Barred shut. Something on this side has to change first.',
+				'door.barred': 'Barred shut.',
+				'door.barred.camp': "A fallen log bars the way. Smash up the woodcutters' camp, and they may clear it for the next heir.",
+				'door.barred.ferry': 'No ferryman, no ferry. Smash things at the ferry landing, and he may come back for the next heir.',
+				'door.barred.ferry.flooded': 'The river runs too high for the ferry.',
 				'gate.castle': 'The castle is still to come. For now, the road ends at this gate.',
 				'door.barred.bridge': 'Barred shut. The bridge has fallen into the river.',
 				'door.barred.ford': 'Barred shut. The ford runs too deep to cross.',

@@ -54,7 +54,7 @@ import { INDOOR_ROOMS } from './indoors';
 import { homeLights } from './lamps';
 import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, nextClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
-import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, wholeInView, type Animator } from './tells';
+import { BARE_THRESHOLD_TELLS, buildTell, sizeCaption, tellIcon, wholeInView, type Animator } from './tells';
 import { showsSeal } from './seals';
 import { LANDMARKS, wildness } from './wildness';
 import { waystonesIn, type WaystoneDef } from './waystones';
@@ -752,6 +752,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					if (!caption || !captionHome) return;
 					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE && !env.reading?.();
 					if (!caption.visible) return;
+					sizeCaption(caption as Sprite, ctx.camera, pinFrame.height || ctx.overlay.clientHeight, ctx.settings.get().textScale);
 					placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
 					caption.visible = wholeInView(caption as Sprite, ctx.camera);
 				});
@@ -1829,7 +1830,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				const name = nameplateBox(ctx.camera);
 				if (name) for (let i = 0; i < pins.length; i++) if (aims[i] && covers(aims[i]!, name)) aims[i] = null;
 				clearArrows(player);
-				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera, pinFrame.height);
+				const { textScale } = ctx.settings.get();
+				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera, pinFrame.height, textScale);
+				const said: ScreenBox[] = [];
+				for (const pin of pins) pin.yieldTo?.(said);
 			}
 			goal?.pin.animate(t);
 			const bottom = pins.length ? pinBottom : PIN_EDGE.bottom;

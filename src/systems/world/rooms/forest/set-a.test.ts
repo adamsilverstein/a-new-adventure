@@ -275,6 +275,14 @@ describe('forest set A states', () => {
 		for (const b of room.states.collapsed!.blocks.filter((x) => x.kind === 'gap')) expect(Math.min(b.w, b.d)).toBeLessThanOrEqual(1.5);
 	});
 
+	it('mushroom-ring: no cap stands on the path through the ring, but for the giant one that closes it (#801)', () => {
+		const room = ROOMS['mushroom-ring']!;
+		for (const [stateId, state] of Object.entries(room.states)) {
+			const onPath = state.blocks.filter((b) => /cap-/.test(b.id ?? '') && Math.abs(b.x) - b.w / 2 < HEIR).map((b) => b.id);
+			expect(onPath, stateId).toEqual(stateId === 'overgrown' ? ['giant-cap-270'] : []);
+		}
+	});
+
 	it('mushroom-ring: the giant ring only opens to the south', () => {
 		const room = ROOMS['mushroom-ring']!;
 		const caps = room.states.overgrown!.blocks.filter((b) => b.id?.startsWith('giant-cap-'));

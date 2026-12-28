@@ -272,7 +272,7 @@ test('the river seal breaks and names what changed, then light runs to the portc
 	expect((await log(page, 'seal:broken')).at(-1)).toMatchObject({ sealId: 'river-seal', outcome: 'paid' });
 	expect((await log(page, 'cinematic:request')).at(-1)).toMatchObject({ id: 'seal-break:kneel' });
 	expect(await game(page, (g) => g.player)).toMatchObject({ cinematic: 'seal-break:kneel' });
-	// The light reaches the gate while the lines are up.
+	// The light reaches the gate while the pieces hang.
 	const mid = await game(page, (g) => {
 		g.step(180);
 		let bars = 0;
@@ -282,17 +282,12 @@ test('the river seal breaks and names what changed, then light runs to the portc
 	expect(mid.way).toEqual({ run: 1, glow: 1 });
 	expect(mid.bars).toBeGreaterThan(4);
 	expect(mid.show).toBe(true);
-	// What the family changed, one line at a time.
-	await expect(page.locator('.guardian-caption')).toHaveText(/, since Aldric$/);
-	await game(page, (g) => g.step(90));
-	await expect(page.locator('.guardian-caption')).toHaveText(/, since Maren$/);
 
 	// The shot ends: control back, the caption, and the gate still lit.
-	await game(page, (g) => g.step(210));
+	await game(page, (g) => g.step(300));
 	expect((await log(page, 'cinematic:ended')).at(-1)).toMatchObject({ id: 'seal-break:kneel' });
 	expect(await game(page, (g) => ({ player: g.player, way: g.seal!.way }))).toMatchObject({ player: { controllable: true, cinematic: null }, way: { run: 1, glow: 1 } });
 	await expect(page.locator('.hud-captions')).toContainText('The castle past the gate is still to come.');
-	await expect(page.locator('.guardian-caption')).toBeHidden();
 	await expect(wayOpen).toBeHidden();
 	// It fades once the caption has gone.
 	await game(page, (g) => g.step(540));

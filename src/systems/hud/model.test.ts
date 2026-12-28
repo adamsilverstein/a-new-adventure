@@ -112,6 +112,12 @@ describe('steadyCap (#741)', () => {
 		expect(at).toEqual({ x: 615, y: 330 });
 	});
 
+	it('is only nudged when the scrolling room carries it into a name', () => {
+		const name = { left: 560, right: 670, top: 268, bottom: 302 };
+		const next = steadyCap({ x: 615, y: 330 }, { ...cap, left: 680, right: 710, top: 270, bottom: 300 }, heirAt(300, 350), [name], screen, 4, 8, STEP);
+		expect(Math.hypot(next.x - 615, next.y - 330)).toBeLessThan(8);
+	});
+
 	it('goes round the side the minimap leaves free, and never over it', () => {
 		const map = { left: 560, right: 720, top: 200, bottom: 262 };
 		for (const way of [[[450, 350], [800, 350]], [[800, 350], [450, 350]]] as Way[]) {

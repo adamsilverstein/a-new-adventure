@@ -467,14 +467,18 @@ export function steadyCap(was: Point | null, cap: ScreenRect, heir: ScreenRect, 
 	if (!was) return start;
 	// Its foot is off the heir anywhere outside this.
 	const m = { left: heir.left - gap - w / 2, right: heir.right + gap + w / 2, top: heir.top - gap, bottom: heir.bottom + gap + h };
-	const on = (p: Point) => p.x > m.left && p.x < m.right && p.y > m.top && p.y < m.bottom;
+	const inside = (p: Point, r: ScreenRect) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom;
+	const on = (p: Point) => inside(p, m);
 	const free = (p: Point) => {
 		const box = { left: p.x - w / 2, right: p.x + w / 2, top: p.y - h, bottom: p.y };
 		return box.left >= edge && box.right <= screen.width - edge && box.top >= edge && box.bottom <= screen.height - edge && !avoid.some((r) => crosses(box, r));
 	};
 	const far = (p: Point) => Math.hypot(p.x - was.x, p.y - was.y);
-	const pushed = on(was) ? [{ ...was, x: m.left }, { ...was, x: m.right }, { ...was, y: m.top }, { ...was, y: m.bottom }].filter(free).sort((a, b) => far(a) - far(b))[0] : was;
-	if (!pushed || !free(pushed)) return start;
+	// Out of the heir, and of any HUD box the scrolling room has carried it into, by the shortest way.
+	const taken = [m, ...avoid.map((r) => ({ left: r.left - w / 2 - 0.01, right: r.right + w / 2 + 0.01, top: r.top - 0.01, bottom: r.bottom + h + 0.01 }))].filter((r) => inside(was, r));
+	const out = taken.flatMap((r) => [{ ...was, x: r.left }, { ...was, x: r.right }, { ...was, y: r.top }, { ...was, y: r.bottom }]);
+	const pushed = (taken.length ? out : [was]).filter((p) => !on(p) && free(p)).sort((a, b) => far(a) - far(b))[0];
+	if (!pushed) return start;
 	// By a wall or the HUD there is no room to be pushed aside, so it makes way over or under them while they come.
 	const aside = place.x + Math.sign(place.x - (m.left + m.right) / 2) * (m.right - m.left);
 	const near = place.x > m.left - CAP_NOTICE && place.x < m.right + CAP_NOTICE && place.y > m.top && place.y < m.bottom;

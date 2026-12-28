@@ -5,6 +5,8 @@ import './home.css';
 
 /** The question takes no answer this soon after it appears, so a press already on its way can't choose. */
 export const HOME_ARM_MS = 500;
+/** The most of the picture's height its words may take, so that at large text on a phone they stay off the faces. */
+const WORDS_MAX = 0.55;
 /** When each of the scene's three lines comes, as a share of the scene. */
 const LINES_AT = [0.03, 0.34, 0.66] as const;
 
@@ -14,9 +16,9 @@ const STICK = 0.5;
 /** The question at the door and the scene's words. The picture is core/setpiece.ts's. */
 export interface HomeView {
 	ask(gift: { tier: GiftTier; nearly: boolean }): void;
-	fire(lines: readonly string[]): void;
-	/** Where the scene is, 0 to 1. */
-	fireAt(share: number): void;
+	/** Show the scene. `lines` come in turn, each `at` its share of the scene or its second: whatever `fireAt` is told in. */
+	fire(lines: readonly string[], at?: readonly number[]): void;
+	fireAt(now: number): void;
 	close(): void;
 	poll(realDt: number): void;
 	dispose(): void;
@@ -57,6 +59,7 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 	/** Another dialog was on top: the pad press that closed it must be let go before the pad can answer here. */
 	let wasCovered = false;
 	let lines: readonly string[] = [];
+	let linesAt: readonly number[] = LINES_AT;
 	/** Pad controls down at the last poll. All true at first, so what is held as the question appears doesn't count. */
 	let padWas = { a: true, b: true, side: true, up: true, down: true };
 
@@ -115,16 +118,21 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 			markMore();
 			armedAt = now() + HOME_ARM_MS;
 		},
-		fire(next) {
+		fire(next, at = LINES_AT) {
 			lines = next;
+			linesAt = at;
 			caption.textContent = '';
 			scene.hidden = false;
 			overlay.dataset.scene = 'hearth';
 		},
-		fireAt(share) {
-			const text = lines[LINES_AT.filter((at) => share >= at).length - 1] ?? '';
+		fireAt(now) {
+			const text = lines[linesAt.filter((at) => now >= at).length - 1] ?? '';
 			if (caption.textContent === text) return;
 			caption.textContent = text;
+			for (let size = 1; size > 0.5; size -= 0.1) {
+				caption.style.fontSize = size === 1 ? '' : `${1.4 * size}em`;
+				if (caption.offsetHeight <= scene.clientHeight * WORDS_MAX) break;
+			}
 			// Each line fades in afresh.
 			caption.style.animation = 'none';
 			void caption.offsetWidth;

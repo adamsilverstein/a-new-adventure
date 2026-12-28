@@ -24,6 +24,7 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 	let handoff = false;
 	const chest = new Set<string>();
 	let fire: (GameEvents['home:fire'] & { startedAt: number }) | null = null;
+	let telling: (GameEvents['home:telling'] & { startedAt: number }) | null = null;
 	let painter: SetPiecePainter | null = null;
 	let disposed = false;
 	const root = document.documentElement;
@@ -47,11 +48,17 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 		// The old heir's last evening (#589): generation/ says when, and ends it.
 		ctx.bus.on('home:fire', (scene) => void (fire = { ...scene, startedAt: ctx.time.elapsed })),
 		ctx.bus.on('cinematic:ended', ({ id }) => void (id === 'home-fire' && (fire = null))),
+		// The family is told of the river seal (#803). A jump ahead keeps the people, so nobody is built twice.
+		ctx.bus.on('home:telling', (scene) => {
+			const startedAt = ctx.time.elapsed - scene.at;
+			telling = telling ? Object.assign(telling, { startedAt }) : { ...scene, startedAt };
+		}),
+		ctx.bus.on('cinematic:ended', ({ id }) => void (id === 'home-telling' && (telling = null))),
 		// A chest shot cut short by a death or reload never sends its end.
 		ctx.bus.on('run:started', () => chest.clear()),
 	];
 
-	const mode = (): SetPieceMode => (card ? 'card' : fire ? 'hearth' : chest.size > 0 ? 'chest' : null);
+	const mode = (): SetPieceMode => (card ? 'card' : fire || telling ? 'hearth' : chest.size > 0 ? 'chest' : null);
 	ctx.debug.expose('setPiece', () => ({ mode: mode(), loaded: painter !== null, painted: painter !== null && mode() !== null }));
 
 	return {
@@ -66,7 +73,8 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 			if (m === 'card') {
 				const save = ctx.kingdom.get();
 				painter.card(save.heir.look ?? lookFor(save.seed, save.generation, 'young'), save.generation, ctx.camera.aspect);
-			} else if (m === 'hearth' && fire) painter.hearth(fire, (ctx.time.elapsed - fire.startedAt) / fire.seconds, ctx.camera.aspect);
+			} else if (m === 'hearth' && telling) painter.telling(telling, ctx.time.elapsed - telling.startedAt, ctx.camera.aspect);
+			else if (m === 'hearth' && fire) painter.hearth(fire, (ctx.time.elapsed - fire.startedAt) / fire.seconds, ctx.camera.aspect);
 			else withPlainLight(ctx.scene, () => painter!.scene(ctx.scene, ctx.camera));
 			return true;
 		},

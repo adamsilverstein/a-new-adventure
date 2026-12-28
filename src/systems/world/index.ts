@@ -47,6 +47,9 @@ const LIGHT_GAP_S = 0.28;
 /** How long the castle gate's line stays, ms: two sentences. */
 const GATE_LINE_MS = 4500;
 
+/** Where the heir is set down at home: before the house's door, a step short of its prompt. */
+const HOME_STEP = { x: -7.35, z: -2.4 } as const;
+
 /**
  * world/ (#4): builds the current room state from data and owns doors, room
  * transitions, pits, breakable props and chests. One room is loaded at a time.
@@ -650,6 +653,7 @@ export function createWorldSystem(): GameSystem {
 				choosing = false;
 				built?.oppose(null);
 			});
+			c.bus.on('home:return', () => enterRoom(START_ROOM, null, false, HOME_STEP));
 			c.bus.on('waystone:travel', ({ from, to }) => travel(from, to));
 			c.bus.on('run:started', () => {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.

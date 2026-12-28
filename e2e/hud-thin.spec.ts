@@ -53,7 +53,7 @@ test('only the part of the HUD over an enemy winding up goes thin, and not while
 	const before = await hearts.boundingBox();
 	await setWinding(page, true);
 	await expect(hearts).toHaveCSS('opacity', '0.34');
-	await expect(page.locator('.hud-tr')).toHaveCSS('opacity', '1');
+	await expect(page.locator('.hud-gen')).toHaveCSS('opacity', '1');
 	expect(await hearts.boundingBox()).toEqual(before);
 
 	await setWinding(page, false);
@@ -71,6 +71,9 @@ test('only the part of the HUD over an enemy winding up goes thin, and not while
 	await expect(hearts).toHaveCSS('opacity', '1');
 	await page.waitForTimeout(1500);
 	await expect(hearts).toHaveCSS('opacity', '1');
+
+	await standBehind(page, '.hud-tr');
+	await expect(page.locator('.hud-gen')).toHaveCSS('opacity', '0.34');
 
 	// The coins, but not while they count.
 	await standBehind(page, '.hud-coins');

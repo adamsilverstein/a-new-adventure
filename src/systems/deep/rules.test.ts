@@ -27,7 +27,7 @@ describe('something under the jetty (#779)', () => {
 		expect(laneFor('stepping-stones', -9)).toBe(-4.5);
 		expect(laneFor('stepping-stones', 1.5)).toBe(0);
 		expect(laneFor('stepping-stones', 9)).toBe(4.5);
-		expect(laneFor('ferry-landing', 0)).toBe(6.5);
+		expect(laneFor('ferry-landing', 0)).toBe(7.05);
 		expect(laneFor('ferry-landing', -6)).toBeNull();
 		expect(laneFor('village', 0)).toBeNull();
 	});

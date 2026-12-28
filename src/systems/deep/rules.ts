@@ -1,9 +1,9 @@
 import type { RoomId } from '@core/types';
 
-/** Water the heir crosses on the way to the bridge: the middle of each deep channel (they all run north), and how near one they must stand, metres. */
+/** Water the heir crosses on the way to the bridge: where in each deep channel it swims (they all run north; at the landing it keeps to the wide shallows' side), and how near one they must stand, metres. */
 export const DEEPS: Record<RoomId, { lanes: readonly number[]; near: number }> = {
 	// The jetty crosses it, but its far door is barred: the path by the bank is as near as most heirs come.
-	'ferry-landing': { lanes: [6.5], near: 7 },
+	'ferry-landing': { lanes: [7.05], near: 7.5 },
 	'stepping-stones': { lanes: [-4.5, 0, 4.5], near: 5 },
 };
 
@@ -13,7 +13,7 @@ export const DEEP = {
 	/** Seconds of it. */
 	lasts: 3.2,
 	/** Metres across, arms and all, and how far it goes in that time. */
-	size: 5.6,
+	size: 7.6,
 	goes: 4.2,
 	/** It sinks out of sight this fast when something happens. */
 	flees: 0.35,

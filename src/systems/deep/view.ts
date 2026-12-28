@@ -1,8 +1,8 @@
 import { Mesh, PlaneGeometry, ShaderMaterial } from 'three';
 import { DEEP } from './rules';
 
-/** Just over the shallows, which are the highest water: the banks, the stones and the jetty stand over it and hide the rest. */
-const LEVEL = -0.085;
+/** Just over the shallows, foam and all, which are the highest water: the banks, the stones and the jetty stand over it and hide the rest. */
+const LEVEL = -0.05;
 
 const FRAGMENT = `
 varying vec2 at;

@@ -560,6 +560,7 @@ export function createLootSystem(): GameSystem {
 			for (const marker of markers.values()) {
 				const near = !!heir && !heirDown && Math.hypot(heir.position.x - marker.relic.position.x, heir.position.z - marker.relic.position.z) < 6;
 				marker.frame(realDt, near, ctx.time.fall.on);
+				if (near) marker.sizeLabel(ctx.camera, ctx.overlay.clientHeight, ctx.settings.get().textScale);
 			}
 			floats.frame(realDt, ctx.camera);
 		},

@@ -1,3 +1,4 @@
+import { lettered, signScale, TEXT } from '@art/caption';
 import { crackShape, kit, scorchMark, siltBanks, vines } from '@art/kit/index';
 import { PALETTE } from '@art/palette';
 import { t as tr } from '@core/strings';
@@ -16,6 +17,7 @@ import {
 	OctahedronGeometry,
 	RingGeometry,
 	SphereGeometry,
+	SRGBColorSpace,
 	Sprite,
 	SpriteMaterial,
 	TorusGeometry,
@@ -346,30 +348,48 @@ export function wholeInView(caption: Sprite, camera: Camera): boolean {
 	return depth > 0 && Math.abs(middle.x) + (caption.scale.x / 2) * (size[0]! / depth) <= 1 && Math.abs(middle.y) + (caption.scale.y / 2) * (size[5]! / depth) <= 1;
 }
 
+/** A door caption's height in metres, and its letters'. */
+const CAPTION = { h: 0.6, letter: 0.3 };
+
 /** Text sprite for a tell caption, or null without a DOM (unit tests). */
 export function captionSprite(text: string): Sprite | null {
 	if (typeof document === 'undefined') return null;
 	const canvas = document.createElement('canvas');
 	const g = canvas.getContext('2d');
 	if (!g) return null;
-	const font = '600 40px system-ui, sans-serif';
-	g.font = font;
-	// Size the canvas to the text so long captions aren't cut; 96 px of canvas is 0.6 m of sprite.
-	canvas.width = Math.ceil(g.measureText(text).width) + 48;
-	canvas.height = 96;
-	g.fillStyle = 'rgba(16, 14, 18, 0.75)';
-	g.fillRect(0, 0, canvas.width, canvas.height);
-	g.fillStyle = '#f2efe6';
-	g.font = font;
-	g.textAlign = 'center';
-	g.textBaseline = 'middle';
-	g.fillText(text, canvas.width / 2, canvas.height / 2);
-	const sprite = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), depthTest: false }));
-	sprite.scale.set((canvas.width / canvas.height) * 0.6, 0.6, 1);
+	const font = `700 64px ${TEXT}`;
+	const map = new CanvasTexture(canvas);
+	map.colorSpace = SRGBColorSpace;
+	const sprite = new Sprite(new SpriteMaterial({ map, depthTest: false, toneMapped: false, fog: false }));
+	lettered(() => {
+		g.font = font;
+		// Size the canvas to the text so long captions aren't cut; 128 px of canvas is 0.6 m of sprite.
+		canvas.width = Math.ceil(g.measureText(text).width) + 56;
+		canvas.height = 128;
+		g.fillStyle = '#1b1524';
+		g.fillRect(0, 0, canvas.width, canvas.height);
+		g.fillStyle = '#ffeedd';
+		g.font = font;
+		g.textAlign = 'center';
+		g.textBaseline = 'middle';
+		g.fillText(text, canvas.width / 2, canvas.height / 2);
+		// A texture keeps the size it was first drawn at until it is let go.
+		map.dispose();
+		map.needsUpdate = true;
+		sprite.userData.size = { w: (canvas.width / canvas.height) * CAPTION.h, h: CAPTION.h };
+		sprite.scale.set(sprite.userData.size.w, sprite.userData.size.h, 1);
+	});
 	sprite.renderOrder = 10;
 	// Tests find captions, and read their words, by this.
 	sprite.userData.caption = text;
 	// Captions are decoration: keep them out of raycasts (camera/ cutaway rays carry no camera, which Sprite.raycast needs).
 	sprite.raycast = () => {};
 	return sprite;
+}
+
+/** Draw a door's caption large enough to read on this screen, before it is placed clear of the heir. */
+export function sizeCaption(caption: Sprite, camera: Camera, height: number, textScale: number): void {
+	const size = caption.userData.size as { w: number; h: number };
+	const k = signScale(caption, size, CAPTION.letter, camera, height, textScale);
+	caption.scale.set(size.w * k, size.h * k, 1);
 }

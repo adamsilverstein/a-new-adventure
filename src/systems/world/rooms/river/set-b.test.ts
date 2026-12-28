@@ -105,6 +105,17 @@ describe('river set B, the islands (#268)', () => {
 		}
 	});
 
+	it('weir: the willow shades whoever comes in from the west from the pond, and nothing on the landing', () => {
+		const { blocks, spawns } = ROOMS['weir']!.states.base;
+		const willow = blocks.find((b) => b.id === 'willow-bank')!;
+		const pond = spawns.find((s) => s.id === 'pond-caster')!;
+		/** Whether the straight line from the pond caster to a spot runs through the willow. */
+		const shaded = (x: number, z: number) =>
+			Array.from({ length: 101 }, (_, i) => i / 100).some((t) => Math.abs(pond.x + (x - pond.x) * t - willow.x) < willow.w / 2 && Math.abs(pond.z + (z - pond.z) * t - willow.z) < willow.d / 2);
+		expect(shaded(-8.5, 0)).toBe(true);
+		for (let x = -3; x <= 5; x += 0.5) for (let z = -1; z <= 7; z += 0.5) expect(shaded(x, z), `${x}, ${z}`).toBe(false);
+	});
+
 	it('otter-holt: both hidden chests sit behind cracked walls in the bank', () => {
 		const room = ROOMS['otter-holt']!;
 		for (const id of ['moth-chest', 'otter-chest']) {

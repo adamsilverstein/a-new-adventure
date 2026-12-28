@@ -3,7 +3,7 @@ import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, isFirstLook, landInSight, type Ambusher } from '../world/rooms';
-import { SURPRISE, hasOwnFight, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
+import { CATCH_UP, SURPRISE, catchesUp, hasOwnFight, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 import { createStage, type Stage } from './stage';
 import { RUNAWAY_STRINGS, createRunaway } from './runaway';
 import { TRAVELLER_STRINGS, createTraveller } from './traveller';
@@ -39,6 +39,14 @@ export function createSurprisesSystem(): GameSystem {
 	let armed: RoomId | null = null;
 	/** What springs in it. */
 	let kind: 'ambush' | 'runaway' = 'ambush';
+	/** It is those the heir ran past, catching up. */
+	let followed = false;
+	/** Where whoever stands in this river room was at the last step: enemies/ has cleared them away by the time `room:exited` gets here. */
+	let standing: { x: number; z: number }[] = [];
+	/** Whose life that was: an heir who dies leaves the room only as the next one's begins. */
+	let whose = 0;
+	/** That life is over. The steps go on behind the card, already in the next one's name. */
+	let over = false;
 	let quiet = 0;
 	/** Seconds it has waited in this room for clear floor round the heir. */
 	let cramped = 0;
@@ -59,7 +67,7 @@ export function createSurprisesSystem(): GameSystem {
 	function slice(): SurprisesSlice {
 		const s = ctx.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null }));
 		const { generation } = ctx.kingdom.get();
-		if (s.generation !== generation) Object.assign(s, { generation, rooms: 0, done: false });
+		if (s.generation !== generation) Object.assign(s, { generation, rooms: 0, done: false, ranPast: [], caught: false, letGo: false });
 		return s;
 	}
 
@@ -114,6 +122,7 @@ export function createSurprisesSystem(): GameSystem {
 	 * where one can hardly run, for an heir who isn't. Never the kind the family met last.
 	 */
 	function due(): typeof kind {
+		if (followed) return 'ambush';
 		const other = kind === 'ambush' ? 'runaway' : 'ambush';
 		const better = kind === 'ambush' ? !fit() : fit() && !!armed && !hasOwnFight(armed) && isTight(armed, stateOf(armed));
 		return better && slice().last?.event !== other ? other : kind;
@@ -151,9 +160,10 @@ export function createSurprisesSystem(): GameSystem {
 	function slam(a: Ambush): void {
 		const { roomId } = a;
 		const s = slice();
-		s.done = true;
-		s.sprung = { last: s.last, met: s.met?.ambush };
-		s.last = { event: 'ambush', roomId };
+		s.sprung = { done: s.done, last: s.last, met: s.met?.ambush, caught: !!s.caught };
+		if (followed) s.caught = true;
+		// The price of running comes on top of a surprise already had, and doesn't count as the family's last.
+		if (!followed || !s.done) Object.assign(s, { done: true, last: { event: 'ambush', roomId } });
 		// Saved now, so a reload in the middle of it isn't a second one.
 		ctx.kingdom.save();
 		a.shut = true;
@@ -164,7 +174,7 @@ export function createSurprisesSystem(): GameSystem {
 		ctx.bus.emit('doors:shut', { roomId, shut: true });
 		ctx.bus.emit('fx:shake', { strength: 0.6, durationMs: 320 });
 		ctx.bus.emit('surprise:started', { event: 'ambush', roomId, generation: ctx.kingdom.get().generation });
-		say('surprise.ambush.shut');
+		say(followed ? 'surprise.ambush.followed' : 'surprise.ambush.shut');
 	}
 
 	function end(won: boolean): void {
@@ -196,13 +206,13 @@ export function createSurprisesSystem(): GameSystem {
 		ctx.entities.interactables.all().some((i) => i.roomId === roomId && i.enabled() && Math.hypot(i.position().x - at.x, i.position().z - at.z) <= i.radius);
 
 	/** Whether it may spring: the room is quiet, and the heir well inside it, doing nothing else and, for an ambush, fit to fight. */
-	function ready(roomId: RoomId): boolean {
+	function ready(roomId: RoomId, gap: number = SURPRISE.startGap): boolean {
 		const player = ctx.entities.player;
 		if (!player || held() || reading > 0 || (due() === 'ambush' && (!fit() || hasOwnFight(roomId))) || !ROOMS[roomId]) return false;
 		if (due() === 'runaway' && !unnoticed(roomId)) return false;
 		// In the forest anyone left can come over, so there is nothing to work out.
 		if (due() === 'ambush' && ROOMS[roomId].area !== 'river' && foes(roomId).length) return false;
-		return !byDoor(roomId, player.position, SURPRISE.startGap) && !busy(roomId, player.position);
+		return !byDoor(roomId, player.position, gap) && !busy(roomId, player.position);
 	}
 
 	/** Whether anyone in the room is near enough for a fight. */
@@ -273,6 +283,26 @@ export function createSurprisesSystem(): GameSystem {
 		ctx.bus.emit('enemy:reinforce', { roomId: a.roomId, spawns: a.next.map(({ id, kind, x, z, count, from }) => ({ id, kind: kind as 'rusher', x, z, ...(count !== undefined && { count }), ...(leaps && { from }) })) });
 	}
 
+	/** Too hurt for those they ran past: let off for the rest of this life, or the doors would shut the moment they heal. */
+	function letGo(): void {
+		armed = null;
+		followed = false;
+		slice().letGo = true;
+		// Saved now, so a reload doesn't bring them back.
+		ctx.kingdom.save();
+	}
+
+	/** Keep count of the rooms the heir leaves with somebody standing who could have followed them. */
+	function leave(roomId: RoomId): void {
+		const left = standing;
+		standing = [];
+		if (ROOMS[roomId]?.area !== 'river' || whose !== ctx.kingdom.get().generation) return;
+		const s = slice();
+		const others = (s.ranPast ?? []).filter((id) => id !== roomId);
+		const could = left.length > 0 && !cutOff(ROOMS[roomId]!, stateOf(roomId), here(), left);
+		s.ranPast = could ? [...others, roomId] : others;
+	}
+
 	return {
 		id: 'surprises',
 		init(c) {
@@ -281,6 +311,7 @@ export function createSurprisesSystem(): GameSystem {
 			if (typeof document !== 'undefined' && c.overlay) stage = createStage(c);
 			registerStrings({
 				'surprise.ambush.shut': 'The way out slams shut. Something was waiting.',
+				'surprise.ambush.followed': 'They followed you here.',
 				'surprise.ambush.open': 'Quiet again. The way is open.',
 			});
 			const traveller = createTraveller(c, slice, (roomId) => foes(roomId).length, held, dry);
@@ -292,19 +323,24 @@ export function createSurprisesSystem(): GameSystem {
 				traveller.enter(roomId, stateId);
 				thief.enter(roomId, stateId);
 				armed = null;
+				followed = false;
 				quiet = stayed = cramped = 0;
 				// Whoever walks on has read it.
 				reading = 0;
 				const s = slice();
 				// A closed tab got nobody out of an ambush (#830): they are in the room before it, and it is still to come.
 				if (resumed && s.sprung) {
-					const { last, met } = s.sprung;
-					Object.assign(s, { done: false, last, met: { ...s.met, ambush: met } });
+					const { met, ...was } = s.sprung;
+					Object.assign(s, was, { met: { ...s.met, ambush: met } });
 					delete s.sprung;
 					return;
 				}
 				delete s.sprung;
 				if (!mayAmbush(roomId, stateId)) return;
+				if (roomId === CATCH_UP && catchesUp(s, c.kingdom.get().guardians)) {
+					followed = true;
+					return arm(roomId, 'ambush');
+				}
 				if (s.done) return;
 				// This visit was counted before the tab closed.
 				if (resumed && s.rooms > 0) s.rooms--;
@@ -322,7 +358,8 @@ export function createSurprisesSystem(): GameSystem {
 				traveller.leave();
 				thief.leave();
 			});
-			c.bus.on('room:exited', () => {
+			c.bus.on('room:exited', ({ roomId }) => {
+				leave(roomId);
 				traveller.leave();
 				thief.leave();
 				armed = null;
@@ -337,14 +374,21 @@ export function createSurprisesSystem(): GameSystem {
 				c.kingdom.save();
 			});
 			c.bus.on('player:died', () => {
+				over = true;
 				end(false);
 				thief.away();
 			});
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			// One cut short by a death never sends its end.
-			c.bus.on('run:started', () => cinematics.clear());
-			c.bus.on('generation:started', () => (card = !c.options?.skipIntro));
+			c.bus.on('run:started', () => {
+				cinematics.clear();
+				over = false;
+			});
+			c.bus.on('generation:started', () => {
+				card = !c.options?.skipIntro;
+				over = true;
+			});
 			c.bus.on('intro:finished', () => (card = false));
 			// A caster keeps its distance, and is a fight all the same.
 			const attacked = () => void (ambush && (ambush.alone = 0));
@@ -377,8 +421,22 @@ export function createSurprisesSystem(): GameSystem {
 			updateTraveller(dt);
 			runaway?.update(dt);
 			reading = Math.max(0, reading - dt);
+			const roomId = ctx.entities.currentRoomId;
+			if (!over) {
+				whose = ctx.kingdom.get().generation;
+				standing = roomId && ROOMS[roomId]?.area === 'river' ? foes(roomId).map((d) => d.position()) : [];
+			}
 			if (ambush) return step(ambush, dt);
 			if (!armed) return;
+			if (followed) {
+				if (over) return;
+				if (!fit()) return letGo();
+				if (!ready(armed, SURPRISE.caughtGap)) return;
+				// The doors shut at once, or a runner would be out of the other one; the eyes and the birds still get their full time.
+				spring(armed);
+				armed = null;
+				return slam(ambush!);
+			}
 			quiet = ready(armed) ? quiet + dt : 0;
 			if (quiet < SURPRISE.quiet) return;
 			const begun = sprang(armed);

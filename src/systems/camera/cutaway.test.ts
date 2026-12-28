@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, Sprite, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, Group, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, Sprite, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { Cutaway } from './cutaway';
 import { RIG, rigOffset } from './framing';
@@ -33,27 +33,28 @@ describe('Cutaway', () => {
 		expect(shared.transparent).toBe(false);
 	});
 
-	it('keeps a figure outline at full strength, and says while the figure is faded (#610)', () => {
-		const { scene, camera, wall, heir, targets } = setup();
+	it('never fades a figure, and says when one may hide the heir (#819)', () => {
+		const { scene, camera, wall, heir, shared, targets } = setup();
 		const figure = new Group();
-		figure.userData.cutawayWhole = true;
-		const line = new MeshBasicMaterial({ color: 0x7fd8ff });
-		const rim = new Mesh(new BoxGeometry(6.1, 4.1, 0.6), line);
-		rim.position.copy(wall.position);
-		rim.userData.cutawayRim = true;
-		figure.add(wall, rim);
+		figure.userData.figure = true;
+		figure.add(wall);
 		scene.add(figure);
 		const cut = new Cutaway();
-		expect(cut.figureCut).toBe(false);
 		cut.update(scene, camera, targets, heir, 1 / 60);
-		expect((rim.material as MeshBasicMaterial).opacity).toBe(1);
-		expect((wall.material as MeshStandardMaterial).opacity).toBeLessThan(0.7);
-		expect(cut.figureCut).toBe(true);
-		figure.position.x = 40;
-		cut.update(scene, camera, targets, heir, 0.3);
-		expect(rim.material).toBe(line);
-		expect(cut.figureCut).toBe(false);
+		expect([cut.count, cut.figureOver]).toEqual([0, true]);
+		expect(wall.material).toBe(shared);
+		// Not beside the heir, nor behind them, nor hidden.
+		for (const [x, z] of [[9, 2], [0, -9]] as const) {
+			figure.position.set(x, 0, z);
+			cut.update(scene, camera, targets, heir, 1 / 60);
+			expect(cut.figureOver, `${x},${z}`).toBe(false);
+		}
+		figure.position.set(0, 0, 0);
+		figure.visible = false;
+		cut.update(scene, camera, targets, heir, 1 / 60);
+		expect(cut.figureOver).toBe(false);
 	});
+
 
 	it('draws one copy of no size for each shader a fade could need, and none of the heir (#604)', () => {
 		const { scene, wall, other, heir, shared } = setup();
@@ -74,18 +75,18 @@ describe('Cutaway', () => {
 		expect([wall.material, other.material, shared.transparent]).toEqual([shared, shared, false]);
 	});
 
-	it('has no figure faded when only scenery is cut', () => {
+	it('has no figure over the heir when only scenery is cut', () => {
 		const { scene, camera, heir, targets } = setup();
 		const cut = new Cutaway();
 		cut.update(scene, camera, targets, heir, 1 / 60);
 		expect(cut.count).toBe(1);
-		expect(cut.figureCut).toBe(false);
+		expect(cut.figureOver).toBe(false);
 	});
 
 	it('clears scenery off a kneeling guardian, and leaves the guardian itself solid', () => {
 		const { scene, camera, wall, other, heir, shared } = setup();
 		const guardian = new Group();
-		guardian.userData.cutawayWhole = true;
+		guardian.userData.figure = true;
 		const body = new Mesh(new BoxGeometry(2, 2, 2), shared);
 		body.position.set(20, 1, -2);
 		guardian.add(body);
@@ -96,7 +97,7 @@ describe('Cutaway', () => {
 		expect((other.material as MeshStandardMaterial).opacity).toBeLessThan(0.1);
 		expect(body.material).toBe(shared);
 		expect(wall.material).toBe(shared);
-		expect(cut.figureCut).toBe(false);
+		expect(cut.figureOver).toBe(false);
 		// It stays clear while the camera holds still, without looking again, and one point is looked at a frame.
 		const looks = vi.spyOn(Raycaster.prototype, 'set');
 		const beheld = [new Vector3(20, 0.6, -2), new Vector3(20, 1, -2), new Vector3(20, 1.4, -2)];
@@ -108,24 +109,6 @@ describe('Cutaway', () => {
 		expect(other.material).toBe(shared);
 	});
 
-	it('thins a kneeling guardian only when it hides the heir head to foot', () => {
-		const { scene, camera, wall, heir, shared, targets } = setup();
-		scene.remove(wall);
-		const guardian = new Group();
-		guardian.userData.cutawayWhole = true;
-		const body = new Mesh(new BoxGeometry(2, 0.6, 2), shared);
-		guardian.add(body);
-		scene.add(guardian);
-		const beheld = [new Vector3(0, 0.3, 2)];
-		const cut = new Cutaway();
-		// Across the lower ray only, as an antler is.
-		body.position.set(0, 1.6, 0.4);
-		cut.update(scene, camera, [targets[0]!, new Vector3(0, 6, 0)], heir, 1 / 60, beheld);
-		expect(body.material).toBe(shared);
-		body.scale.y = 6;
-		cut.update(scene, camera, targets, heir, 1 / 60, beheld);
-		expect(body.material).not.toBe(shared);
-	});
 
 	it('restores the wall shortly after it stops occluding', () => {
 		const { scene, camera, wall, heir, shared, targets } = setup();
@@ -147,36 +130,7 @@ describe('Cutaway', () => {
 		expect(cut.count).toBe(0);
 	});
 
-	it('fades a figure whole when any part of it is in the way, and brings it all back', () => {
-		const { scene, camera, wall, other, heir, shared, targets } = setup();
-		const figure = new Group();
-		figure.userData.cutawayWhole = true;
-		const hand = new Mesh(new BoxGeometry(0.2, 0.2, 0.2), shared);
-		const hidden = new Mesh(new BoxGeometry(0.2, 0.2, 0.2), shared);
-		hidden.visible = false;
-		figure.add(wall, hand, hidden);
-		scene.add(figure);
-		const cut = new Cutaway();
-		cut.update(scene, camera, targets, heir, 1 / 60);
-		for (const m of [wall, hand]) expect((m.material as MeshStandardMaterial).transparent).toBe(true);
-		for (const m of [hidden, other]) expect(m.material).toBe(shared);
-		wall.position.x = 40;
-		cut.update(scene, camera, targets, heir, 0.3);
-		for (const m of [wall, hand]) expect(m.material).toBe(shared);
-	});
 
-	it('leaves a cut figure a little more solid than cut scenery, even on a shared material', () => {
-		const { scene, camera, wall, heir, shared, targets } = setup();
-		const figure = new Group();
-		figure.userData.cutawayWhole = true;
-		const body = new Mesh(wall.geometry, shared);
-		body.position.copy(wall.position);
-		figure.add(body);
-		scene.add(figure);
-		new Cutaway().update(scene, camera, targets, heir, 1 / 60);
-		expect((wall.material as MeshStandardMaterial).opacity).toBe(0.22);
-		expect((body.material as MeshStandardMaterial).opacity).toBe(0.6);
-	});
 
 	it('keeps a cut copy glowing as its original does', () => {
 		const { scene, camera, wall, heir, shared, targets } = setup();
@@ -191,23 +145,6 @@ describe('Cutaway', () => {
 		}
 	});
 
-	it('raises the glow of a cut figure by what its fade takes away, so a red tell still reads', () => {
-		const { scene, camera, wall, heir, shared, targets } = setup();
-		const figure = new Group();
-		figure.userData.cutawayWhole = true;
-		figure.add(wall);
-		scene.add(figure);
-		const cut = new Cutaway();
-		for (const intensity of [0.5, 0.2]) {
-			shared.emissive.setHex(0xff2a1a);
-			shared.emissiveIntensity = intensity;
-			cut.update(scene, camera, targets, heir, 1 / 60);
-			const copy = wall.material as MeshStandardMaterial;
-			expect(copy.emissive.getHex()).toBe(0xff2a1a);
-			expect(copy.emissiveIntensity * copy.opacity).toBeCloseTo(intensity);
-			expect(shared.emissiveIntensity).toBe(intensity);
-		}
-	});
 
 	it('tolerates sprites in the line of sight', () => {
 		const { scene, camera, heir, targets } = setup();
@@ -237,7 +174,7 @@ describe('Cutaway through a shot of a fall (#637)', () => {
 	it('keeps scenery cut once it has been, and the fallen figure solid, until the shot is over', () => {
 		const { scene, camera, wall, heir, shared, targets } = setup();
 		const figure = new Group();
-		figure.userData.cutawayWhole = true;
+		figure.userData.figure = true;
 		const body = new Mesh(new BoxGeometry(3, 3, 1), shared);
 		body.position.set(0, 2, 1);
 		figure.add(body);
@@ -333,7 +270,7 @@ describe('scenery over the heir\'s shins or one side (#631)', () => {
 
 	it('does not fade an enemy that only stands beside the heir', () => {
 		const { look, stone } = behind({ tall: 2.8, back: 0.55, off: 0.42, aside: 2 });
-		stone.userData.cutawayWhole = true;
+		stone.userData.figure = true;
 		expect(look()).toBe(0);
 	});
 

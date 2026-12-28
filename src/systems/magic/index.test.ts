@@ -270,6 +270,43 @@ describe('magic system', () => {
 		expect(s.of('magic:changed').at(-1)!.stacks[s.offer()!]).toBe(2);
 	});
 
+	it('the shrine before the stag rests an heir who needs it, one heart, once each (#806)', () => {
+		const s = setup();
+		const heir: Damageable = { id: 'player', team: 'player', kind: 'player', subkind: 'heir', roomId: 'mushroom-ring', radius: 0.35, maxHealth: 3, health: 3, position: () => ({ x: 0, y: 0, z: 1 }) };
+		s.entities.damageables.add(heir);
+		s.bus.on('heal:request', ({ amount }) => (heir.health = Math.min(heir.maxHealth, heir.health + amount)));
+		const enter = (roomId: string) => {
+			s.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			return s.entities.interactables.get(`${roomId}:shrine`)!;
+		};
+		s.start();
+		const shrine = enter('mushroom-ring');
+		expect(shrine).toMatchObject({ prompt: 'prompt.shrine', labelled: true });
+		shrine.interact();
+		// Whole: nothing to mend yet, so the rest is kept.
+		expect(s.of('heal:request')).toEqual([]);
+		expect(shrine.enabled()).toBe(false);
+		heir.health = 0.5;
+		expect(shrine.enabled()).toBe(true);
+		expect(shrine.prompt).toBe('prompt.rest');
+		shrine.interact();
+		expect(s.of('heal:request')).toEqual([{ amount: 1, sourceId: 'shrine:mushroom-ring' }]);
+		expect(shrine.enabled()).toBe(false);
+
+		// The next heir comes hurt: one press gives both.
+		s.kingdom.update((k) => void (k.generation = 2));
+		s.start(2);
+		const next = enter('mushroom-ring');
+		next.interact();
+		expect(s.of('item:granted')).toHaveLength(2);
+		expect(s.of('heal:request')).toHaveLength(2);
+		expect(next.enabled()).toBe(false);
+
+		// The river's shrine has its item only.
+		enter('heron-island').interact();
+		expect(s.of('heal:request')).toHaveLength(2);
+	});
+
 	it('makes the shrine prop usable once per generation', () => {
 		// Forest rooms A (#86) places the shrine; until it merges, add one to the stub for this test.
 		const props = ROOMS['mushroom-ring']!.states.base!.props;

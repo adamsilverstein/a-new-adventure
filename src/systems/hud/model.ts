@@ -569,13 +569,26 @@ export function steadyCap(was: Point | null, cap: ScreenRect, heir: ScreenRect, 
 	return steps.find((p) => !on(p) && free(p)) ?? start;
 }
 
-/** How much of the river's turn the card has room for: the mark with its name, the name alone, or neither on screen. */
-export const TURN_FITS = ['full', 'name', 'heard'] as const;
+/**
+ * What a card too tall for the screen gives up, in turn. First its spare space (`tight`), then the river's mark: its
+ * picture, so its name is alone, and then the name, for a screen reader only. Last the painted heir's side (`wide`). Never
+ * the line or the button.
+ */
+export const CARD_FITS = [
+	{ room: null, turn: 'full' },
+	{ room: 'tight', turn: 'full' },
+	{ room: 'tight', turn: 'name' },
+	{ room: 'tight', turn: 'heard' },
+	{ room: 'wide', turn: 'heard' },
+] as const;
 
-/** Whether the card's parts, top to bottom in `height`, are whole on screen and off each other. */
-export function cardFits(parts: readonly { top: number; bottom: number }[], height: number): boolean {
+/**
+ * Whether the card's parts are off each other and between `head` and `foot`, inside its padding: a card any taller scrolls
+ * to its button and loses its top (#826). To the pixel, as the parts are measured in whole ones.
+ */
+export function cardFits(parts: readonly { top: number; bottom: number }[], head: number, foot: number): boolean {
 	const down = [...parts].sort((a, b) => a.top - b.top);
-	return down.every((p, i) => p.top >= 0 && p.bottom <= height && (i === 0 || p.top >= down[i - 1]!.bottom));
+	return down.every((p, i) => p.top >= head - 1 && p.bottom <= foot + 1 && (i === 0 || p.top >= down[i - 1]!.bottom));
 }
 
 /**

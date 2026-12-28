@@ -11,7 +11,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, steadyCap, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, CLUB_HINT_BLOWS, wantsClubHint, wantsDeflectHint, type ArmourLessons, type ClubLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
+import { actionCap, capBeside, steadyCap, cardFits, CARD_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, CLUB_HINT_BLOWS, wantsClubHint, wantsDeflectHint, type ArmourLessons, type ClubLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
 import { doorstepStage, isPlaceLine, type DoorstepStage } from './doorstep';
 import { isDoorstep, isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
@@ -558,23 +558,26 @@ export function createHudSystem(): GameSystem {
 	}
 
 	/**
-	 * The chronicle line is the story, so it stays whole: where the card hasn't the height for the river's mark too, the
-	 * picture goes and its name stays, and then the name goes, for a screen reader only. By the room there is, measured
-	 * when something on the card changes. Offsets, not rects: the parts rise into place.
+	 * The chronicle line is the story and the button is the way on, so both stay whole: on a card too tall for the screen
+	 * the rest gives way, as `CARD_FITS` says. By the room there is, measured when something on the card changes. Offsets,
+	 * not rects or the scroll height: the parts rise into place.
 	 */
-	function fitTurn(): void {
-		if (turnEl.hidden || veil.hidden) return;
-		const parts = [card, turnEl, chronicleEl, continueBtn].filter((e) => e.offsetHeight > 0);
-		const sig = [veil.offsetWidth, veil.offsetHeight, veil.dataset.mode, document.documentElement.dataset.setpiece, chronicleEl.textContent, continueBtn.hidden, getComputedStyle(veil).fontSize, ...parts.filter((e) => e !== turnEl).map((e) => e.offsetHeight)].join('|');
-		if (sig === fitted) return;
-		for (const fit of TURN_FITS) {
-			turnEl.dataset.fit = fit;
-			if (fit === 'heard') break;
+	function fitCard(): void {
+		if (veil.hidden) return;
+		const parts = [card, turnEl, chronicleEl, continueBtn];
+		const shown = () => parts.filter((e) => e.offsetHeight > 0);
+		const sign = () => [veil.offsetWidth, veil.offsetHeight, veil.dataset.mode, document.documentElement.dataset.setpiece, chronicleEl.textContent, continueBtn.hidden, turnEl.hidden, getComputedStyle(veil).fontSize, ...shown().map((e) => e.offsetHeight)].join('|');
+		if (sign() === fitted) return;
+		for (const { room, turn } of CARD_FITS) {
+			if (room) veil.dataset.room = room;
+			else delete veil.dataset.room;
+			turnEl.dataset.fit = turn;
 			const ring = 0.45 * parseFloat(getComputedStyle(continueBtn).fontSize);
-			const boxes = parts.map((e) => ({ top: e.offsetTop - (e === continueBtn ? ring : 0), bottom: e.offsetTop + e.offsetHeight + (e === continueBtn ? ring : 0) }));
-			if (cardFits(boxes, veil.offsetHeight)) break;
+			const boxes = shown().filter((e) => e !== turnEl || turn !== 'heard').map((e) => ({ top: e.offsetTop - (e === continueBtn ? ring : 0), bottom: e.offsetTop + e.offsetHeight + (e === continueBtn ? ring : 0) }));
+			const pad = getComputedStyle(veil);
+			if (cardFits(boxes, parseFloat(pad.paddingBlockStart), veil.offsetHeight - parseFloat(pad.paddingBlockEnd))) break;
 		}
-		fitted = sig;
+		fitted = sign();
 	}
 
 	function showCard(generation: number, heir: string): void {
@@ -1475,7 +1478,7 @@ export function createHudSystem(): GameSystem {
 			drawBank();
 			drawGeneration();
 			drawInteract(realDt);
-			fitTurn();
+			fitCard();
 			drawSpellKey();
 			drawCaptions();
 			drawTeach(realDt);

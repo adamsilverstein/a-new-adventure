@@ -28,12 +28,13 @@ const CARD_CSS = `
 		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { padding-block-end: 5vh; }
 		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) { justify-content: safe flex-end; background: linear-gradient(to right, #0b0a0de0 ${CARD_WORDS * 55}%, transparent ${CARD_WORDS * 108}%); }
 	}
-	/* The smallest phones: a line that wraps once more in this column still leaves room for the river's whole mark above. */
-	@container hud (max-height: 22em) {
-		[data-setpiece='card'] .hud-card-heir { font-size: 2.4em; }
-		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-chronicle:not([hidden]) { line-height: 1.25; padding-inline: 0; }
-		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { padding-block-end: 3vh; }
-	}
+	/* hud/ measures the card (fitCard) and sets data-room where it is too tall. The space goes first, */
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):where([data-room]), [data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])):where([data-room]) { gap: 0.4em; padding-block: max(var(--safe-top), 2px) max(var(--safe-bottom), 2px); }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):where([data-room]) .hud-chronicle:not([hidden]) { line-height: 1.25; padding-inline: 0; }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):where([data-room]) .hud-continue { margin-block-start: calc(0.45em + 6px); }
+	[data-setpiece='card'] .hud-veil:where([data-room]) .hud-card-heir { font-size: 2.4em; }
+	/* and last, after the river's mark, the picture: the words take most of its width. */
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):where([data-room='wide']), [data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])):where([data-room='wide']) { padding-inline-end: max(var(--safe-right), 3vw); background: linear-gradient(to right, #0b0a0de0 60%, #0b0a0d99); }
 	/* The smallest phones at 200% text: the line keeps 150% of its usual size there, and it and the button fit the column. */
 	@container hud (max-height: 14em) {
 		[data-setpiece='card'] .hud-card-heir { font-size: 1.8em; }

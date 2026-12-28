@@ -145,6 +145,64 @@ test("the card's words keep off the heir, and all of them fit the smallest phone
 	}
 });
 
+test('the line and Continue stay on the screen at every text size, on any phone (#800, #826)', async ({ page }) => {
+	test.slow();
+	await gotoGame(page, '/?seed=1&fresh=1&title=0&kingdom=setpiece-sizes');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished') && (window.__game as unknown as { setPiece: SetPiece }).setPiece.loaded);
+	await page.setViewportSize({ width: 640, height: 360 });
+	await page.evaluate(() => {
+		const g = window.__game as unknown as { do(a: string, b: unknown): void };
+		g.do('setSettings', { textScale: 1.25 });
+		g.do('damagePlayer', 10);
+	});
+	await expect(page.getByRole('button', { name: /^Continue as / })).toBeVisible({ timeout: 20_000 });
+	// Judged by where its parts come to rest, not while they rise: closer together is enough here.
+	expect(await page.evaluate(() => document.querySelector<HTMLElement>('.hud-veil')!.dataset.room)).not.toBe('wide');
+	const bad: string[] = [];
+	for (const [width, height] of [[568, 300], [568, 320], [640, 340], [640, 360], [667, 375], [740, 360], [812, 375], [736, 414], [844, 390], [932, 430], [390, 844]] as const) {
+		await page.setViewportSize({ width, height });
+		bad.push(
+			...(await page.evaluate(async (at) => {
+				const g = window.__game as unknown as { do(a: string, b: object): void; emit(t: string, p: object): void; generation: number };
+				const bad: string[] = [];
+				const spare = 'The guardian glade and 3 other places have changed.';
+				const lines = { ordinary: ['Aldric fell within sight of home.', undefined], river: ['Aldric fell in the reed shallows. Then the river rose, and the mill race went under water.', undefined], longest: [`Kestra was the first of the family to fall by the river, in the woodcutter camp. Gareth will cross it. ${spare}`, spare] } as const;
+				const veil = document.querySelector<HTMLElement>('.hud-veil')!;
+				const turn = document.querySelector<HTMLElement>('.hud-turn')!;
+				const button = document.querySelector<HTMLElement>('#hud-continue')!;
+				const key = document.querySelector<HTMLElement>('.hud-continue-key')!;
+				for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
+					g.do('setSettings', { textScale: scale });
+					for (const [name, [text, spare]] of Object.entries(lines)) {
+						for (const mark of [false, true]) {
+							for (const cap of [true, false]) {
+								g.emit('bark:show', { id: 'x', text, spare, speaker: null, position: null, durationMs: 3000, channel: 'chronicle' });
+								if (mark) g.emit('region:event', { area: 'river', kind: 'flood', generation: g.generation, rooms: ['reed-shallows'] });
+								else turn.hidden = true;
+								// On touch the button has no key on it.
+								key.style.display = cap ? '' : 'none';
+								for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+								for (const a of document.getAnimations()) a.finish();
+								button.blur();
+								button.focus();
+								const words = document.createRange();
+								words.selectNodeContents(document.querySelector('.hud-chronicle')!);
+								const seen = mark && turn.dataset.fit !== 'heard' ? [...turn.children].filter((e) => e.checkVisibility()) : [];
+								const boxes = [...seen, document.querySelector('.hud-card')!, words, button].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+								const top = Math.round(Math.min(...boxes.map((b) => b.top)));
+								const over = Math.round(Math.max(...boxes.map((b) => b.bottom))) - innerHeight;
+								if (top < -1 || over > 0 || veil.scrollTop > 1) bad.push(`${at} at ${scale * 100}%, ${name}${mark ? ', mark' : ''}${cap ? ', key' : ''} (${veil.dataset.room} ${turn.dataset.fit}): top ${top}, ${over} px past the foot`);
+							}
+						}
+					}
+				}
+				return bad;
+			}, `${width}x${height}`)),
+		);
+	}
+	expect(bad).toEqual([]);
+});
+
 test('only the chest cinematics are painted', async ({ page }) => {
 	await bootGame(page, 'setpiece-chest');
 	// The painter loads in its own chunk after boot; a loaded runner can take a while.

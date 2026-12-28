@@ -226,8 +226,9 @@ export function createGenerationSystem(): GameSystem {
 		// Only this heir's own: an older one has been told already.
 		const thief = save.grudge?.generation === save.generation ? { name: save.grudge.name, coins } : undefined;
 		// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).
-		const letter = heirNote(ROOMS, roomId, changes, tellTurn(turn, save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home, thief);
-		const short = shortNote(ROOMS, { fellIn: roomId, home, changes, turn: turn.filter((c) => save.rooms[c.roomId]?.visited), seals: sealsBrokenBy(save), stashes: save.stashes, generation: save.generation, thief: thief?.name });
+		const boat = save.rooms['fishers-hut']?.firstVisitedIn === save.generation;
+		const letter = heirNote(ROOMS, roomId, changes, tellTurn(turn, save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home, thief, boat);
+		const short = shortNote(ROOMS, { fellIn: roomId, home, changes, turn: turn.filter((c) => save.rooms[c.roomId]?.visited), seals: sealsBrokenBy(save), stashes: save.stashes, generation: save.generation, boat, thief: thief?.name });
 		return { region, changes, note: { text: letter, short, author: save.heir.name } };
 	}
 
@@ -263,7 +264,7 @@ export function createGenerationSystem(): GameSystem {
 		});
 	}
 
-	/** Something in the air still slew a guardian after the heir fell (#659): plan again, so it is told like any other win. */
+	/** Something came to light after the heir fell: a guardian slain by what was still in the air (#659), or coins in the pile. Plan again, so the letter tells it. */
 	function retell(): void {
 		if (!ending || !slice.pending) return;
 		const next = plan(ending);
@@ -494,6 +495,11 @@ export function createGenerationSystem(): GameSystem {
 					const record = s.history.at(-1);
 					if (record?.generation === s.generation && record.cause === 'died') record.coinsLost = coins;
 				});
+				// Coins the pouch didn't hold at the fall: loose ones, or a late kill's. The letter speaks of coins or doesn't, so write it again.
+				if (!ending || ending.coins || coins <= 0) return;
+				ending.coins = true;
+				retell();
+				saveNextStep = true;
 			});
 			// The Family tab says who brought an heir's coins back.
 			c.bus.on('relic:recovered', ({ coins, fromGeneration }) => {

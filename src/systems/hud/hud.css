@@ -797,6 +797,24 @@
 	margin-block-end: 4em;
 }
 
+/*
+ * In a guardian's fight index.ts puts it where it is clear of the fight, as wide as a bubble. Large text gives way on
+ * a short screen, where at twice the size no place beside the bridge would hold it.
+ */
+.hud-captions[data-said='true'] {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: max-content;
+	max-inline-size: 18em;
+	font-size: min(1em, max(1rem, 5cqb));
+}
+
+/* Rising into place would cross the guardian's name and bar. */
+.hud-captions[data-said='true'] .hud-bark {
+	animation-name: hud-fade;
+}
+
 /* A place line: no speaker, so no tail, and a running stitch for an edge. */
 .hud-bark[data-anchor='caption'] {
 	max-inline-size: 30em;
@@ -804,6 +822,13 @@
 	background: #f6e2cc;
 	outline: 2px solid #f6e2cc;
 	text-align: center;
+}
+
+/* Somebody's words, in a fight: a bubble's edge. */
+.hud-bark[data-anchor='caption'][data-said='true'] {
+	border: 2px solid var(--ui-ink);
+	outline: 0;
+	background: var(--ui-linen);
 }
 
 .hud-bark-speaker {

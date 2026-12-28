@@ -7,7 +7,7 @@ import type { Grudge } from '@core/kingdom';
 import type { Rng } from '@core/rng';
 import { registerStrings } from '@core/strings';
 import type { RoomArea, RoomId, RoomStateId } from '@core/types';
-import { RIVER_OPEN, ROOMS, START_ROOM, canReach, spawnsIn, thiefSpawn, type SpawnDef } from '../world/rooms';
+import { RIVER_OPEN, ROOMS, START_ROOM, canReach, isFirstLook, onFirstLook, spawnsIn, thiefSpawn, type SpawnDef } from '../world/rooms';
 import { ALARM, Alarm, flankFor, hearsAlarm } from './alarm';
 import { AlarmMarks, hopHeight } from './alarm-view';
 import { alarmBrain, closeIn, createBrain, rallyBrain, springBrain, staggerBrain, stepBrain, type Brain } from './ai';
@@ -173,8 +173,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return ROOMS[roomId]?.area;
 	}
 
-	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number; hunts?: boolean; from?: { x: number; z: number }; thief?: Grudge } = {}): Enemy {
-		const usual = tuningFor(kind, areaOf(roomId));
+	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { health?: number; perch?: boolean; firstShot?: number; hunts?: boolean; from?: { x: number; z: number }; thief?: Grudge } = {}): Enemy {
+		const usual = { ...tuningFor(kind, areaOf(roomId)), ...(opts.health !== undefined && { health: opts.health }) };
 		// An ambusher knows where the heir is: the doors stay shut until it is beaten.
 		const tuning = opts.hunts ? { ...usual, aggro: Infinity } : usual;
 		const id = `${roomId}:${spawnId}`;
@@ -670,12 +670,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				const held = save.grudge && save.grudge.generation < save.generation ? save : undefined;
 				const spawns = room ? spawnsIn(room, stateId, danger, save.seed, held) : [];
 				const thief = thiefHere(roomId, stateId, spawns);
-				for (const s of spawns) {
+				for (const s of room && isFirstLook(room.area, danger) ? onFirstLook(room, spawns, thief) : spawns) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
 					else if (!killed.has(`${roomId}:${s.id}`)) {
 						const perch = s.perch === true && s.kind === 'caster';
-						spawn(s.kind, roomId, s.x, s.z, s.id, calm, { ...(s.id === thief && { thief: save.grudge }), ...(perch && { perch, firstShot: perchedFirstShot(perched++) + (s.holdFire ?? 0) }) });
+						spawn(s.kind, roomId, s.x, s.z, s.id, calm, { health: s.health, ...(s.id === thief && { thief: save.grudge }), ...(perch && { perch, firstShot: perchedFirstShot(perched++) + (s.holdFire ?? 0) }) });
 					}
 				}
 			});

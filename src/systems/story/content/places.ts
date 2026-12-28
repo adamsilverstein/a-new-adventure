@@ -9,8 +9,8 @@ export const PLACES: Storylet[] = [
 	{ id: 'place.danger-1', channel: 'place', when: { here: 'village', danger: 1 }, line: 'story.place.danger-1', once: true, weight: 1000 },
 	{ id: 'place.danger-2', channel: 'place', when: { here: 'village', danger: 2 }, line: 'story.place.danger-2', once: true, weight: 1000 },
 	{ id: 'place.danger-3', channel: 'place', when: { here: 'village', danger: 3 }, line: 'story.place.danger-3', once: true, weight: 1000 },
-	// The family's first sight of the boat (#724), ahead of whatever the river has done to the bank.
-	{ id: 'place.boat', channel: 'place', when: { here: 'willow-gate', boat: true }, line: 'story.place.boat', once: true, weight: 1000 },
+	// The family's first sight of the boat (#724), ahead of whatever the river has done to the bank: the last two hold whenever the boat is there, and put it first.
+	{ id: 'place.boat', channel: 'place', when: { here: 'willow-gate', boat: true, 'visited:fishers-hut': true, generation: { gte: 2 } }, line: 'story.place.boat', once: true, weight: 1000 },
 	{ id: 'place.home', channel: 'place', when: { here: 'village', lastCause: 'died' }, line: 'story.place.home', cooldown: 1 },
 	{ id: 'place.home-fire', channel: 'place', when: { here: 'village', lastCause: 'banked' }, line: 'story.place.home-fire', cooldown: 1 },
 	// Three ways to say it, drawn by seed, so each heir's death spot doesn't read the same (#212).

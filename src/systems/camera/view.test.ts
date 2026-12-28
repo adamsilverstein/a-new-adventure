@@ -2,6 +2,7 @@ import type { View } from '@core/entities';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { type CameraPose, gamePose, posePosition } from './cinematic';
+import { type Clear, OPEN } from './duel';
 import { RIG } from './framing';
 import { Viewing, viewPose } from './view';
 
@@ -81,5 +82,22 @@ describe('a view asked of the camera', () => {
 		expect(last.pitchDeg).toBeCloseTo(36, 1);
 		for (let i = 0; i < 120; i++) step(null);
 		expect(last).toBe(usual);
+	});
+
+	it("is there from the first frame where it is the room's own picture", () => {
+		const outlook: View = { pitchDeg: 28, distance: 20, lead: 0, z: 0, beside: null };
+		const viewing = new Viewing();
+		const pose = viewing.blend(gamePose({ x: 0, y: 0, z: 5 }, RIG.distance), outlook, { x: 0, z: 6 }, 844 / 390, 1 / 60, 16, OPEN);
+		expect(pose.pitchDeg).toBe(28);
+		expect(pose.distance).toBe(20);
+	});
+
+	it("looks further south for an heir the controls would cover in the room's own picture", () => {
+		const outlook: View = { pitchDeg: 28, distance: 20, lead: 0, z: 0, beside: null };
+		const heir = { x: 0, z: 6.5 };
+		const aspect = 568 / 320;
+		const feet = (clear: Clear) => onScreen(viewPose(outlook, heir, aspect, 16, clear), aspect, new Vector3(0, 0, heir.z)).y;
+		expect(feet(OPEN)).toBeLessThan(-0.44);
+		expect(feet({ ...OPEN, bottom: 0.44 })).toBeGreaterThan(-0.44);
 	});
 });

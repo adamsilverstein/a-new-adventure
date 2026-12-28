@@ -272,6 +272,8 @@ export class HeirVisual {
 		this.shieldKey = key;
 		this.shield = strapToArm(buildShield(gift.tier, gift.tier - gift.left));
 		this.shield.renderOrder = this.model.mesh.renderOrder;
+		// A blow it turns in the boat leaves it more worn, and still put away.
+		this.shield.visible = !this.seated;
 		this.model.rig.bones['LowerArm.L'].add(this.shield);
 		if (!this.over) return;
 		this.shieldOver = new Mesh(this.shield.geometry, this.over.material);

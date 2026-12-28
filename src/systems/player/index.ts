@@ -41,6 +41,8 @@ export function createPlayerSystem(): GameSystem {
 	let guarded = false;
 	/** A surprise is on its way or under way (#588), even between its waves. */
 	let surprised = false;
+	/** Rooms this heir has been in and left. */
+	const been = new Set<string>();
 
 	const root = new Group();
 	root.name = 'heir';
@@ -113,13 +115,13 @@ export function createPlayerSystem(): GameSystem {
 		return Math.hypot(v.x, v.z) > 0.2 ? v : null;
 	}
 
-	/** Nothing here is new to the family, and nothing wants the heir (#640). */
+	/** Nothing here is new to the heir, and nothing wants the heir (#640). */
 	function quiet(): boolean {
 		const { entities, kingdom } = ctx;
 		const id = entities.currentRoomId;
 		if (!id || entities.hurried || entities.foesAwake || guarded || surprised) return false;
-		// Changed for this heir, it is a new room again.
-		return kingdom.knewBefore(id) && kingdom.room(id).changedInGeneration !== kingdom.get().generation;
+		// Changed for this heir, it is a new room again, until they have been through it themselves (#752).
+		return been.has(id) || (kingdom.knewBefore(id) && kingdom.room(id).changedInGeneration !== kingdom.get().generation);
 	}
 
 	function moveBy(delta: Vec2, past = motor.dashing): void {
@@ -259,6 +261,7 @@ export function createPlayerSystem(): GameSystem {
 				motor.reset();
 				visual.reset();
 				stride.stop();
+				been.clear();
 				thrownFor = 0;
 				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
 				const save = c.kingdom.get();
@@ -289,6 +292,7 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('enemy:died', () => visual.drawOver());
 			c.bus.on('player:damaged', () => visual.drawOver());
 			c.bus.on('spell:cast', ({ direction }) => visual.onCast(direction));
+			c.bus.on('room:exited', ({ roomId }) => been.add(roomId));
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
 				guarded = surprised = false;
 				// Its shader is built for the room's lights here and not at the first blow.

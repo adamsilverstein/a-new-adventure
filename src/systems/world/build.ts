@@ -71,6 +71,12 @@ const FRAME_PROUD = 0.08;
 /** Seconds a door's seal slab takes to sink into the ground once its seal breaks. */
 const SEAL_SINK_SECONDS = 1.4;
 
+/** A wall this low doesn't stop the heir's bolts: they fly over it (#748). */
+const LOW_WALL = 1;
+
+/** What a block's collider meets: everything, but for bolts over a low wall. */
+const colliderFilter = (b: BlockDef): number => (b.kind === 'wall' && (b.h ?? 3) <= LOW_WALL ? 0xffff & ~Layer.projectile : 0xffff);
+
 /** Seconds a broken plank takes to tumble out of sight. */
 const PLANK_FALL_SECONDS = 0.8;
 
@@ -328,8 +334,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	};
 
 	/** Fixed collider. `rotation` about Y in radians. */
-	const collider = (desc: RAPIER.ColliderDesc, layer: number, x: number, y: number, z: number, rotation = 0): RAPIER.Collider => {
-		desc.setTranslation(x, y, z).setRotation(yRotation(rotation)).setCollisionGroups(groups(layer, 0xffff));
+	const collider = (desc: RAPIER.ColliderDesc, layer: number, x: number, y: number, z: number, rotation = 0, filter = 0xffff): RAPIER.Collider => {
+		desc.setTranslation(x, y, z).setRotation(yRotation(rotation)).setCollisionGroups(groups(layer, filter));
 		const c = world.createCollider(desc);
 		colliders.add(c);
 		return c;
@@ -353,7 +359,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 * A kit piece standing on a solid footprint: the piece is the visual, the
 	 * box collider stays the rule. Tall pieces carry the cutaway tag.
 	 */
-	const solidPiece = (r: Rect, h: number, piece: Group, cutaway: CutawaySide | null, name: string): Group => {
+	const solidPiece = (r: Rect, h: number, piece: Group, cutaway: CutawaySide | null, name: string, filter?: number): Group => {
 		piece.position.set(r.x, 0, r.z);
 		piece.name = name;
 		group.add(piece);
@@ -362,11 +368,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			o.name = name;
 			if (cutaway && h > 1.5) o.userData.cutaway = { side: cutaway };
 		});
-		collider(rapier.ColliderDesc.cuboid(r.w / 2, h / 2, r.d / 2), Layer.static, r.x, h / 2, r.z);
+		collider(rapier.ColliderDesc.cuboid(r.w / 2, h / 2, r.d / 2), Layer.static, r.x, h / 2, r.z, 0, filter);
 		return piece;
 	};
 	/** A block another piece draws: its collider only. */
-	const solidCollider = (r: Rect, h: number): void => void collider(rapier.ColliderDesc.cuboid(r.w / 2, h / 2, r.d / 2), Layer.static, r.x, h / 2, r.z);
+	const solidCollider = (r: Rect, h: number, filter?: number): void => void collider(rapier.ColliderDesc.cuboid(r.w / 2, h / 2, r.d / 2), Layer.static, r.x, h / 2, r.z, 0, filter);
 
 	// The river kit for a river room (#284): water, the bridge, the mill, willows and reeds over the same colliders.
 	const river = def.area === 'river' ? (env.river ?? null) : null;
@@ -481,9 +487,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'pillar':
 				if (block.id === 'well') buildWell(block);
 				// The kit bridge and mill draw their own rails and wheel: these blocks keep only their colliders.
-				else if (bridge?.drawn.has(block.id ?? '') || (millBlock && block.id === 'mill-wheel')) solidCollider(block, block.h ?? 3);
+				else if (bridge?.drawn.has(block.id ?? '') || (millBlock && block.id === 'mill-wheel')) solidCollider(block, block.h ?? 3, colliderFilter(block));
 				else if (river && block === millBlock) buildMill(river, block);
-				else solidPiece(block, block.h ?? 3, blockPiece(block), 'interior', `block:${block.id ?? block.kind}`);
+				else solidPiece(block, block.h ?? 3, blockPiece(block), 'interior', `block:${block.id ?? block.kind}`, colliderFilter(block));
 				break;
 			case 'platform':
 			case 'rubble':

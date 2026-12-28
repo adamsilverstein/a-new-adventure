@@ -1,8 +1,9 @@
 import { ICONS, pixelIcon } from '@art/ui/icons';
 import { weaveInterface } from '@art/ui/stitch';
 import type { GameContext, GameSystem } from '@core/context';
-import type { Damageable } from '@core/entities';
 import { Vector3 } from 'three';
+import type { Damageable } from '@core/entities';
+import { prefersReducedMotion } from '@core/motion';
 import { KEEP_CLEAR, keepOnScreen } from '@core/screen';
 import { t } from '@core/strings';
 import { BarkLayer } from './barks';
@@ -242,9 +243,9 @@ export function createHudSystem(): GameSystem {
 	let lastInteract = '';
 	/** Seconds the heir has stood against a bramble. */
 	let leaning = 0;
-	/** What the river's mark on the card was last measured for. */
 	/** That bramble, last frame. */
 	let leantOn: Damageable | null = null;
+	/** What the river's mark on the card was last measured for. */
 	let fitted = '';
 	/** The prompt's size, measured once per new target (and text size), to keep it on screen by a wall. */
 	let promptSize: { width: number; height: number } | null = null;
@@ -701,7 +702,7 @@ export function createHudSystem(): GameSystem {
 		const box = { left: place.x - width / 2, right: place.x + width / 2, top: place.y - height, bottom: place.y };
 		const [heir] = bodyBoxes(rect);
 		const was = promptOff && keepOnScreen({ x: targetX + promptOff.x, y: targetY + promptOff.y }, promptSize, rect, 8, { x: 0.5, y: 1 });
-		const foot = steadyCap(was, box, heir!, [...cornerRects, ...named], rect, PROMPT_CLEAR, 8, PROMPT_SLIDE * realDt);
+		const foot = steadyCap(was, box, heir!, [...cornerRects, ...named], rect, PROMPT_CLEAR, 8, prefersReducedMotion() ? Infinity : PROMPT_SLIDE * realDt);
 		promptOff = { x: foot.x - targetX, y: foot.y - targetY };
 		interactEl.style.translate = `${foot.x}px ${foot.y}px`;
 	}

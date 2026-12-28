@@ -462,9 +462,9 @@ const CAP_HEADROOM = 40;
 
 /**
  * Where the key cap goes this frame (#741): its foot centre was at `was`, and it would hang at `cap`. While the heir is
- * there it stays put, pushed along if they walk into it, and it slides back round them, `step` px at most, once they
- * are not. Picking the nearest free place anew (`capOffHeir`) hopped up to 156 px as the heir walked by. That place is
- * still where it starts, and where it goes at once when its own is no longer free of `avoid` and `screen`'s edge.
+ * there it stays put, pushed along if they walk into it. Once they are gone it slides back round them, `step` px at
+ * most (Infinity for reduced motion: one jump). It starts at `capOffHeir`'s nearest free place, and goes there at once
+ * when its own is no longer free of `avoid` and `screen`'s edge.
  */
 export function steadyCap(was: Point | null, cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[], screen: { width: number; height: number }, gap: number, edge: number, step: number): Point {
 	const [w, h] = [cap.right - cap.left, cap.bottom - cap.top];

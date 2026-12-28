@@ -89,7 +89,8 @@ test('the key never hops as the heir walks by, and keeps off them and the minima
 			g.do('clearEnemies');
 			g.ctx.time.speed = 0;
 			const door = g.ctx.entities.interactables.all().find((i) => i.id === id)!.position();
-			for (const dz of [-0.7, 0, 0.7]) {
+			// Never behind the door: no heir gets there.
+			for (const dz of [0, 0.35, 0.7]) {
 				let was: { x: number; y: number } | null = null;
 				for (let i = 0; i <= 48; i++) {
 					// Fifteen centimetres a frame would be a dash: the heir walks seven.

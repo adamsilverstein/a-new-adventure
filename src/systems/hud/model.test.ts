@@ -96,6 +96,18 @@ describe('steadyCap (#741)', () => {
 		}
 	});
 
+	it('jumps back once, with no slide, for reduced motion', () => {
+		let at = steadyCap(null, cap, heirAt(450, 350), [], screen, 4, 8, Infinity);
+		let jumps = 0;
+		for (let x = 450; x <= 800; x += 5) {
+			const next = steadyCap(at, cap, heirAt(x, 350), [], screen, 4, 8, Infinity);
+			if (Math.hypot(next.x - at.x, next.y - at.y) > 10) jumps++;
+			at = next;
+		}
+		expect(at).toEqual({ x: 615, y: 330 });
+		expect(jumps).toBe(1);
+	});
+
 	it('stays put while the heir stands there', () => {
 		const heir = heirAt(615, 350);
 		const first = steadyCap(null, cap, heir, [], screen, 4, 8, STEP);

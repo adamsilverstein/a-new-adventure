@@ -422,7 +422,9 @@ export function createWorldSystem(): GameSystem {
 		barredAt = ctx.time.elapsed;
 		const p = doorPosition(room, door);
 		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: p.x, y: 1, z: p.z } });
-		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : slammed ? heldLine : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base')), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
+		const text = t(sealed ? 'door.sealed' : slammed ? heldLine : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base'));
+		// The lines that say what may open it take longer to read.
+		ctx.bus.emit('bark:show', { id: 'door-blocked', text, speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: Math.max(2200, 60 * text.length), channel: 'bark' });
 	}
 
 	/** True while the player steers towards `door`'s wall: a knockback alone never counts. */
@@ -555,7 +557,7 @@ export function createWorldSystem(): GameSystem {
 				'tell.fallen-bridge': 'The bridge fell',
 				'tell.weir-boards': 'The boards came down',
 				'door.barred': 'Barred shut.',
-				'door.barred.camp': "A felled log bars the way. Smash up the woodcutters' camp, and they may clear it for the next heir.",
+				'door.barred.camp': "A fallen log bars the way. Smash up the woodcutters' camp, and they may clear it for the next heir.",
 				'door.barred.ferry': 'No ferryman, no ferry. Smash things at the ferry landing, and he may come back for the next heir.',
 				'door.barred.ferry.flooded': 'The river runs too high for the ferry.',
 				'gate.castle': 'The castle is still to come. For now, the road ends at this gate.',

@@ -96,7 +96,7 @@ test.describe('a barred door says why (#336)', () => {
 	// The same line from the room whose own change opens the door: it names the place, not a side (#338 review).
 	for (const [roomId, doorId, line] of [
 		['ferry-landing', 'ferry', FERRY],
-		['woodcutter-camp', 'shortcut', "A felled log bars the way. Smash up the woodcutters' camp, and they may clear it for the next heir."],
+		['woodcutter-camp', 'shortcut', "A fallen log bars the way. Smash up the woodcutters' camp, and they may clear it for the next heir."],
 	] as const) {
 		test(`the ${doorId} door from ${roomId} says what may open it`, async ({ page }) => {
 			await bootGame(page, `qa-door-${roomId}`, `room=${roomId}${RENDERER}`);

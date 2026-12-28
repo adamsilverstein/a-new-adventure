@@ -18,6 +18,7 @@ function setup({ still = false } = {}) {
 	const player = { position: new Vector3(), facing: new Vector3(), controllable: true, teleport: (p: { x: number; z: number }) => void player.position.set(p.x, 0, p.z) } as unknown as PlayerHandle;
 	entities.player = player;
 	const log: string[] = [];
+	const rings: { x: number; z: number; strength: number }[] = [];
 	let held = false;
 	bus.on('bark:show', ({ id }) => log.push(id));
 	bus.on('cinematic:request', ({ id }) => log.push(id));
@@ -26,13 +27,13 @@ function setup({ still = false } = {}) {
 		log.push(`to ${to}`);
 		walkIn(to);
 		player.position.set(at.x, 0, at.z);
-	}, () => held, () => still);
+	}, () => held, () => still, (x, z, strength) => rings.push({ x, z, strength }));
 	const walkIn = (roomId: string) => {
 		entities.currentRoomId = roomId;
 		boat.enter(roomId, null);
 	};
 	return {
-		bus, kingdom, entities, player, log, boat, walkIn,
+		bus, kingdom, entities, player, log, rings, boat, walkIn,
 		hold: (on: boolean) => (held = on),
 		/** Heir 1 has been to the hut, and this is the next. */
 		knows() {
@@ -94,10 +95,16 @@ describe('rowing', () => {
 		expect(g.log).toEqual(['boat:row']);
 		g.row(ROW.seconds / 2);
 		expect(g.boat.rowing()).toBe(true);
-		expect(g.player.lift).toBeLessThan(0);
+		// They look back at the bank they leave.
+		expect(g.player.facing.z).toBeGreaterThan(0.9);
 		g.row(ROW.seconds / 2 + 0.05);
 		expect(g.log).toEqual(['boat:row', 'to fishers-hut']);
-		expect([g.player.lift, g.boat.rowing(), g.boat.dark()]).toEqual([0, false, 0]);
+		expect([g.boat.rowing(), g.boat.dark()]).toEqual([false, 0]);
+		// Two pulls, a ring for each blade, and a softer wake.
+		const blades = g.rings.filter((r) => r.strength > ROW.soft);
+		expect(blades).toHaveLength(4);
+		expect(blades[0]!.x + blades[1]!.x).toBeCloseTo(2 * BOAT['willow-gate']!.block.x, 0);
+		expect(g.rings.length).toBeGreaterThan(8);
 		g.seat()!.interact();
 		g.row(ROW.seconds + 0.05);
 		expect(g.log.slice(2)).toEqual(['boat:row', 'to willow-gate']);

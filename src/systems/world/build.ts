@@ -1332,7 +1332,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				return riverKit.sandbar(f);
 			case 'boat':
 			case 'capsized-boat': {
-				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', seed: f.seed });
+				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', loose: block.id === BOAT_ID, seed: f.seed });
 				if (f.w > f.d) boat.rotation.y = Math.PI / 2;
 				return boat;
 			}

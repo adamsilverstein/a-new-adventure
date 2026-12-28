@@ -1,0 +1,4 @@
+/* On the river the picture has the screen to itself, but for the dark between two rooms and a menu. */
+[data-scene='row'] > :not(.world-fade, dialog) {
+	visibility: hidden;
+}

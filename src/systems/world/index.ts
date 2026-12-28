@@ -533,7 +533,7 @@ export function createWorldSystem(): GameSystem {
 			registerNoArticle(NO_ARTICLE_NAMES);
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.scene.add(reveal.group);
-			boat = createBoat(c, (to, at) => enterRoom(to, null, false, at), () => held, () => reducedMotion);
+			boat = createBoat(c, (to, at) => enterRoom(to, null, false, at), () => held, () => reducedMotion, (x, z, strength) => built?.stream?.touch(x, z, strength));
 			clippings = new Clippings(c.rng.fork('world:clippings'));
 			c.scene.add(clippings.mesh);
 			const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;

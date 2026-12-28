@@ -7,9 +7,10 @@ interface Hook {
 	cinematic: string | null;
 	events: string[];
 	hud: { interact: string | null };
+	heirVisual: { clip: string };
 	ctx: {
 		kingdom: { update(fn: (s: { generation: number; rooms: Record<string, object>; relics: object[] }) => void): void };
-		entities: { player: { position: { x: number; z: number }; lift?: number; teleport(p: object): void } };
+		entities: { player: { position: { x: number; z: number }; teleport(p: object): void } };
 	};
 	do(action: string, ...args: unknown[]): unknown;
 	step(n?: number): void;
@@ -36,9 +37,13 @@ test('Use rows the heir from the willow gate to the hut and back, and a press on
 	await expect.poll(() => game(page, (g) => g.hud.interact)).toContain('Row to the hut');
 	await page.keyboard.press('KeyE');
 	await expect.poll(() => game(page, (g) => g.cinematic)).toBe('boat:row');
+	// The oars in hand, and nothing over the picture but a menu.
+	await expect.poll(() => game(page, (g) => g.heirVisual.clip)).toBe('row');
+	await expect(page.locator('.hud-hearts, .hud-controls').first()).toBeHidden();
 	await expect.poll(() => game(page, (g) => g.currentRoom)).toBe('fishers-hut');
-	const there = await game(page, (g) => ({ z: g.ctx.entities.player.position.z, lift: g.ctx.entities.player.lift, cinematic: g.cinematic }));
-	expect(there).toMatchObject({ lift: 0, cinematic: null });
+	await expect.poll(() => game(page, (g) => g.heirVisual.clip)).toBe('idle');
+	const there = await game(page, (g) => ({ z: g.ctx.entities.player.position.z, cinematic: g.cinematic }));
+	expect(there).toMatchObject({ cinematic: null });
 	expect(there.z).toBeCloseTo(5, 0);
 
 	await game(page, (g) => g.ctx.entities.player.teleport({ x: 1.6, y: 0, z: 4.6 }));

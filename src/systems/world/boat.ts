@@ -2,7 +2,9 @@ import type { GameContext } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
 import { t } from '@core/strings';
 import type { RoomId } from '@core/types';
-import type { Object3D } from 'three';
+import { OAR, STROKE_SECONDS, oarTurn, stroke } from '@art/heir/stroke';
+import { type Object3D, Quaternion, Vector3 } from 'three';
+import './boat.css';
 import { BOAT, ROWED_PAST, type BoatEnd } from './rooms/boats';
 
 export const ROW = {
@@ -14,8 +16,16 @@ export const ROW = {
 	/** From the middle of the boat, metres: to use it, and to say what it would pass by. */
 	reach: 2.3,
 	near: 3.2,
-	/** The heir sits this much lower than they stand. */
-	sit: -0.14,
+	/** Seconds to take the oars up from the bottom of the boat. */
+	take: 0.14,
+	/** Metres from the collar of an oar to where its blade goes in. */
+	blade: 1.2,
+	/** How far the bow comes up at each pull, radians. */
+	bow: 0.07,
+	/** Seconds between the rings of the wake, how strong they are, and metres from the middle to the stern. */
+	wake: 0.3,
+	soft: 0.22,
+	stern: 1.3,
 } as const;
 
 export const BOAT_STRINGS = {
@@ -32,9 +42,25 @@ export const boatIn = (ctx: Pick<GameContext, 'kingdom'>, roomId: RoomId): BoatE
 	return end && (roomId === 'fishers-hut' || ctx.kingdom.knewBefore('fishers-hut')) ? end : null;
 };
 
+interface Oar {
+	side: number;
+	part: Object3D;
+	/** How it lies in the boat. */
+	at: Vector3;
+	lies: Quaternion;
+}
+
+const UP = new Vector3(0, 1, 0);
+const along = new Vector3();
+const spot = new Vector3();
+const turn = new Quaternion();
+
+/** How far across they are at `u` of the way, 0 to 1: slow off the bank, and on with each pull. */
+const across = (u: number) => u ** 1.25 + 0.035 * (Math.sin(4 * Math.PI * u - 2.5) + Math.sin(2.5));
+
 /** Minnow's boat (#724): Use rows the heir between the willow gate and the fisher's hut. `enter` takes them to the room; `held` is whether something shuts the doors here. */
-export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: number; z: number }) => void, held: () => boolean, still: () => boolean) {
-	let here: { roomId: RoomId; end: BoatEnd; body: Object3D | null; unregister: () => void } | null = null;
+export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: number; z: number }) => void, held: () => boolean, still: () => boolean, ring: (x: number, z: number, strength: number) => void) {
+	let here: { roomId: RoomId; end: BoatEnd; body: Object3D | null; oars: Oar[]; unregister: () => void } | null = null;
 	/** Seconds since they pushed off, or null. */
 	let rowing: number | null = null;
 	/** The river is out, or about to be. */
@@ -50,8 +76,7 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 	function arrive(): void {
 		const { to } = here!.end;
 		rowing = null;
-		const player = ctx.entities.player;
-		if (player) player.lift = 0;
+		show();
 		// The room's own way out ends the shot.
 		enter(to, BOAT[to]!.arrive);
 	}
@@ -64,10 +89,11 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 		ctx.bus.emit('fx:sound', { cue: 'door', position: { x: block.x, y: 0.5, z: block.z } });
 		if (still()) return arrive();
 		rowing = 0;
-		player.lift = ROW.sit;
+		if (ctx.overlay) ctx.overlay.dataset.scene = 'row';
 		player.teleport({ x: block.x, y: 0, z: block.z });
-		player.facing.set(row.x, 0, row.z).normalize();
-		ctx.bus.emit('cinematic:request', { id: 'boat:row', focus: { x: block.x + row.x, y: 0.4, z: block.z + row.z }, distance: 12, pitchDeg: 48, pushMs: ROW.seconds * 1000, holdMs: 400, skipAfterMs: ROW.skip });
+		// Whoever rows looks back at the bank they leave.
+		player.facing.set(0, 0, 1);
+		ctx.bus.emit('cinematic:request', { id: 'boat:row', focus: { x: block.x + row.x * 0.3, y: 0.4, z: block.z + row.z * 0.5 }, distance: 7.5, pitchDeg: 34, pushMs: 700, holdMs: ROW.seconds * 1000 - 300, skipAfterMs: ROW.skip });
 	}
 
 	function step(dt: number): void {
@@ -86,16 +112,38 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 		rowing += dt;
 		if (rowing >= ROW.seconds) return arrive();
 		// Off the bank first, then along the river.
-		const k = (rowing / ROW.seconds) ** 1.3;
+		const k = across(rowing / ROW.seconds);
 		const at = { x: block.x + row.x * k * k, z: block.z + row.z * k };
+		const yaw = Math.atan2(-row.x, -row.z) * k * k * 0.3;
+		const now = stroke((rowing / STROKE_SECONDS) % 1);
 		player.teleport({ x: at.x, y: 0, z: at.z });
-		if (here.body) {
-			here.body.position.set(at.x, Math.sin(rowing * 5) * 0.02, at.z);
-			here.body.rotation.y = Math.sin(rowing * 4) * 0.03 + Math.atan2(-row.x, -row.z) * k * k * 0.3;
+		player.facing.set(Math.sin(yaw), 0, Math.cos(yaw));
+		const { body, oars } = here;
+		if (body) {
+			body.position.set(at.x, Math.sin(rowing * 5) * 0.015, at.z);
+			body.rotation.set(ROW.bow * now.pull, yaw, 0, 'YXZ');
 		}
-		// Two strokes of the oars.
-		for (const beat of [0.3, 0.95, 1.6]) if (was < beat && rowing >= beat) ctx.bus.emit('fx:sound', { cue: 'whoosh', position: { x: at.x, y: 0, z: at.z }, strength: 0.35 });
+		const taken = Math.min(1, rowing / ROW.take);
+		const { sweep, droop } = oarTurn(now);
+		for (const { side, part, at: from, lies } of oars) {
+			along.set(side * Math.cos(sweep) * Math.cos(droop), -Math.sin(droop), Math.sin(sweep) * Math.cos(droop));
+			part.position.copy(from).lerp(spot.set(side * OAR.at[0], OAR.at[1], OAR.at[2]), taken);
+			part.quaternion.copy(lies).slerp(turn.setFromUnitVectors(UP, along), taken);
+		}
+		const lands = (x: number, z: number) => [at.x + x * Math.cos(yaw) + z * Math.sin(yaw), at.z - x * Math.sin(yaw) + z * Math.cos(yaw)] as const;
+		const passed = (every: number, first: number) => Math.floor((was - first) / every) !== Math.floor((rowing! - first) / every);
+		// A ring where each blade goes in, and the wake.
+		if (passed(STROKE_SECONDS, 0.12)) {
+			for (const side of [-1, 1]) ring(...lands(side * (OAR.at[0] + ROW.blade * Math.cos(sweep) * Math.cos(droop)), OAR.at[2] + ROW.blade * Math.sin(sweep)), 0.5);
+			ctx.bus.emit('fx:sound', { cue: 'whoosh', position: { x: at.x, y: 0, z: at.z }, strength: 0.35 });
+		}
+		if (passed(ROW.wake, 0)) ring(...lands(0, ROW.stern), ROW.soft);
 	}
+
+	/** The hearts, hints and buttons are back. */
+	const show = () => {
+		if (ctx.overlay?.dataset.scene === 'row') delete ctx.overlay.dataset.scene;
+	};
 
 	/** Only for a family that knows the way: the first heir at the hut has walked, and has Minnow's word for it. */
 	const usable = () => ctx.kingdom.knewBefore('fishers-hut');
@@ -103,7 +151,10 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 	ctx.bus.on('surprise:warned', ({ event }) => void (wave ||= event === 'ebb'));
 	for (const over of ['surprise:ended', 'surprise:called-off', 'room:exited', 'run:started'] as const) ctx.bus.on(over, () => void (wave = false));
 	ctx.bus.on('cinematic:skipped', ({ id }) => void (id === 'boat:row' && rowing !== null && arrive()));
-	ctx.bus.on('player:died', () => void (rowing = null));
+	ctx.bus.on('player:died', () => {
+		rowing = null;
+		show();
+	});
 
 	return {
 		step,
@@ -114,6 +165,7 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 			here?.unregister();
 			here = null;
 			rowing = null;
+			show();
 		},
 		/** `body`: the boat as built. */
 		enter(roomId: RoomId, body: Object3D | null): void {
@@ -131,7 +183,11 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 				enabled: () => usable() && !wave && rowing === null,
 				interact: use,
 			});
-			here = { roomId, end, body, unregister };
+			const oars = [-1, 1].flatMap((side) => {
+				const part = body?.getObjectByName(`oar:${side}`);
+				return part ? [{ side, part, at: part.position.clone(), lies: part.quaternion.clone() }] : [];
+			});
+			here = { roomId, end, body, oars, unregister };
 		},
 	};
 }

@@ -78,6 +78,9 @@ interface LiveBolt {
 	view: BoltView;
 }
 
+/** The find that gives the heir a spell. */
+const FIRST_CHARM = 'ember-charm';
+
 /**
  * magic/ (#56, #64): the family's items and what they add up to. Records every
  * `item:granted` in `kingdom.items` and `.finds` (the only writer of both),
@@ -262,7 +265,10 @@ export function createMagicSystem(): GameSystem {
 		const offers = shrineSlice(pool).offers;
 		let offer = offers[generation];
 		if (!offer) {
-			offer = shrineOffer(ctx.kingdom.get().seed, generation, stacks(), pool);
+			const save = ctx.kingdom.get();
+			// The waystone leads past the ember charm's own chest (#802), so the ring makes good a charm nobody took.
+			const charm = pool === 'forest' && save.rooms['guardian-glade']?.visited && !stacks()[FIRST_CHARM];
+			offer = charm ? FIRST_CHARM : shrineOffer(save.seed, generation, stacks(), pool);
 			offers[generation] = offer;
 		}
 		return offer;

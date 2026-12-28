@@ -48,6 +48,8 @@ for (const [light, query] of [['plain', ''], ['painted', '&air=1']] as const) te
 	await page.addInitScript(() => {
 		for (const draw of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced'] as const) WebGL2RenderingContext.prototype[draw] = () => {};
 	});
+	const broken: string[] = [];
+	page.on('console', (m) => void (m.type() === 'error' && /WebGLProgram/.test(m.text()) && broken.push(m.text().slice(0, 600))));
 	await bootGame(page, `first-entry-${light}`, `quality=0${query}`);
 	await page.waitForFunction(() => {
 		const g = window.__game as unknown as Hook;
@@ -57,5 +59,6 @@ for (const [light, query] of [['plain', ''], ['painted', '&air=1']] as const) te
 	const { rooms, built, unsure } = await everyRoom(page, ['guardian-glade', 'seal-stone', 'willow-gate', 'ruined-bridge', 'river-seal']);
 	expect(rooms).toBeGreaterThan(30);
 	expect(built).toEqual([]);
+	expect(broken).toEqual([]);
 	expect(unsure.length, unsure.join(', ')).toBeLessThan(2);
 });

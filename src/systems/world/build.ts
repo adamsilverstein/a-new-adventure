@@ -51,7 +51,7 @@ import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin, exitPinSize } from './exit-markers';
 import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
 import { INDOOR_ROOMS } from './indoors';
-import { homeLights } from './lamps';
+import { homeLights, lampPool } from './lamps';
 import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, joins, sitsOn, keepClear, nextClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, captionBox, sizeCaption, slideIn, tellIcon, type Animator } from './tells';
@@ -110,7 +110,7 @@ function doorRune(h: number, mats: WorldMaterials): Mesh {
 
 /** What the forest shows first and the village doesn't, for its shaders to be built before the heir gets there. */
 export function forestFirsts(mats: WorldMaterials): Object3D[] {
-	return [kit.bramble({ seed: 1, material: mats.brambleKit })];
+	return [kit.bramble({ seed: 1, material: mats.brambleKit }), lampPool()];
 }
 
 /** What the river shows first, for its shaders to be built before the heir gets there. */

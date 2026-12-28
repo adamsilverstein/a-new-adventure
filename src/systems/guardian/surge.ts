@@ -12,9 +12,9 @@ import type { BlockDef } from '../world/rooms';
 
 /** Seconds of it: up, down, and over. Within `TROLL.slam.stuck` (tested). */
 export const SURGE = { up: 0.35, down: 1.2, over: 1.65 } as const;
-/** Metres from the water to the crest: well over the rails, and knee-high over the deck. */
+/** Metres from the water to the crest: well over the rails, and a swell that stays under the deck. */
 const TALL = 4.3;
-const LOW = 2.1;
+const LOW = 1.35;
 /** Metres along the bridge, from behind him, at this many a second. */
 const BEHIND = 3.4;
 const SPEED = 4.6;

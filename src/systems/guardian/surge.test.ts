@@ -63,18 +63,20 @@ describe('the river breaking beside the bridge (#778)', () => {
 			for (const z of [-6, 0, 5.4, 9]) {
 				surge.start(z, great, false);
 				let top = -9;
+				let nearest = 9;
 				for (let t = 0; t < SURGE.over; t += 1 / 60) {
 					surge.frame(1 / 60);
 					if (!surge.group.visible) break;
 					for (const p of points(surge)) {
-						expect(Math.abs(p.x)).toBeGreaterThan(BRIDGE - 0.05);
+						nearest = Math.min(nearest, Math.abs(p.x));
 						top = Math.max(top, p.y);
 					}
 				}
+				expect(nearest).toBeGreaterThan(BRIDGE - 0.05);
 				if (great) expect(top).toBeGreaterThan(2);
 				else {
-					expect(top).toBeGreaterThan(0.3);
-					expect(top).toBeLessThan(1.4);
+					expect(top).toBeGreaterThan(-0.6);
+					expect(top).toBeLessThan(0.6);
 				}
 			}
 			surge.dispose();

@@ -116,8 +116,13 @@ export function createSurprisesSystem(): GameSystem {
 		return better && slice().last?.event !== other ? other : kind;
 	}
 
+	/** Whether a caster is up and near enough to shoot the heir, from across water too. */
+	const underFire = (roomId: RoomId) =>
+		foes(roomId).some((d) => d.subkind === 'caster' && d.awake?.() !== false && Math.hypot(d.position().x - here().x, d.position().z - here().z) <= SURPRISE.shot);
+
 	/** Whether a runaway may come out among whoever is left here: they are across water, or nobody has noticed the heir and nobody shoots. */
 	function unnoticed(roomId: RoomId): boolean {
+		if (underFire(roomId)) return false;
 		const left = foes(roomId);
 		return quietEnough(roomId) || (stayed >= SURPRISE.among && !ctx.entities.foesAwake && left.every((d) => d.subkind !== 'caster' && d.awake?.() === false));
 	}

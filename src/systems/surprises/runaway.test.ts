@@ -279,19 +279,21 @@ describe('a runaway', () => {
 		}
 	});
 
-	it('comes past an enemy across the water, awake or a caster, as an ambush does', () => {
+	it('comes past an enemy across the water, but not while a caster there is up and can shoot the heir', () => {
 		const roomId = 'reed-shallows';
-		for (const subkind of ['caster', 'rusher']) {
+		const [near, far] = [{ x: -6, z: 4 }, { x: -7, z: 6 }];
+		for (const [subkind, awake, from, comes] of [['rusher', true, near, true], ['caster', false, near, true], ['caster', true, near, false], ['caster', true, far, true]] as const) {
 			const g = setup();
 			g.due();
 			g.enter(roomId);
-			g.player.position.set(-8, 0, 4);
+			g.player.position.set(from.x, 0, from.z);
 			const at = { x: -4.5, y: 0, z: -7.5 };
 			expect(cutOff(ROOMS[roomId]!, 'base', g.player.position, [at])).toBe(true);
-			g.entities.foesAwake = true;
-			g.foe({ roomId, subkind, awake: () => true, position: () => at });
+			expect(Math.hypot(at.x - from.x, at.z - from.z) <= SURPRISE.shot).toBe(from === near);
+			g.entities.foesAwake = awake;
+			g.foe({ roomId, subkind, awake: () => awake, position: () => at });
 			g.run(4);
-			expect(g.log, subkind).toContain('started runaway');
+			expect(g.log.includes('started runaway'), `${subkind} ${awake} from ${from.x},${from.z}`).toBe(comes);
 		}
 	});
 });

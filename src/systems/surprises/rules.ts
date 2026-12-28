@@ -23,6 +23,8 @@ export const SURPRISE = {
 	/** Seconds in the room before a runaway comes out among enemies who haven't noticed the heir, and the metres it keeps from them where it comes out and where it dives in. */
 	among: 2,
 	clear: 3,
+	/** Metres from which an awake caster shoots at the heir, over water too (`TUNING.caster.aggro` in enemies/): no runaway comes out while one can. */
+	shot: 12,
 	dread: 1.5,
 	/** Of the dread, the part before the birds go up: the eyes have it to themselves. */
 	hush: 0.3,

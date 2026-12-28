@@ -351,7 +351,7 @@ for (const textScale of SCALES) {
 	});
 }
 
-test('L1: a line comes up at its speaker, not from the top left corner', async ({ page }) => {
+test('L1: a line comes up in its place, not from the top left corner', async ({ page }) => {
 	await boot(page, 'caps-l1', VIEWS[0]!, 1, 'keyboard', `room=ruined-bridge${process.env.PR_MEDIA ? '' : '&renderer=none'}`);
 	await page.waitForFunction(() => (window.__game as Hook).guardian?.state === 'guard');
 	await page.evaluate(() => (window.__game as Hook).step(90));
@@ -360,7 +360,7 @@ test('L1: a line comes up at its speaker, not from the top left corner', async (
 		const frames: { x: number; y: number; opacity: number }[] = [];
 		(window as unknown as { __frames: typeof frames }).__frames = frames;
 		const sample = () => {
-			for (const e of document.querySelectorAll<HTMLElement>('.hud-bark[data-anchor="world"]')) {
+			for (const e of document.querySelectorAll<HTMLElement>('.hud-bark[data-said]')) {
 				const style = getComputedStyle(e);
 				if (e.hidden || style.visibility === 'hidden') continue;
 				const r = e.getBoundingClientRect();
@@ -376,16 +376,16 @@ test('L1: a line comes up at its speaker, not from the top left corner', async (
 	if (process.env.PR_MEDIA) {
 		// Mid rise-in: the animation is held at 100 ms, where the line is half faded in.
 		await page.evaluate(() => {
-			for (const a of document.querySelector('.hud-bark[data-anchor="world"]')!.getAnimations()) {
+			for (const a of document.querySelector('.hud-bark[data-said]')!.getAnimations()) {
 				a.pause();
 				a.currentTime = 100;
 			}
 		});
 		await shoot(page, 'l1-fight-line');
-		await page.evaluate(() => document.querySelector('.hud-bark[data-anchor="world"]')!.getAnimations().forEach((a) => a.play()));
+		await page.evaluate(() => document.querySelector('.hud-bark[data-said]')!.getAnimations().forEach((a) => a.play()));
 	}
 	// Until it has risen in, however slow the frames, and a few frames more.
-	await page.waitForFunction(() => !document.querySelector('.hud-bark[data-anchor="world"]')!.getAnimations().some((a) => 'animationName' in a));
+	await page.waitForFunction(() => !document.querySelector('.hud-bark[data-said]')!.getAnimations().some((a) => 'animationName' in a));
 	await page.waitForTimeout(300);
 	const frames = await page.evaluate(() => (window as unknown as { __frames: { x: number; y: number; opacity: number }[] }).__frames);
 	expect(frames.length).toBeGreaterThan(5);

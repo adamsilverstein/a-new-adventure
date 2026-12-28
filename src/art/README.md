@@ -82,10 +82,10 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 | File | What it does |
 |---|---|
 | `moods.ts` | One `Mood` per region: sun angle, five colours from shade to sun, mist, shafts, treetops, grade. `moodFor(place, distance)` blends them by distance from the village |
-| `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion. `dimAir(amount, seconds)` takes a room's light out for a moment in a fight, on game time, down to about the ruined bridge's at 1; entering a room gives it back |
+| `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion. `dimAir(amount, seconds)` takes a room's light out for a moment in a fight, on game time, down to `NIGHT` in `moods.ts` at 1; entering a room gives it back |
 | `atmosphere.ts` | Teaches three's built-in Standard and Lambert shaders the painted light, leaf light, lamps and mist, through uniforms shared like `RIM` |
 | `post.ts` | Contact shade and sun shafts at half size, glow round anything brighter than white, tone map and grade |
-| `beyond.ts` | The sea of mist and rows of treetops past the walls |
+| `beyond.ts` | The sea of mist and rows of treetops past the walls, and the sky a low camera sees over them |
 | `sky.ts` | Draws the frame, at the level `core/quality.ts` picks: `full`, `glow` (no contact shade, and shafts in the materials instead of a pass), `plain` (no glow either, smooth light) or `off` (three's own light, straight to the canvas, in the room's own tone: `toneOf`). Steps change values, never shaders: a rebuild stops the game |
 | `fades.ts` | What a step adds or takes away comes and goes over a second (#668) |
 | `footprints.ts` | Soft round shadows for the last step, which has no others: under what stands in a room, and any figure with `userData[FOOTPRINT]`. One draw call |
@@ -95,6 +95,7 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 - **To glow, be brighter than white**: a `MeshBasicMaterial` colour times 2 or more. Only flames, lamps and glints should.
 - **Figures come first.** Mist barely touches them, enemy outlines brighten as a place gets duller (`atmInk`), and mist parts at every doorway (`atmDoors`).
 - **Without a GPU** (a renderer that names itself SwiftShader, llvmpipe or Microsoft Basic Render, as on CI) the game keeps three's own light from `applyLighting`. `?air=1` forces the light and air on in a dev or test build.
+- **Each river room has one strong light** (#639): the seal's lamps, and everywhere else a lane of moonlight across the floor, from `KEY_LIGHTS` in world/'s `wildness.ts`, with paler water where it falls. It is cold, so that the heir's warm colours stand out in it; a warm one took them. Windows of houses by the river are lit too (`lamps.ts`, from the `panes` a building names).
 - **Lamps** are room data (`RoomStateDef.lamps`), drawn by world/'s `lamps.ts`. A room has at most `MAX_GLOWS` (8) lights.
 - The painted set pieces turn all of it off (`withPlainLight`), so the family keeps its colours.
 
@@ -176,6 +177,8 @@ Outdoor floors, what grows on them and the water. Built fresh for each room and 
 | `ground.ts` | `livingGround`: the floor as one mesh of flat facets at y = 0, coloured from the field. Decals (scuffs, tell rings, exit pools) still lie on it |
 | `grass.ts` | Tufts, flowers and ferns, instanced in patches of about 9 m. Roots take the ground's colour. `grow(ms)` brings them up over several frames; `setShare` thins them, by `GRASS_SHARE` per quality step |
 | `trample.ts` | What parts and cuts the grass, where a swing has mown, and where a warning needs it gone: two small textures the grass and the floor read. Only cells still moving are stepped |
+| `shore.ts` | `layShore`: where the ground is drawn to end round water and pits, and how the bank breaks down. Only drawn: what the heir stands on or falls into stays the room's rectangles, and ground never reaches further over a drop than the heir can stand (`OVERHANG`, tested) |
+| `dressing.ts` | Stones, reeds and turf along those edges. Nothing here has a collider |
 | `wave.ts` | `waveGrass(centre, radius, strength)`: a ring running out through the grass, for whoever calls it each frame. One at a time |
 | `clippings.ts` | The pool of cut blades |
 | `stream.ts` | `streamMaterial` (current, depth steps, foam, glints, rings) and `stream(layout)`, which points it at a room: distance to the nearest edge and the current's direction, in one small map |
@@ -199,7 +202,7 @@ const piece = riverKit.water({ w: 8, d: 3, seed });   // { group, along, stones 
 | `mill({ w, d, h, burnt? })` | `{ group, wheel }`. Coursed stone and a timber frame under shingles, an overshot wheel and flume on the +z face over the race (turn `wheel.rotation.x`). Burnt: bare rafters, paddles missing |
 | `bridge({ w, d, condition, gaps?, along?, burnt? })` | The troll's bridge, deck top at y = 0. `broken` (base): missing-board gaps at `gaps` (match the room's gap blocks), stringers snapped, rails broken. `mended`: the same gaps boarded with pale new wood, rope, flower boxes. `fallen`: abutments and a metre of deck each end, the span in the river. Pair with `water({ depth: BRIDGE_WATER_DEPTH })` |
 | `deckPlank({ w, d, weak? })` | A run of deck boards; `weak` is the marked board the slam breaks (dark, sagging, pale split), its own piece so world/ can remove it on `block:break` |
-| `tollPost`, `cairn({ troll? })`, `boat({ capsized? })`, `boulder` | The toll post (three coins on the sign), a cairn or the troll's larger one with flowers (`slain`), `trollClub()` beside it, a clinker boat or a capsized one, stove in (`died`), the lobbed boulder |
+| `tollPost`, `cairn({ troll? })`, `boat({ capsized?, loose? })`, `boulder` | The toll post (three coins on the sign), a cairn or the troll's larger one with flowers (`slain`), `trollClub()` beside it, a clinker boat or a capsized one, stove in (`died`), the lobbed boulder |
 | `troll()` | `{ group, rig, outlines, pose(name, t?), height, meshes }`: Old Tollan, about 2.9 m, seven meshes on a pivot rig, built in `troll-parts.ts`, with an outline hull for each in `outlines`. Poses `idle`, `heave` (club over head), `slam`, `stuck`, `lob`, `sweep`, `sit` (the yield, club dropped), `fall`; `t` eases from idle for wind-ups. guardian/ keeps the outline, tell ring and flash |
 | `reedCaster()` | `{ group, orb }`: the river caster in a reed cloak, one mesh; `orb` is where enemies/ grows its charging orb |
 

@@ -482,14 +482,17 @@ describe('a guardian that falls after the heir (#659)', () => {
 		expect(s.kingdom.get().inheritedChest.note!.short).not.toContain('Bramblejaw');
 	});
 
-	it('still names the ambusher that felled this heir, who stays with the cape and coins (#715)', () => {
+	it.each([
+		['who stays with the cape and coins (#715)', 'sunken-path', 'danger-stayed'],
+		['and leaves both with the rusher that lives there (#725)', 'mushroom-ring', 'ring-rusher-1'],
+	])('still names the ambusher that felled this heir, %s', (_, roomId, spawnId) => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });
-		s.bus.emit('room:entered', { roomId: 'sunken-path', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
-		const id = 'sunken-path:danger-wave-1-1';
+		s.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		const id = `${roomId}:danger-wave-1-1`;
 		s.entities.damageables.add({ id, kind: 'enemy', subkind: 'weak-rusher' } as never);
 		s.run.pouch = 7;
-		s.bus.emit('player:died', { ...died('sunken-path'), sourceId: id });
+		s.bus.emit('player:died', { ...died(roomId), sourceId: id });
 		// As loot/ does on the same event.
 		s.kingdom.update((k) => void (k.grudge!.relicId = 'relic-1'));
 		s.run.pouch = 0;
@@ -499,7 +502,7 @@ describe('a guardian that falls after the heir (#659)', () => {
 		slayStag(s);
 		s.step(HANDOFF_DELAY_S);
 		const { grudge, inheritedChest, history } = s.kingdom.get();
-		expect(grudge).toMatchObject({ name, kind: 'rusher', roomId: 'sunken-path', spawnId: 'danger-stayed', generation: 1, relicId: 'relic-1' });
+		expect(grudge).toMatchObject({ name, kind: 'rusher', roomId, spawnId, generation: 1, relicId: 'relic-1' });
 		expect(inheritedChest.note!.short).toContain(name);
 		expect(first).toContain(name);
 		expect(history[0]!.letter).toContain(name);
@@ -725,5 +728,44 @@ describe('the run across a reload (#392)', () => {
 		fall(s);
 		expect(lastRun(s).banked).toBe(1);
 		expect(lastRun(s).ms).toBeLessThan(1_200);
+	});
+});
+
+describe('the letter of an heir robbed by their killer (#638)', () => {
+	/** Felled by the ring's own rusher with `pouch` coins, and `left` in the pile that loot/ makes of them, at once or `late`. */
+	const fall = (pouch: number, left: number, late = false) => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		const id = 'mushroom-ring:ring-rusher-1';
+		s.entities.damageables.add({ id, kind: 'enemy', subkind: 'rusher' } as never);
+		s.run.pouch = pouch;
+		s.bus.emit('player:died', { ...died('mushroom-ring'), sourceId: id });
+		s.run.pouch = 0;
+		if (late) s.step(HANDOFF_DELAY_S / 2);
+		if (left) {
+			// As loot/ does: the killer gets the pile, and the kingdom is saved before it is told.
+			s.kingdom.update((k) => void (k.grudge!.relicId = 'relic-1'));
+			s.kingdom.save();
+			s.bus.emit('relic:dropped', { relicId: 'relic-1', roomId: 'mushroom-ring', position: { x: 0, y: 0, z: 0 }, coins: left });
+		}
+		return s;
+	};
+	const letter = (s: ReturnType<typeof setup>) => s.kingdom.get().history[0]!.letter!;
+
+	it('speaks of coins only when there were some', () => {
+		expect(letter(fall(0, 0))).toContain('took my cape. Bring it home.');
+		expect(letter(fall(7, 7))).toContain('took my cape and my coins.');
+	});
+
+	it.each([['loose ones', false], ['a late kill\'s', true]])('speaks of coins the pouch didn\'t hold: %s', (_, late) => {
+		const s = fall(0, 3, late);
+		expect(letter(s)).toBe(letter(fall(7, 7)));
+		expect(s.kingdom.get().grudge).toMatchObject({ relicId: 'relic-1' });
+		// Still true after a reload before the handoff, and in the chest.
+		s.step(DT);
+		const next = setup(s.storage);
+		next.bus.emit('game:ready', { seed: 5 });
+		expect(next.kingdom.get().history[0]).toMatchObject({ letter: letter(s), coinsLost: 3 });
+		expect(next.kingdom.get().inheritedChest.note!.text).toBe(letter(s));
 	});
 });

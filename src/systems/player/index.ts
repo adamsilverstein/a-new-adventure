@@ -75,6 +75,9 @@ export function createPlayerSystem(): GameSystem {
 		get dashCharges() {
 			return motor.dashCharges;
 		},
+		get thrown() {
+			return motor.thrown;
+		},
 		teleport(to: Vec3) {
 			root.position.set(to.x, 0, to.z);
 			prev.copy(root.position);
@@ -129,8 +132,11 @@ export function createPlayerSystem(): GameSystem {
 		controller.computeColliderMovement(collider, { x: delta.x, y: 0, z: delta.z }, ctx.physics.rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, solid));
 		const m = controller.computedMovement();
 		const t = collider.translation();
-		collider.setTranslation({ x: t.x + m.x, y: BODY_CENTRE + FLOAT, z: t.z + m.z });
-		root.position.set(t.x + m.x, 0, t.z + m.z);
+		let to = { x: t.x + m.x, z: t.z + m.z };
+		// Not a fallen heir: no door takes them, and `reach` has already found where they can lie.
+		if (motor.thrown && handle.controllable) to = ctx.entities.stopAtDoors?.(t, to) ?? to;
+		collider.setTranslation({ x: to.x, y: BODY_CENTRE + FLOAT, z: to.z });
+		root.position.set(to.x, 0, to.z);
 	}
 
 	function swing(s: Swing, heldSwing: boolean): void {
@@ -296,7 +302,7 @@ export function createPlayerSystem(): GameSystem {
 			for (const e of ['surprise:warned', 'surprise:started'] as const) c.bus.on(e, () => (surprised = true));
 			for (const e of ['surprise:called-off', 'surprise:ended'] as const) c.bus.on(e, () => (surprised = false));
 
-			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it.
+			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it, and one ending ':row' sits them at the oars.
 			c.bus.on('cinematic:started', ({ id }) => {
 				cinematic = id;
 				motor.reset();
@@ -304,11 +310,12 @@ export function createPlayerSystem(): GameSystem {
 				handle.velocity.set(0, 0, 0);
 				handle.dashing = false;
 				visual.kneeling = id.endsWith(':kneel');
+				visual.rowing = id.endsWith(':row');
 			});
 			c.bus.on('cinematic:ended', ({ id }) => {
 				if (cinematic !== id) return;
 				cinematic = null;
-				visual.kneeling = false;
+				visual.kneeling = visual.rowing = false;
 			});
 			// hud/ shows the card on generation:started and ends it with intro:finished, or at once with ?skipIntro=1 (as in touch/).
 			c.bus.on('generation:started', () => (card = !c.options.skipIntro));
@@ -316,7 +323,7 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('run:continue', () => (card = false));
 			c.bus.on('kingdom:reset', () => {
 				cinematic = null;
-				visual.kneeling = false;
+				visual.kneeling = visual.rowing = false;
 			});
 
 			c.debug.expose('player', () => ({
@@ -421,6 +428,7 @@ export function createPlayerSystem(): GameSystem {
 			offset.y += lift;
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.behindFigure = handle.behindFigure ?? false;
+			visual.pace = ctx.time.speed;
 			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop, stride.amount);
 			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).
 			visual.setScreenRoll(uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset)));

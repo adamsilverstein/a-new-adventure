@@ -6,8 +6,8 @@ import { groups, Layer } from '@core/physics';
 import type { Grudge } from '@core/kingdom';
 import type { Rng } from '@core/rng';
 import { registerStrings } from '@core/strings';
-import type { RoomArea, RoomId } from '@core/types';
-import { RIVER_OPEN, ROOMS, START_ROOM, spawnsIn, thiefSpawn, type SpawnDef } from '../world/rooms';
+import type { RoomArea, RoomId, RoomStateId } from '@core/types';
+import { RIVER_OPEN, ROOMS, START_ROOM, canReach, spawnsIn, thiefSpawn, type SpawnDef } from '../world/rooms';
 import { ALARM, Alarm, flankFor, hearsAlarm } from './alarm';
 import { AlarmMarks, hopHeight } from './alarm-view';
 import { alarmBrain, closeIn, createBrain, rallyBrain, springBrain, staggerBrain, stepBrain, type Brain } from './ai';
@@ -254,12 +254,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	 * The spawn here that has a fallen heir's cape (#638), if any. When its own is gone another of its kind takes over;
 	 * when there is none the grudge is over, and loot/ sets the coins down where the heir fell.
 	 */
-	function thiefHere(roomId: RoomId, spawns: readonly SpawnDef[]): string | null {
+	function thiefHere(roomId: RoomId, stateId: RoomStateId, spawns: readonly SpawnDef[]): string | null {
 		const save = ctx.kingdom.get();
 		const grudge = save.grudge;
 		// Not for the heir who fell to it: they are dead, or it is a room looked at behind the title.
 		if (!grudge || grudge.roomId !== roomId || grudge.generation >= save.generation) return null;
-		const who = thiefSpawn(grudge, spawns.filter((s) => !killed.has(`${roomId}:${s.id}`)));
+		const who = thiefSpawn(grudge, spawns.filter((s) => !killed.has(`${roomId}:${s.id}`)), canReach(ROOMS[roomId]!, stateId));
 		if (who?.id === grudge.spawnId) return who.id;
 		ctx.kingdom.update((s) => {
 			if (who) s.grudge!.spawnId = who.id;
@@ -669,7 +669,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				// Not for the heir it felled, as in `thiefHere`.
 				const held = save.grudge && save.grudge.generation < save.generation ? save : undefined;
 				const spawns = room ? spawnsIn(room, stateId, danger, save.seed, held) : [];
-				const thief = thiefHere(roomId, spawns);
+				const thief = thiefHere(roomId, stateId, spawns);
 				for (const s of spawns) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);

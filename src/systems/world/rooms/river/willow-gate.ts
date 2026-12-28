@@ -30,7 +30,7 @@ const base: RoomStateDef = {
 		{ id: 'gate-pot-3', kind: 'pot', x: -4.2, z: 4.9, loot: 2 },
 		{ id: 'bank-crate', kind: 'crate', x: 6, z: -3, loot: 3 },
 	],
-	spawns: [{ id: 'bank-rusher', kind: 'rusher', x: 2.5, z: -2.5 }],
+	spawns: [{ id: 'bank-rusher', kind: 'rusher', x: 2.9, z: -2.5 }],
 	blockedDoors: ['ferry'],
 };
 

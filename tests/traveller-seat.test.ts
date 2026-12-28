@@ -52,7 +52,8 @@ function enter(room: Room, id: string, stateId: RoomStateId, seed: number) {
 	const debug = new Debug();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'seat', seed);
 	// Without physics of its own: what is measured is the room before they came.
-	createSurprisesSystem().init({ scene, physics: null, bus, entities, debug, options: {}, kingdom, time: { speed: 1 }, overlay: null } as unknown as GameContext);
+	const system = createSurprisesSystem();
+	system.init({ scene, physics: null, bus, entities, debug, options: {}, kingdom, time: { speed: 1 }, overlay: null } as unknown as GameContext);
 	const page: { __game?: { do(action: string): unknown } } = {};
 	debug.install(page, {});
 	entities.currentRoomId = id;
@@ -62,7 +63,12 @@ function enter(room: Room, id: string, stateId: RoomStateId, seed: number) {
 	return {
 		kingdom, room, def: ROOMS[id]!, scene, here,
 		seat: () => (page.__game!.do('seatTraveller'), here()),
-		walkIn: () => (bus.emit('room:entered', { roomId: id, stateId, fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } }), here()),
+		walkIn: () => {
+			bus.emit('room:entered', { roomId: id, stateId, fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			// Their place is looked for a little in each step.
+			for (let i = 0; i < 2000 && !here(); i++) system.update!(0);
+			return here();
+		},
 	};
 }
 

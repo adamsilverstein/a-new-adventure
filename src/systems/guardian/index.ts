@@ -1,8 +1,9 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { Mesh } from 'three';
+import { Mesh, Vector3 } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, HitInfo } from '@core/entities';
 import type { GuardianMemory } from '@core/kingdom';
+import { clearNow } from '@core/in-the-clear';
 import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
@@ -35,7 +36,7 @@ import { GIFT_BEATS, giftAt } from './gift';
 import { createScenery, type Scenery } from './scenery';
 import { createTitle, type Title } from './title';
 import { fixed, hidden, huntDue, huntFloor, startHunt } from './hunt';
-import { inTheClear, SHOWS } from './hunt-view';
+import { SHOWS } from './hunt-view';
 import { dimAir } from '@art/look/air';
 import { waveGrass } from '@art/kit/living/wave';
 import { prefersReducedMotion } from '@core/motion';
@@ -615,6 +616,26 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		g.solid = null;
 	}
 
+	/** Where the rings of its next blow show, and circles along the strip of a charge, for `entities.warnings`. */
+	function warnings(): { x: number; z: number; r: number }[] {
+		if (!guardian) return [];
+		const { rings, lane } = guardian.view;
+		const out = rings.filter((o) => o.visible).map((o) => {
+			const at = o.getWorldPosition(new Vector3());
+			return { x: at.x, z: at.z, r: o.getWorldScale(new Vector3()).x };
+		});
+		if (lane?.visible) {
+			const { x: wide, z: long } = lane.getWorldScale(new Vector3());
+			// Not while it is drawn at no size, to have its shader ready.
+			const n = wide > 0.1 ? Math.ceil((long / wide) * 2) : 0;
+			for (let i = 0; i <= n && n; i++) {
+				const at = lane.localToWorld(new Vector3(0, 0, i / n));
+				out.push({ x: at.x, z: at.z, r: wide / 2 });
+			}
+		}
+		return out;
+	}
+
 	function removeGuardian(): void {
 		if (!guardian) return;
 		guardian.unregisterTalk?.();
@@ -986,6 +1007,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			still?.addEventListener('change', settle);
 			offMotion = () => still?.removeEventListener('change', settle);
 			ctx = c;
+			ctx.entities.warnings = warnings;
 			rng = c.rng.fork('guardian');
 			registerStrings({
 				'prompt.break-seal': 'Break the seal',
@@ -1218,7 +1240,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			watchGift(g, heir);
 			if (b.state === 'kneel' && b.kneelTime >= KNEEL_GRACE) register(g);
 			// Handing its gift over, it stands where it is, turned to the heir.
-			if (gift?.g !== g && !entrance) for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena, () => typeof document === 'undefined' || SHOWS.every((s) => inTheClear(ctx.camera, ctx.overlay, b.x + b.fx * s.ahead, s.y, b.z + b.fz * s.ahead, s.room)))) act(g, action);
+			if (gift?.g !== g && !entrance) for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena, () => {
+				if (typeof document === 'undefined') return true;
+				const clear = clearNow(ctx.camera, ctx.overlay);
+				return SHOWS.every((s) => clear(b.x + b.fx * s.ahead, s.y, b.z + b.fz * s.ahead, s.room));
+			})) act(g, action);
 			keepOffHeir(b, heir, arena, dt);
 			g.solid?.setTranslation({ x: b.x, y: SOLID_HEIGHT / 2, z: b.z });
 		},
@@ -1260,6 +1286,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		},
 		dispose() {
 			clear();
+			ctx.entities.warnings = null;
 			title?.dispose();
 			offMotion();
 		},

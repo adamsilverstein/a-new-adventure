@@ -1,7 +1,7 @@
 import { type HouseLights, kit, lanternAt, lanternGlass, torchFlame } from '@art/kit/index';
 import type { Pane } from '@art/kit/buildings/shapes';
 import { ATMOSPHERE } from '@art/look/atmosphere';
-import { airTime, FLAME, type Glow, LAMP } from '@art/look/air';
+import { airHour, airTime, FLAME, type Glow, LAMP } from '@art/look/air';
 import { AdditiveBlending, Color, CylinderGeometry, Float32BufferAttribute, Group, type Material, Matrix4, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, RingGeometry, Vector3 } from 'three';
 import { nextProject, projectStep } from '@core/village';
 import { namedPiece } from './block-names';
@@ -91,7 +91,7 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, g
 	}
 
 	// Dusk falls at the river, so whoever lives there has a lamp lit, until fire or flood drives them out.
-	if (built && def.area === 'river' && state.tell?.kind !== 'scorched' && state.tell?.kind !== 'flooded') {
+	if (built && (def.area === 'river' || (def.area === 'village' && airHour().lamps)) && state.tell?.kind !== 'scorched' && state.tell?.kind !== 'flooded') {
 		built.updateMatrixWorld(true);
 		built.traverse((o) => {
 			const panes = o.userData.panes as Pane[] | undefined;

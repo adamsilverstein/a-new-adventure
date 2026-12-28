@@ -56,6 +56,9 @@ const state: State = { room: null, from: start, to: start, now: start, t: 1, sti
 let moved = true;
 let raining = false;
 export const airRains = (): boolean => raining;
+const asked = (key: string): string | null => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(key));
+/** The hour of this heir's life. */
+export const airHour = (): Hour => HOURS[(asked('hour') ?? 'day') as keyof typeof HOURS] ?? HOURS.day;
 
 /** How dark the room has been made, 0 to 1, and where that is going. */
 const dim = { from: 0, to: 0, now: 0, t: 1, seconds: 1 };
@@ -63,10 +66,9 @@ const dim = { from: 0, to: 0, now: 0, t: 1, seconds: 1 };
 /** Walk into a room: its light eases in from the last room's, or is there at once at the start of a run. */
 export function enterAir(room: AirRoom, atOnce = false): void {
 	state.from = state.now;
-	const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
-	const hour: Hour = HOURS[(asked?.get('hour') ?? 'day') as keyof typeof HOURS] ?? HOURS.day;
+	const hour = airHour();
 	raining = room.place !== 'indoors' && !!hour.rain;
-	state.to = room.place === 'indoors' ? moodFor(room.place, room.distance) : underHour(moodFor(room.place, room.distance), hour, Number(asked?.get('lean') ?? 1));
+	state.to = room.place === 'indoors' ? moodFor(room.place, room.distance) : underHour(moodFor(room.place, room.distance), hour, Number(asked('lean') ?? 1));
 	state.t = atOnce || state.still || !state.room ? 1 : 0;
 	state.room = room;
 	// `from` is what is on screen, so a room left dark eases into the next one.
@@ -163,6 +165,7 @@ export function stepAir(scene: Scene, dt: number): boolean {
 	u.atmRim.value.copy(m.rim).multiplyScalar(m.rimStrength);
 	u.atmKeep.value = 1 / m.saturation;
 	u.atmFooting.value = m.footing;
+	u.atmWet.value = raining ? 1 : 0;
 	u.atmInk.value = 1 + (1 - m.saturation) * 1.4;
 	// The duller the place, the brighter and wider the heir's own edge.
 	RIM.rimStrength.value = 1.2 + (1 - m.saturation) * 3.2;

@@ -5,7 +5,7 @@ import { lumpy, Parts } from '../parts';
 import { raiseHouse } from './house';
 import { courses } from './masonry';
 import { gableRoof } from './roof';
-import { batten, beam, cutout, type Face, flush, jig, on, pick, sleeve, Soup, type V3, wrap } from './shapes';
+import { batten, beam, cutout, type Face, flush, jig, on, pick, sleeve, Soup, type V3, wrap, type Pane } from './shapes';
 
 /** The family's neighbours: an inn under slate, a thatched cottage, a smithy with a lean-to. */
 export type Neighbour = 'inn' | 'cottage' | 'smithy';
@@ -18,8 +18,10 @@ const SHINGLE = [0x7a6a56, 0x6c5d4b, 0x887660, 0x75705a];
 /** A neighbour's house, filling its block like `house` and told apart by its roof. */
 export function neighbour({ kind, ...f }: Footprint & { kind: Neighbour }): Group {
 	const p = new Parts(f.seed ?? 1);
-	const apart = { inn, cottage, smithy }[kind](p, f);
+	const panes: Pane[] = [];
+	const apart = { inn, cottage, smithy }[kind](p, f, panes);
 	const g = wrap(`kit:${kind}`, p);
+	g.userData.panes = panes;
 	if (apart) {
 		apart.userData.cutawayWithParent = true;
 		g.children[0]!.add(apart);
@@ -35,7 +37,7 @@ interface Slope {
 }
 
 /** A gabled window standing out of the roof's front slope at `x`, its face at `z`. */
-function dormer(p: Parts, { eave, rise, half }: Slope, x: number, z: number, colours: readonly number[]): void {
+function dormer(p: Parts, { eave, rise, half }: Slope, x: number, z: number, colours: readonly number[]): Pane {
 	const { rng } = p;
 	const at = (y: number) => half * (1 - (y - eave) / rise);
 	const base = eave + rise * (1 - z / half) - 0.12;
@@ -70,16 +72,18 @@ function dormer(p: Parts, { eave, rise, half }: Slope, x: number, z: number, col
 		on(p, f, batten(rng, 0.1, Math.hypot(run, run * slope), 0.07, 0.006), { color: PALETTE.timberDark, top: PALETTE.timber, at: [x + (s * run) / 2, peak - (run * slope) / 2 - 0.08, 0.13], rz: s * Math.atan2(run, run * slope) });
 	}
 	on(p, f, batten(rng, 0.84, 0.09, 0.13, 0.008), { color: PALETTE.timber, top: 0x9a6a3e, at: [x, wy - 0.31, 0] });
+	return { x, y: wy, z: z + 0.036, w: 0.56, h: 0.5 };
 }
 
 /** Steep slate, two lit dormers, a stone ground floor and a mug on a hanging sign. */
-function inn(p: Parts, f: Footprint): void {
+function inn(p: Parts, f: Footprint, panes: Pane[]): void {
 	const pitch = 0.5;
-	const { doorAt } = raiseHouse(p, f, { style: 'tile', tiles: SLATE, ridge: 0x8c98a4, deck: 0x2a2e34, mossy: 0.03, tile: [0.72, 0.66], pitch, plaster: 0xf0dcb4, shutter: 0x4a6f8c, stone: true, chimney: [-f.w * 0.36, -0.5, 1.25] });
+	const { doorAt, panes: low } = raiseHouse(p, f, { style: 'tile', tiles: SLATE, ridge: 0x8c98a4, deck: 0x2a2e34, mossy: 0.03, tile: [0.72, 0.66], pitch, plaster: 0xf0dcb4, shutter: 0x4a6f8c, stone: true, chimney: [-f.w * 0.36, -0.5, 1.25] });
 	const { rng } = p;
 	const half = f.d / 2 + 0.35;
 	const slope = { eave: f.h - 0.1, rise: half * 2 * pitch, half };
-	for (const s of [-1, 1]) dormer(p, slope, s * f.w * 0.2 + 0.25, half * 0.64, DORMER_SLATE);
+	panes.push(...low);
+	for (const s of [-1, 1]) panes.push(dormer(p, slope, s * f.w * 0.2 + 0.25, half * 0.64, DORMER_SLATE));
 	const front: Face = { yaw: 0, out: f.d / 2 };
 	const x = doorAt + 1.12;
 	const y = f.h - 0.72;
@@ -93,11 +97,12 @@ function inn(p: Parts, f: Footprint): void {
 }
 
 /** Low thatch, and a stork that nests on the wide chimney at its end. Returns the nest, a mesh of its own: it stands up into the heir's yard, and fades without the house (#631). */
-function cottage(house: Parts, f: Footprint): Mesh {
+function cottage(house: Parts, f: Footprint, panes: Pane[]): Mesh {
 	const x = f.w * 0.28;
 	const z = -f.d * 0.1;
 	const pitch = 0.45;
-	raiseHouse(house, f, { style: 'thatch', pitch, shutter: 0x9a4f3c, chimney: [x, z, 1.25], pots: false });
+	const { panes: low } = raiseHouse(house, f, { style: 'thatch', pitch, shutter: 0x9a4f3c, chimney: [x, z, 1.25], pots: false });
+	panes.push(...low);
 	const p = new Parts((f.seed ?? 1) + 1);
 	const { rng } = p;
 	const top = f.h - 0.1 + (f.d + 0.9) * pitch + 0.66;
@@ -119,12 +124,13 @@ function cottage(house: Parts, f: Footprint): Mesh {
 
 /** A tiled house with a low plank workshop against it, under silver shingles, at its west end: the camera never
  * looks at it from further west, so the tall roof doesn't lean over whoever is behind the low one. */
-function smithy(p: Parts, f: Footprint): void {
+function smithy(p: Parts, f: Footprint, panes: Pane[]): void {
 	const { rng } = p;
 	const wing = f.w * 0.38;
 	const main = f.w - wing;
 	p.origin = [wing / 2, 0, 0];
-	raiseHouse(p, { ...f, w: main }, { style: 'tile', tiles: [0xa8462e, 0x8f3a26, 0xb5563a], pitch: 0.5, shutter: 0x4f7a58, chimney: [f.w * 0.28 - wing / 2, -f.d * 0.1, 1.3], joined: true });
+	const { panes: low } = raiseHouse(p, { ...f, w: main }, { style: 'tile', tiles: [0xa8462e, 0x8f3a26, 0xb5563a], pitch: 0.5, shutter: 0x4f7a58, chimney: [f.w * 0.28 - wing / 2, -f.d * 0.1, 1.3], joined: true });
+	panes.push(...low.map((o) => ({ ...o, x: o.x + wing / 2 })));
 	p.origin = [-main / 2, 0, 0];
 	const h = f.h * 0.68;
 	const foot = 0.4;

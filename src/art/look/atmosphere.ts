@@ -125,6 +125,8 @@ export const ATMOSPHERE = {
 	atmInkWide: { value: new Vector2() },
 	/** Light on enemies' legs and feet, which have no outline: under 1 where the ground is pale, over 1 where it is dark. */
 	atmFooting: { value: 1 },
+	/** Rain lies on the ground, 0 or 1. */
+	atmWet: { value: 0 },
 	/** Saturation graded in the material, for the rungs without post passes. Below 0 is off. */
 	atmSaturation: { value: -1 },
 	/** 1 while drawing for the post passes, 0 straight to the screen. */
@@ -291,6 +293,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	uniform float atmKeep;
 	uniform float atmInk;
 	uniform float atmFooting;
+	uniform float atmWet;
 	uniform float atmPost;
 	uniform vec3 atmMistLow;
 	uniform vec3 atmMistHigh;
@@ -386,6 +389,14 @@ if ( atmOn > 0.5 ) {
 	vec3 atmWarm = mix( atmBase, vec3( dot( atmBase, vec3( 0.3, 0.59, 0.11 ) ) + 0.04 ), 0.6 );
 	reflectedLight.directDiffuse = atmBase * atmLight + atmWarm * atmFire + atmVeil * ( 1.0 - clamp( atmL * 1.4, 0.0, 1.0 ) );
 	reflectedLight.indirectDiffuse = vec3( 0.0 );
+	#ifndef ATM_FIGURE
+		if ( atmWet > 0.0 && vAtmWorld.y < 0.1 && atmN.y > 0.7 ) {
+			// Bare earth and paving darken and give back the sky in puddles; grass only darkens a little.
+			float atmBare = smoothstep( -0.01, 0.04, atmBase.r - atmBase.g );
+			float atmPool = smoothstep( 0.53, 0.6, texture2D( atmNoise, vAtmWorld.xz / 13.0 ).r );
+			reflectedLight.directDiffuse = reflectedLight.directDiffuse * mix( 0.96, 0.8, atmBare ) + atmMistHigh * atmBare * mix( 0.05, 0.34, atmPool );
+		}
+	#endif
 	reflectedLight.directSpecular *= mix( 0.25, 0.8, atmOpen );
 	#ifdef ATM_RIM
 		float atmFace = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );

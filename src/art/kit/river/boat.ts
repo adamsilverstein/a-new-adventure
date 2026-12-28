@@ -47,20 +47,24 @@ function addPosts(p: Parts, rise: number): void {
 	p.add(new BoxGeometry(0.08, 0.1, 2.5), { color: PALETTE.timberDark, at: [0, -0.1, 0] });
 }
 
+/** Metres from the middle of an oar's shaft to its collar, where it lies in the rowlock. */
+const COLLAR = 0.3;
+
 function addOar(p: Parts, at: Point, rot: Point): void {
 	const shaft = new CylinderGeometry(0.022, 0.026, 1.5, 5);
 	const blade = new BoxGeometry(0.15, 0.5, 0.025);
 	const grip = lashing(0.036, 0.16);
 	blade.translate(0, 0.95, 0);
-	grip.translate(0, -0.3, 0);
+	grip.translate(0, -COLLAR, 0);
 	for (const [g, color, top] of [[shaft, 0x8a6a48, RIVER.deckTop], [blade, RIVER.deck, RIVER.newDeck], [grip, 0x5a3a22, 0x5a3a22]] as const) p.add(g, { color, top, at, rot });
 }
 
 /**
  * A small rowing boat, 3 m long along z: lapped strakes on bent ribs, thwarts, oars and a coil of
- * line. `capsized` turns it over, half sunk, with a plank stove in (a `died` state).
+ * line. `capsized` turns it over, half sunk, with a plank stove in (a `died` state). `loose` has its
+ * oars as parts of their own, `oar:-1` and `oar:1`, turning about their collars, to be rowed with.
  */
-export function boat({ capsized = false, seed = 1 }: { capsized?: boolean; seed?: number } = {}): Group {
+export function boat({ capsized = false, loose = false, seed = 1 }: { capsized?: boolean; loose?: boolean; seed?: number } = {}): Group {
 	const p = parts(seed);
 	const at = (i: number) => (i / STATIONS) * 2 - 1;
 	if (capsized) {
@@ -118,8 +122,20 @@ export function boat({ capsized = false, seed = 1 }: { capsized?: boolean; seed?
 	}
 	// Rowlocks, oars laid in, and the painter coiled in the bow.
 	for (const sx of [-1, 1]) for (const dz of [-0.05, 0.05]) p.add(new CylinderGeometry(0.016, 0.02, 0.13, 4), { color: PALETTE.iron, at: [sx * 0.56, 0.42, 0.22 + dz] });
-	addOar(p, [-0.2, 0.3, -0.25], [Math.PI / 2, 0.1, 0]);
-	addOar(p, [0.2, 0.3, -0.2], [Math.PI / 2, -0.08, 0]);
+	const laid = [[-1, [-0.2, 0.3, -0.25], [Math.PI / 2, 0.1, 0]], [1, [0.2, 0.3, -0.2], [Math.PI / 2, -0.08, 0]]] as const;
+	if (!loose) for (const [, at, rot] of laid) addOar(p, [...at], [...rot]);
 	for (let i = 0; i < 2; i++) p.add(new TorusGeometry(0.13 - i * 0.03, 0.026, 4, 8), { color: 0x9a7a4a, top: RIVER.rope, at: [0.02, 0.15 + i * 0.045, 0.98], rot: [Math.PI / 2, 0, i * 0.4] });
-	return wrap('kit:boat', p);
+	const g = wrap('kit:boat', p);
+	if (loose)
+		for (const [side, at, rot] of laid) {
+			const one = parts(seed + side);
+			addOar(one, [0, COLLAR, 0], [0, 0, 0]);
+			const oar = wrap(`oar:${side}`, one);
+			oar.rotation.set(rot[0], rot[1], rot[2], 'YXZ');
+			oar.position.set(0, -COLLAR, 0).applyEuler(oar.rotation).add({ x: at[0], y: at[1], z: at[2] });
+			// Stout enough to be seen from where the camera is.
+			oar.scale.set(1.5, 1, 1.5);
+			g.add(oar);
+		}
+	return g;
 }

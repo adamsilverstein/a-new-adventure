@@ -28,7 +28,7 @@ flowchart LR
 | `material(key, options?)`, `materials.<name>` | Shared, cached, flat-shaded materials. Never mutate one; clone it | world/, enemies/, loot/, story/ |
 | `gradient(geometry, bottom, top)` | Bakes a soft vertical gradient into vertex colours; draw with `materials.vertex` | kit pieces |
 | `createLights(scene)`, `applyLighting(scene, area)`, `LIGHTING` | Named lights (`sun`, `sky`) and per-area presets (`village`, `forest`) for sun, sky fill, background, fog and the heir rim | `core/renderer.ts`, world/ on area change |
-| `@art/look/index`: `createSetPiecePainter(renderer)` | The painted set-piece look (D41, option A): `card(look, generation, aspect)` draws the heir's painted portrait, `hearth(fire, share, aspect)` draws the fireside where an old heir hands on a shield (`look/hearth.ts`, #589), `scene(scene, camera)` draws a frame through the 64-colour painted palette. Load it with a dynamic `import()` so it stays out of the first load | `core/setpiece.ts` (the generation card and the chest close-up) |
+| `@art/look/index`: `createSetPiecePainter(renderer)` | The painted set-piece look (D41, option A): `card(look, generation, aspect)` draws the heir's painted portrait, from hair to thigh in the right part of the card in one of four stances, with the words in the left (`CARD_WORDS`), `hearth(fire, share, aspect)` draws the fireside where an old heir hands on a shield (`look/hearth.ts`, #589), `scene(scene, camera)` draws a frame through the 64-colour painted palette. Load it with a dynamic `import()` so it stays out of the first load | `core/setpiece.ts` (the generation card and the chest close-up) |
 | `@art/glyphs`: `controlGlyph(control, spellId?)`, `controlSvg(control, className, spellId?)`, `spellGlyph(spellId)`, `TouchControl` | The 24 px glyphs of the on-screen controls (stick, Attack, Dash, Use, Cast as its spell's glyph, and Map and Pause) and of the spells, as SVG markup filled with `currentColor`. No three and nothing from `@art/index`, so importing it adds nothing to a system's load | touch/ (its buttons), hud/ (touch hints, the spell glyph), settings/ (the menu footer on touch) |
 | `withRim(material)`, `RIM` | The warm fresnel rim as a shader patch with shared uniforms | anything that should read like the heir |
 
@@ -65,7 +65,7 @@ heir.mixer.clipAction(heir.clips.walk).play();
 | `build` | 0.85x to 1.15x girth, waist and chest |
 | `hairTone` | Sandy, copper, auburn, chestnut to near black (white for the old, with a trace of it) |
 | `skinTone` | Light to brown |
-| `tunicShade` | Within the age's tunic colour: green young, blue adult, earthy old |
+| `tunicShade` | One of three tunics to an age: greens for the young, blues for the adult, browns for the old |
 | `cut` | Young: mop, crop, curls, loose or braid. Adult: tied back, crop, loose, braid or curls. Old: half have the bald crown with a white ring, the rest tied back or loose |
 | `beard` | Young: none. Adult: none, moustache, short or full. Old: none, moustache, short or long |
 | `eyes`, `gaze` | Eye colour; wide-eyed under thin brows, or narrow under heavy ones |
@@ -73,7 +73,7 @@ heir.mixer.clipAction(heir.clips.walk).play();
 | `jaw`, `oval`, `brow` | Square to pointed chin; long to round head; how the brows slant |
 | `hairStyle` | Only for looks saved before #800, which have no `cut`: those heirs keep the hair, beard and colours they had |
 
-**Likeness** (#800): `lookFor` works down the line from the first heir. Each heir takes about four in ten of the features from their parent, a little changed, and always the hair colour or the nose. Skin is always handed down.
+**Likeness** (#800): `lookFor` works down the line from the first heir. Each heir takes about four in ten of the features from their parent, a little changed, and always the hair colour or the nose. Skin is always handed down. The cut and the tunic step on each time, so neighbours differ, and hair always stands off the skin in brightness (`HAIR_APART`).
 
 Family markers never vary: the crimson cape with a gold hem, collar, sash and gold brooch, and the heirloom sword. Faces do not read at game distance; costume carries the family, and the head-to-body ratio, cape length, tunic colour and gait carry the age (see [art-spike/REPORT.md](../../art-spike/REPORT.md)).
 

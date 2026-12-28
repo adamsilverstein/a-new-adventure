@@ -32,7 +32,7 @@ const CARD_CSS = `
 	@container hud (max-height: 14em) {
 		[data-setpiece='card'] .hud-card-heir { font-size: 1.8em; }
 		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-chronicle:not([hidden]) { font-size: 0.68em; line-height: 1.25; padding-inline: 0; }
-		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-continue { font-size: 0.68em; }
+		[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-continue { font-size: 0.68em; padding-inline: 0.8em; }
 	}
 `;
 

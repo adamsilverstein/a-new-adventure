@@ -180,7 +180,7 @@ const choose = <T>(t: number, from: readonly (readonly [below: number, T])[]): T
 /** How bright a colour looks, 0 to 1. */
 export const bright = (hex: number): number => (0.3 * (hex >> 16) + 0.59 * ((hex >> 8) & 255) + 0.11 * (hex & 255)) / 255;
 /** Hair and skin are at least this far apart in brightness, so a face never melts into its hair (#800). */
-export const HAIR_APART = 0.2;
+export const HAIR_APART = 0.28;
 
 /** Fair hair goes fairer and dark hair darker until it stands off the skin; where white is not enough, the skin gives way. */
 function apart(hair: number, skin: number): { hair: number; skin: number } {

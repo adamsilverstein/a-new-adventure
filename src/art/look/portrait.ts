@@ -147,7 +147,7 @@ export function buildPortrait(look: HeirLook, framing: PortraitFraming = 'card')
 	// Low gold key from the left, a cool sky fill, and a hot rim from the setting sun behind.
 	const key = new DirectionalLight(0xffdfb8, 2.9);
 	key.position.set(-4, 3, 5);
-	const rim = new DirectionalLight(0xff9955, 2.6);
+	const rim = new DirectionalLight(0xff9955, 1.9);
 	rim.position.set(3, 2, -6);
 	scene.add(key, rim, new HemisphereLight(0x6f84d8, 0x33264a, 0.75));
 	const camera = new PerspectiveCamera(30, framing === 'card' ? 16 / 9 : 1, 0.1, 300);

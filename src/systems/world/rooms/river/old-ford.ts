@@ -32,9 +32,10 @@ const base: RoomStateDef = {
 	],
 	// One caster on the far bank fires down the crossing lane, in reach once the heir is over. A second,
 	// across the water where they can't get at it, left an heir still learning the tank hardly any chance (#570).
+	// On a first look at the river it stays away: the tank is lesson enough, and the bolts killed even heirs who dodged it.
 	// Its first bolt waits: the way in from the seal is under its fire, and the troll sends heirs through on their last heart.
 	spawns: [
-		{ id: 'caster-bank', kind: 'caster', x: -5, z: -6.5, perch: true, holdFire: 2 },
+		{ id: 'caster-bank', kind: 'caster', x: -5, z: -6.5, perch: true, holdFire: 2, firstLook: 'away' },
 		// On the far bank, off the lane: the crossing first, then this (#570).
 		{ id: 'bank-keelback', kind: 'tank', x: -1.4, z: -6.5 },
 	],

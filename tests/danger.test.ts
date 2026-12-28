@@ -13,7 +13,7 @@ import { MemoryStorage } from '@core/storage';
 import { vec3 } from '@core/types';
 import { createEnemiesSystem } from '../src/systems/enemies';
 import { itemDef } from '../src/systems/magic/rules';
-import { ROOMS, dangerSpawns, spawnsIn } from '../src/systems/world/rooms';
+import { ROOMS, dangerSpawns, onFirstLook, spawnsIn } from '../src/systems/world/rooms';
 
 /** enemies/ alone on a kingdom, walking from room to room. */
 function setup(seed = 7, storage = new MemoryStorage()) {
@@ -128,11 +128,11 @@ describe('a first look at the river (#783)', () => {
 	};
 	const river = Object.values(ROOMS).filter((r) => r.area === 'river' && !r.gentle);
 
-	it('has weak rushers only, and nobody added shoots', () => {
+	it('has weak rushers only, but for the mill race\'s one, and nobody added shoots', () => {
 		let weak = 0;
 		for (const room of river) {
 			const foes = stand(room.id, 1);
-			expect(foes.filter((f) => f.kind === 'rusher'), room.id).toEqual([]);
+			expect(foes.filter((f) => f.kind === 'rusher').map((f) => f.id), room.id).toEqual(room.id === 'mill-race' ? ['race-rusher-1'] : []);
 			expect(foes.filter((f) => f.id.startsWith('danger-') && f.kind !== 'weak-rusher'), room.id).toEqual([]);
 			weak += foes.filter((f) => f.kind === 'weak-rusher').length;
 		}
@@ -141,7 +141,19 @@ describe('a first look at the river (#783)', () => {
 
 	it('gives one that stands alone a second hit to take, and no other', () => {
 		expect(stand('weir', 1)).toContainEqual({ id: 'danger-1', kind: 'weak-rusher', health: 2 });
-		expect(stand('mill-race', 1).map((f) => f.health)).toEqual([1, 1]);
+		expect(stand('mill-race', 1).filter((f) => f.kind === 'weak-rusher').map((f) => f.health)).toEqual([1]);
+	});
+
+	it('leaves the old ford to the tank until the next danger level, and its caster only stays if it wears a cape', () => {
+		expect(stand('old-ford', 1).map((f) => f.id)).not.toContain('caster-bank');
+		expect(stand('old-ford', 1).map((f) => f.kind)).toContain('tank');
+		expect(stand('old-ford', 2).map((f) => f.id)).toContain('caster-bank');
+		const ford = ROOMS['old-ford']!;
+		expect(onFirstLook(ford, ford.states.base.spawns, 'caster-bank').map((s) => s.id)).toContain('caster-bank');
+	});
+
+	it('still shows every heir a caster across the water on either way to the bridge', () => {
+		for (const roomId of ['reed-shallows', 'stepping-stones']) expect(stand(roomId, 1).map((f) => f.kind), roomId).toContain('caster');
 	});
 
 	it('is over at the next danger level, and never was in the forest or in a gentle room', () => {

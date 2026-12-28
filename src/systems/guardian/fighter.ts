@@ -1,7 +1,7 @@
 import { collide, type Arena, type Rect } from './arena';
-import { befriendBrain, createBrain, damageTaken, fallBrain, fighting, hitBrain, kneelBrain, stepBrain, type Brain, type BrainAction, type Target } from './brain';
+import { befriendBrain, createBrain, damageTaken, fallBrain, fighting, hitBrain, kneelBrain, opened, stepBrain, type Brain, type BrainAction, type Target } from './brain';
 import { hidden } from './hunt';
-import { createTroll, hitTroll, provokeTroll, sitTroll, stepTroll, trollDamageTaken, trollFighting, type TrollAction, type TrollBrain } from './troll';
+import { createTroll, hitTroll, provokeTroll, sitTroll, stepTroll, trollDamageTaken, trollFighting, trollOpened, type TrollAction, type TrollBrain } from './troll';
 import { REST_SPOT, type GuardianForm } from './tuning';
 
 /**
@@ -84,6 +84,11 @@ export function befriendFighter(b: Fighter, rest: { x: number; z: number }): voi
 
 export function fighterFighting(b: Fighter): boolean {
 	return isTroll(b) ? trollFighting(b) : fighting(b);
+}
+
+/** Whether a blow does its full harm now: its guard is down. */
+export function fighterOpened(b: Fighter): boolean {
+	return isTroll(b) ? trollOpened(b) : opened(b);
 }
 
 /** The troll guards its deck until provoked; the stag needs no provoking. */

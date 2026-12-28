@@ -11,12 +11,12 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, steadyCap, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
+import { actionCap, capBeside, steadyCap, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, CLUB_HINT_BLOWS, wantsClubHint, wantsDeflectHint, type ArmourLessons, type ClubLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
 import { doorstepStage, isPlaceLine, type DoorstepStage } from './doorstep';
 import { isDoorstep, isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
-import { fillCap, TeachPanel, teachKeys, type Lesson, type TeachDevice } from './teach';
+import { fillCap, isLesson, TeachPanel, teachKeys, type Lesson, type TeachDevice } from './teach';
 import { itemAnnouncement, registerHudStrings } from './strings';
 import './hud.css';
 
@@ -81,6 +81,7 @@ interface HudSlice {
 	deflect: DeflectLessons;
 	/** Optional: older saves lack it. */
 	armour?: ArmourLessons;
+	club?: ClubLessons;
 	/** The latest generation whose heir has dashed. Optional: older saves lack it. */
 	dashedIn?: number;
 	/** An heir has cut a bramble (#665): the family knows. Optional: older saves lack it. */
@@ -446,8 +447,9 @@ export function createHudSystem(): GameSystem {
 	 * Keep `el` off the heir and the enemies: it goes to the other end of the screen when one of them is
 	 * under it, and out of sight, its time running, while both ends are taken.
 	 */
-	function placeClear(el: HTMLElement, was: LetterPlace, dt: number): LetterPlace {
-		const bodies = bodyBoxes(ctx.overlay.getBoundingClientRect());
+	function placeClear(el: HTMLElement, was: LetterPlace, dt: number, offWarnings = false): LetterPlace {
+		const rect = ctx.overlay.getBoundingClientRect();
+		const bodies = [...bodyBoxes(rect), ...(offWarnings ? warningBoxes(rect) : [])];
 		const place = placeLetter(was, dt, (at) => {
 			if ((el.dataset.at ?? 'foot') !== at || (at === 'head' && headStale.has(el))) stand(el, at);
 			const box = laidOut(el);
@@ -526,8 +528,9 @@ export function createHudSystem(): GameSystem {
 
 	/** A fighting lesson, which is up while the fight is on (#664). The panel's other lines stay at the foot. */
 	function placeLesson(dt: number): void {
-		if (teach.mode === 'deflect' || teach.mode === 'armour') {
-			if (!teach.root.hidden) lessonPlace = placeClear(teach.root, lessonPlace, dt);
+		if (isLesson(teach.mode)) {
+			// Old Tollan's keeps off his warnings too, as what is said in his fight does (#711).
+			if (!teach.root.hidden) lessonPlace = placeClear(teach.root, lessonPlace, dt, teach.mode === 'club');
 		} else if (lessonPlace !== AT_FOOT) {
 			lessonPlace = AT_FOOT;
 			stand(teach.root, 'foot');
@@ -703,6 +706,13 @@ export function createHudSystem(): GameSystem {
 		return { id: found.id, position: () => found.position(), prompt: 'hud.cut', labelled: true };
 	}
 
+	/** Something in reach that only the enemies here keep from being used. In a fight too: the fight is why. */
+	const waits = (at: { x: number; z: number }) =>
+		ctx.entities.interactables.all().find((i) => {
+			const p = i.position();
+			return !!i.waits && Math.hypot(p.x - at.x, p.z - at.z) <= i.radius && i.waits();
+		}) ?? null;
+
 	const inReach = (at: { x: number; z: number }) => ctx.entities.interactables.all().filter((i) => i.enabled() && nearestInteractable([i], at)).length;
 
 	/**
@@ -716,7 +726,8 @@ export function createHudSystem(): GameSystem {
 		// A hedge at the very edge of a chest's reach had the two keys take turns: the lean starts over.
 		if (use) leaning = 0;
 		const bramble = free && !use && !paused ? toCut(free.position, realDt) : null;
-		const target = use ?? bramble;
+		const waiting = free && !use && !bramble ? waits(free.position) : null;
+		const target = use ?? bramble ?? waiting;
 		if (!target) {
 			if (ctx.entities.hurried) spoken.dropPrompt();
 			if (lastInteract) {
@@ -734,7 +745,7 @@ export function createHudSystem(): GameSystem {
 		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
 		const cost = target.id.includes(':toll:') ? promptCost(line) : null;
 		const short = cost !== null && ctx.run.pouch < cost;
-		const key = `${target.id}|${line}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
+		const key = `${target.id}|${line}|${device}|${glyph}|${short ? ctx.run.pouch : ''}|${waiting ? 'waits' : ''}`;
 		if (key !== lastInteract) {
 			if (!lastInteract.startsWith(`${target.id}|`)) promptOff = null;
 			lastInteract = key;
@@ -745,14 +756,15 @@ export function createHudSystem(): GameSystem {
 			interactVerb.textContent = line;
 			interactEl.dataset.labelled = String(!!target.labelled);
 			interactEl.dataset.short = String(short);
+			interactEl.dataset.waits = String(!!waiting);
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
 			const say = t('hud.interact', { key: capName(cap, action), verb: line.toLowerCase() });
-			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
+			announce(waiting ? t('hud.announce.waits', { verb: line }) : short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		// The line for screen readers has gone out either way.
 		// A press works under the letter too: only the picture of it waits.
-		interactEl.hidden = stage === 'letter' || !showsPrompt({ fight: fight(), touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
+		interactEl.hidden = stage === 'letter' || !showsPrompt({ fight: fight() && !waiting, touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
 		if (interactEl.hidden) {
 			promptOff = null;
 			return;
@@ -813,7 +825,7 @@ export function createHudSystem(): GameSystem {
 	/** A lesson's line for the active device: Attack's caps for the deflect, Dash then Attack for a tank. */
 	function lessonLine(lesson: Lesson): [Cap[], TeachDevice, string, string[]] {
 		const { attack, dash } = teachKeys(ctx.settings.get().bindings, device());
-		if (lesson === 'deflect') return [attack, device(), t('hud.teach.deflect'), [t('hud.teach.attack')]];
+		if (lesson !== 'armour') return [attack, device(), t(`hud.teach.${lesson}`), [t('hud.teach.attack')]];
 		return [[...dash.slice(0, 1), ...attack.slice(0, 1)], device(), t('hud.teach.armour'), [t('hud.teach.dash'), t('hud.teach.attack')]];
 	}
 
@@ -844,13 +856,17 @@ export function createHudSystem(): GameSystem {
 			}
 			// Read out either way: the hint was, when it came up.
 			spoken.learned(lesson);
-			announce(t(lesson === 'deflect' ? 'hud.announce.deflected' : 'hud.announce.armour-broken'), 'lesson');
+			announce(t({ deflect: 'hud.announce.deflected', armour: 'hud.announce.armour-broken', club: 'hud.announce.club-struck' }[lesson]), 'lesson');
 		}
 	}
 
 	const slice = (): HudSlice => ctx.kingdom.slice<HudSlice>('hud', () => ({ deflect: { shown: 0, deflected: false } }));
 	const lessons = (): DeflectLessons => slice().deflect;
 	const armourLessons = (): ArmourLessons => (slice().armour ??= { shown: 0, broken: false });
+
+	const clubLessons = (): ClubLessons => (slice().club ??= { shown: 0 });
+	/** Blows of this heir that Old Tollan's hide turned. */
+	let turned = 0;
 
 	/** This heir has dashed, so a fall needs no word about it (#572). */
 	const hasDashed = (): boolean => slice().dashedIn === ctx.kingdom.get().generation;
@@ -908,14 +924,15 @@ export function createHudSystem(): GameSystem {
 	 * screens with the on-screen controls it waits for an item's toast too, with its time untouched, since the two
 	 * stacked are taller than the room beside the hearts and the buttons (#472). There it waits for a place line as well:
 	 * the line over it rose onto what it names, such as the village waystone (#532).
+	 * On every screen it leaves a kneeling guardian the picture until the heir has chosen (#791).
 	 */
 	function holdTeach(): boolean {
 		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
 		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded || kneeling || dread > 0;
 		// A guardian's words take its place, as they would from a bubble (#711).
-		const hold = read || (barks.captioning && (barks.inFight || shorterThan(CAPTION_ALONE_BELOW_EM)));
+		const hold = read || guardian.state === 'yield' || (barks.captioning && (barks.inFight || shorterThan(CAPTION_ALONE_BELOW_EM)));
 		teach.held = hold;
-		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
+		// Out of the way of a place line or a kneeling guardian only for room: what the heir tries meanwhile still ticks (#538).
 		teach.countsWhileHeld = hold && !read;
 		return hold;
 	}
@@ -960,7 +977,7 @@ export function createHudSystem(): GameSystem {
 		if (teach.mode === 'none' || paused) return;
 		if (lessonUnseen && !hold && lessonPlace.shown) {
 			// On screen for the first time: this is the showing, not the caster's spawn.
-			const known = lessonUnseen === 'deflect' ? lessons() : armourLessons();
+			const known = { deflect: lessons, armour: armourLessons, club: clubLessons }[lessonUnseen]();
 			lessonUnseen = null;
 			known.generation = ctx.kingdom.get().generation;
 			known.shown++;
@@ -969,7 +986,7 @@ export function createHudSystem(): GameSystem {
 		const { input } = ctx;
 		// A hint follows the device while it is up: a thumb, a key or a pad press mid-line changes its caps (#426).
 		if (teach.mode === 'cast' && castSpell && teach.device !== device()) teach.setCast(...castLine(castSpell));
-		if ((teach.mode === 'deflect' || teach.mode === 'armour') && teach.device !== device()) teach.setLesson(...lessonLine(teach.mode));
+		if (isLesson(teach.mode) && teach.device !== device()) teach.setLesson(...lessonLine(teach.mode));
 		if (teach.mode === 'dash') teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
 		if (teach.mode === 'controls') {
 			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
@@ -1183,7 +1200,10 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('chest:passed', () => announce(t('hud.announce.chest-passed')));
 			c.bus.on('cinematic:started', ({ id }) => (kneeling = id.endsWith(':kneel')));
 			c.bus.on('cinematic:ended', () => (kneeling = false));
-			c.bus.on('run:started', () => (kneeling = false));
+			c.bus.on('run:started', () => {
+				kneeling = false;
+				turned = 0;
+			});
 			// The river's wave sends nobody, so nothing would end the wait before the wave is over.
 			c.bus.on('surprise:warned', ({ event }) => void (event === 'ambush' && (dread = Infinity)));
 			// The leap out of the hedge, and then it is a fight like any other.
@@ -1197,6 +1217,7 @@ export function createHudSystem(): GameSystem {
 				endSaid();
 				laterLine = null;
 				teach.dropLesson('armour');
+				teach.dropLesson('club');
 				teach.dropLesson('deflect');
 				closeNote();
 				// What was left on the ground is back in the pouch.
@@ -1266,6 +1287,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('enemy:hit', fightOn);
 			c.bus.on('enemy:telegraph', fightOn);
 			c.bus.on('guardian:yielded', ({ guardianId, position }) => {
+				teach.dropLesson('club');
 				if (guardianId !== guardian.guardianId) return;
 				guardian.yielded();
 				barks.yielded(position);
@@ -1366,6 +1388,18 @@ export function createHudSystem(): GameSystem {
 				if (known.broken) return;
 				known.broken = true;
 				lessonLearned('armour');
+			});
+
+			// Old Tollan's hide turns nearly every blow, and nothing else says when it doesn't (#748).
+			c.bus.on('guardian:struck', ({ guardianId, open }) => {
+				if (guardianId !== 'troll') return;
+				const known = clubLessons();
+				const { generation } = c.kingdom.get();
+				if (open) {
+					if (known.struck === generation) return;
+					known.struck = generation;
+					lessonLearned('club');
+				} else if (++turned >= CLUB_HINT_BLOWS && teach.mode !== 'club' && wantsClubHint(known, generation)) showLesson('club');
 			});
 
 			// The river's turn: generation/ sends it just after generation:started, while the card is up.

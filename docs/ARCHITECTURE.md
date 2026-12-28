@@ -139,7 +139,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Generation (M2) | `room:changed`, `stash:opened` | generation |
 | Cast | `player:cast` | player |
 | Magic | `magic:changed`, `spell:cast`, `spell:attack` | magic |
-| Guardian and seal | `guardian:encountered`, `guardian:fighting`, `guardian:hunting`, `trees:shake` (a request; world/ shakes them), `guardian:yielded`, `guardian:resolved`, `seal:broken` | guardian |
+| Guardian and seal | `guardian:encountered`, `guardian:fighting`, `guardian:hunting`, `guardian:struck`, `trees:shake` (a request; world/ shakes them), `guardian:yielded`, `guardian:resolved`, `seal:broken` | guardian |
 | Story | `storylet:fired`, `bark:show`, `bark:hide`, `npc:talked` | story |
 | Cinematics | `cinematic:request` (anyone), `cinematic:started`, `cinematic:ended` | camera |
 | Sound requests | `fx:sound` | anyone; audio consumes |

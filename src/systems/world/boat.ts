@@ -5,7 +5,9 @@ import type { RoomId } from '@core/types';
 import { OAR, STROKE_SECONDS, oarTurn, stroke } from '@art/heir/stroke';
 import { type Object3D, Quaternion, Vector3 } from 'three';
 import './boat.css';
+import { outOfReach, ROOMS } from './rooms';
 import { BOAT, ROWED_PAST, type BoatEnd } from './rooms/boats';
+import { floorSpots, type Spot } from './rooms/danger';
 
 export const ROW = {
 	/** Seconds on the water, and of those how long the picture takes to go dark at the end. */
@@ -16,6 +18,8 @@ export const ROW = {
 	/** From the middle of the boat, metres: to use it, and to say what it would pass by. */
 	reach: 2.3,
 	near: 3.2,
+	/** Dry ground in front of it, at either end. */
+	beside: 2,
 	/** Seconds to take the oars up from the bottom of the boat. */
 	take: 0.14,
 	/** Metres from the collar of an oar to where its blade goes in. */
@@ -67,6 +71,8 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 	let wave = false;
 	/** The heir who has heard what rowing would pass by. */
 	let told = 0;
+	/** Everywhere the heir can walk to from beside the boat, once somebody there makes it matter. */
+	let bank: readonly Spot[] | null = null;
 
 	const say = (id: string) => {
 		const { x, z } = ctx.entities.player!.position;
@@ -84,7 +90,7 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 	function use(): void {
 		const player = ctx.entities.player;
 		if (!here || rowing !== null || !player?.controllable) return;
-		if (held() || ctx.entities.foesAwake) return say('boat.held');
+		if (held()) return say('boat.held');
 		const { block, row } = here.end;
 		ctx.bus.emit('fx:sound', { cue: 'door', position: { x: block.x, y: 0.5, z: block.z } });
 		if (still()) return arrive();
@@ -148,6 +154,8 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 	/** Only for a family that knows the way: the first heir at the hut has walked, and has Minnow's word for it. */
 	const usable = () => ctx.kingdom.knewBefore('fishers-hut');
 
+	const ready = () => usable() && !wave && rowing === null;
+
 	ctx.bus.on('surprise:warned', ({ event }) => void (wave ||= event === 'ebb'));
 	for (const over of ['surprise:ended', 'surprise:called-off', 'room:exited', 'run:started'] as const) ctx.bus.on(over, () => void (wave = false));
 	ctx.bus.on('cinematic:skipped', ({ id }) => void (id === 'boat:row' && rowing !== null && arrive()));
@@ -155,6 +163,18 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 		rowing = null;
 		show();
 	});
+
+	/**
+	 * Whether anyone is still to be beaten here. An heir who dashes in is at the boat before they wake, so those standing
+	 * idle count too, but nobody across the water: whoever the heir can't walk to would keep the boat for good.
+	 */
+	function guarded(roomId: RoomId, { x, z }: { x: number; z: number }): boolean {
+		const foes = ctx.entities.damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === roomId && d.health > 0);
+		if (!foes.length) return false;
+		const room = ROOMS[roomId]!;
+		bank ??= floorSpots(room, room.states[ctx.kingdom.room(roomId).stateId] ?? room.states.base, { x, z: z + ROW.beside });
+		return !outOfReach(bank, foes.map((d) => d.position()));
+	}
 
 	return {
 		step,
@@ -164,6 +184,7 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 		leave(): void {
 			here?.unregister();
 			here = null;
+			bank = null;
 			rowing = null;
 			show();
 		},
@@ -180,7 +201,8 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 				prompt: `prompt.boat.${to}`,
 				labelled: true,
 				position: () => ({ x: block.x, y: 0, z: block.z }),
-				enabled: () => usable() && !wave && rowing === null,
+				enabled: () => ready() && !guarded(roomId, block),
+				waits: () => ready() && guarded(roomId, block),
 				interact: use,
 			});
 			const oars = [-1, 1].flatMap((side) => {

@@ -203,8 +203,8 @@ const FISHER_CHILD = witness('fisher-child', [
 	['hello-2', {}, "Shh. I'm watching the water. Fish can hear you think."],
 	['hello-3', {}, "I'm going to be the best fisher on the whole river! I've got a stick already!"],
 	// The footbridge is gone once the room floods (#308).
-	// The first heir here: from the next on it lies at the willow gate (#724).
-	['boat', { boat: { exists: false }, 'visited:fishers-hut': true }, "Your family can have my boat! I'll leave it at the willow gate, so they can row here!"],
+	// The first heir here: from the next on it lies at the willow gate (#724). The last two always hold, and put it ahead of all else she has to say.
+	['boat', { boat: { exists: false }, 'visited:fishers-hut': true, here: 'fishers-hut', generation: { gte: 1 } }, "Your family can have my boat! I'll leave it at the willow gate, so they can row here!"],
 	['chest', { 'item:kingfisher-feather': { exists: false }, 'room:fishers-hut': 'base' }, "There's a chest out on the sandbar! Cross my footbridge and see what's in it!"],
 	['feather', { 'item:kingfisher-feather': { gte: 1 } }, "You've got a kingfisher feather! Now you can dash twice, like a real kingfisher!"],
 	['fell', diedRiver, "{lastHeir} fell in the {lastPlace}? I'll catch a fish for them. A big one!"],

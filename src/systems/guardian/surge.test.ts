@@ -4,7 +4,7 @@ import { Rng } from '@core/rng';
 import { InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ROOMS } from '../world/rooms';
-import { besideBridge, createSurge, greatSurge, newSurgeTurn, SURGE, surgeAt } from './surge';
+import { besideBridge, createSurge, greatSurge, newSurgeTurn, SINKS, SURGE, surgeAt } from './surge';
 import { TROLL } from './tuning';
 
 const river = besideBridge(ROOMS['ruined-bridge']!.states.base!.blocks);
@@ -18,13 +18,13 @@ function build() {
 }
 
 /** Every point of it now, in the room. */
-function points(surge: ReturnType<typeof build>): Vector3[] {
+function points(surge: ReturnType<typeof build>, spray = true): Vector3[] {
 	surge.group.updateMatrixWorld(true);
 	const out: Vector3[] = [];
 	const m = new Matrix4();
 	surge.group.traverse((o) => {
 		if (o instanceof InstancedMesh) {
-			for (let i = 0; i < o.count; i++) {
+			for (let i = 0; spray && i < o.count; i++) {
 				o.getMatrixAt(i, m);
 				out.push(new Vector3().setFromMatrixPosition(m).applyMatrix4(o.matrixWorld));
 			}
@@ -82,6 +82,34 @@ describe('the river breaking beside the bridge (#778)', () => {
 			surge.dispose();
 		});
 	}
+
+	it('sinks back when the opening ends early, a little each frame, and is gone in time (#834)', () => {
+		const surge = build();
+		surge.start(5.4, true, false);
+		for (let t = 0; t < 0.8; t += 1 / 60) surge.frame(1 / 60);
+		// The wave alone: spray already in the air comes down by itself.
+		const wave = () => Math.max(...points(surge, false).map((p) => p.y));
+		expect(wave()).toBeGreaterThan(2);
+		let last = wave();
+		const from = last;
+		let frames = 0;
+		for (surge.sink(); surge.group.visible && frames < 60; frames++) {
+			surge.sink();
+			surge.frame(1 / 60);
+			if (!surge.group.visible) break;
+			const now = wave();
+			expect(now).toBeLessThan(last + 0.02);
+			expect(last - now).toBeLessThan((from + 2) * 0.2);
+			last = now;
+		}
+		expect(frames / 60).toBeGreaterThan(SINKS - 0.05);
+		expect(frames / 60).toBeLessThan(SINKS + 0.05);
+		// The next one starts whole.
+		surge.start(5.4, true, false);
+		for (let t = 0; t < 0.8; t += 1 / 60) surge.frame(1 / 60);
+		expect(wave()).toBeCloseTo(from, 1);
+		surge.dispose();
+	});
 
 	it('is gone at once when it is stopped, and throws nothing up when it is to be still', () => {
 		const surge = build();

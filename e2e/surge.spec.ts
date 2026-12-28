@@ -53,14 +53,18 @@ test('the river rises with each stuck club, great and then low, and is gone when
 		const second = { up: g.surge!.t !== null, great: g.surge!.great };
 		for (let n = 0; n < 200 && g.guardian!.state === 'stuck'; n++) g.do('hurtGuardian', 100);
 		await frame();
-		await frame();
-		return { first, behind, after, second, state: g.guardian!.state, yielded: g.surge!.t, built: g.ctx.renderer.info.programs.length - programs };
+		// It sinks: still there as he goes down, and soon gone.
+		const sinking = g.surge!.t !== null;
+		const down = g.ctx.time.elapsed;
+		while (g.surge!.t !== null && g.ctx.time.elapsed - down < 2) await frame();
+		return { sinking, first, behind, after, second, state: g.guardian!.state, yielded: g.surge!.t, built: g.ctx.renderer.info.programs.length - programs };
 	});
 	expect(seen.first).toEqual({ up: true, great: true });
 	expect(seen.behind).toBeLessThan(0.05);
 	expect(seen.after).toBeNull();
 	expect(seen.second).toEqual({ up: true, great: false });
 	expect(seen.state).not.toBe('stuck');
+	expect(seen.sinking).toBe(true);
 	expect(seen.yielded).toBeNull();
 	expect(seen.built).toBe(0);
 });

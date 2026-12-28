@@ -177,8 +177,9 @@
 }
 
 /* The bag grows with the coins in it. */
+/* Empty: dulled, not see-through, so its dark edge still holds on white water (#828). */
 .hud-pouch[data-tier='0'] .hud-bag {
-	opacity: 0.45;
+	filter: brightness(0.62) saturate(0.6);
 	scale: 0.8 0.65;
 }
 .hud-pouch[data-tier='1'] .hud-bag {
@@ -195,7 +196,7 @@
 }
 
 .hud-pouch[data-tier='0'] .hud-pouch-count {
-	opacity: 0.6;
+	color: color-mix(in srgb, var(--hud-fg) 72%, var(--ui-night));
 }
 
 .hud-pouch .hud-pouch-count {
@@ -1497,5 +1498,46 @@
 	to {
 		translate: 0 0.5em;
 		opacity: 0;
+	}
+}
+
+/*
+ * A short window without the on-screen controls (#798): a speaker's words stop at 16 px, as on a phone (touch.css), and
+ * a yielded guardian's panel at 18 px. At 200% the plea ran off a 568x320 window and over both choices.
+ */
+@container hud (max-height: 16em) {
+	.hud-bark[data-anchor='world'] {
+		font-size: min(1em, 16px);
+	}
+
+	.hud-toasts > .hud-guardian[data-state='yield'] {
+		font-size: min(1em, 18px);
+	}
+}
+
+/*
+ * And too narrow for the plea beside the guardian and the panel under it: the picture of him kneeling gives way, as he
+ * is there to see, and the choices take a line each, as wide as the spell glyph's corner lets them be.
+ */
+@container hud (max-height: 16em) and (max-width: 24em) {
+	.hud-toasts > .hud-guardian .hud-guardian-kneel {
+		display: none;
+	}
+
+	.hud-toasts > .hud-guardian[data-state='yield'] {
+		font-size: min(1em, 16px);
+	}
+
+	.hud-toasts > .hud-guardian .hud-guardian-yield {
+		padding-inline: 0.4em;
+	}
+
+	.hud-toasts:has(> .hud-guardian[data-state='yield']:not([hidden])) {
+		inset-block-end: 0.25em;
+		padding-inline: 4.9em;
+	}
+
+	.hud-bark[data-anchor='world'] {
+		padding-block: 0.25em;
 	}
 }

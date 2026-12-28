@@ -6,14 +6,22 @@ function rig() {
 	const scene = new Scene();
 	const calls: { object: Object3D; target: unknown; scene: unknown }[] = [];
 	let target: WebGLRenderTarget | null = null;
+	const programs: object[] = [];
+	/** Meshes whose shader is there already. */
+	const known = new Set<Object3D>();
 	const renderer = {
+		info: { programs },
 		getRenderTarget: () => target,
 		setRenderTarget: (t: WebGLRenderTarget | null) => void (target = t),
-		compile: (object: Object3D, _camera: Camera, into: Scene) => (calls.push({ object, target, scene: into }), new Set()),
+		compile: (object: Object3D, _camera: Camera, into: Scene) => {
+			calls.push({ object, target, scene: into });
+			if (!known.has(object)) programs.push({});
+			return new Set();
+		},
 	};
 	const ahead = new CompileAhead(renderer as unknown as WebGLRenderer, scene, new Camera());
 	const draw = (into: WebGLRenderTarget | null) => scene.onBeforeRender(renderer as never, scene, new Camera() as never, into as never, null as never, null as never);
-	return { ahead, scene, calls, draw, target: () => target };
+	return { ahead, known, scene, calls, draw, target: () => target };
 }
 
 describe('CompileAhead', () => {
@@ -42,5 +50,32 @@ describe('CompileAhead', () => {
 		draw(null);
 		ahead.step();
 		expect(calls).toHaveLength(1);
+	});
+
+	it('goes past what needs no new shader in the same frame', () => {
+		const { ahead, known, calls, draw } = rig();
+		const [a, b, c] = [new Mesh(), new Mesh(), new Mesh()];
+		known.add(a).add(b);
+		ahead.add(a, b, c);
+		draw(null);
+		ahead.step();
+		expect(calls.map((call) => call.object)).toEqual([a, b, c]);
+	});
+
+	it('builds a piece when its turn comes, and prepares its other ways of being drawn', () => {
+		const { ahead, calls, draw } = rig();
+		const [parent, child, twin] = [new Mesh(), new Mesh(), new Mesh()];
+		parent.add(child);
+		let made = 0;
+		ahead.also(() => twin);
+		ahead.add(() => (made++, parent));
+		expect(made).toBe(0);
+		draw(null);
+		while (ahead.waiting) ahead.step();
+		expect(made).toBe(1);
+		// The parent goes in without its child, which has a turn of its own.
+		expect(calls).toHaveLength(3);
+		expect(calls[0]!.object.children).toEqual([]);
+		expect(calls.slice(1).map((call) => call.object)).toEqual([child, twin]);
 	});
 });

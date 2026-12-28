@@ -7,21 +7,41 @@ import { bootGame, expect, test } from './game';
  * Anything else that differs between rooms for the whole scene (lights, shadows, clipping) would do the same.
  */
 type Program = { cacheKey: string; name: string };
-type Hook = { riverKitLoaded: boolean; shadersWaiting: number; ctx: { renderer: { info: { programs: Program[] } } }; do(action: string, arg: unknown): void };
+type Hook = { currentRoom: string; world: { doors: { to: string }[] }; riverKitLoaded: boolean; shadersWaiting: number; ctx: { renderer: { info: { programs: Program[] } } }; do(action: string, arg?: unknown): void };
 
-/** Enter a room, draw it for a while and list the shaders that took. */
-const entering = (page: Page, room: string) =>
-	page.evaluate(async (id) => {
+/** Walk into every room there is, from the village outwards, then into some again, and list the shaders each took. */
+const everyRoom = (page: Page, again: string[]) =>
+	page.evaluate(async (again) => {
 		const g = window.__game as unknown as Hook;
 		const programs = () => g.ctx.renderer.info.programs;
-		const had = new Set(programs().map((p) => p.cacheKey));
-		g.do('enterRoom', id);
-		for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame);
-		return programs().filter((p) => !had.has(p.cacheKey)).map((p) => `${p.name || 'unnamed'}: ${p.cacheKey.slice(-90)}`);
-	}, room);
+		const frame = () => new Promise(requestAnimationFrame);
+		const ready = async () => {
+			// None is built while an enemy is about.
+			if (g.shadersWaiting) g.do('clearEnemies');
+			while (g.shadersWaiting) await frame();
+		};
+		const built: string[] = [];
+		// Nobody falls on the way: a fallen heir isn't walking anywhere.
+		g.do('setSettings', { damageTaken: 0 });
+		const enter = async (id: string) => {
+			await ready();
+			const had = new Set(programs().map((p) => p.cacheKey));
+			g.do('enterRoom', id);
+			for (let i = 0; i < 12; i++) await frame();
+			// What is only being got ready for later rooms doesn't count.
+			if (!g.shadersWaiting) for (const p of programs()) if (!had.has(p.cacheKey)) built.push(`${id}: ${p.name || 'unnamed'} ${p.cacheKey.slice(-90)}`);
+		};
+		const seen = new Set([g.currentRoom]);
+		for (const id of seen) {
+			if (id !== g.currentRoom) await enter(id);
+			for (const door of g.world.doors) seen.add(door.to);
+		}
+		for (const id of again) await enter(id);
+		return { rooms: seen.size, built };
+	}, again);
 
 // The painted light needs a GPU, so CI has to ask for it; machines without one play in the plain light.
-for (const [light, query] of [['plain', ''], ['painted', '&air=1']] as const) test(`the forest, the river and their enemies need no new shaders on the way in, in the ${light} light`, async ({ page }) => {
+for (const [light, query] of [['plain', ''], ['painted', '&air=1']] as const) test(`no room needs a new shader on the way in, in the ${light} light`, async ({ page }) => {
 	// The renderer does all its work but the last step: no pixels are filled, which is what takes CI its time. Shaders are built the same.
 	await page.addInitScript(() => {
 		for (const draw of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced'] as const) WebGL2RenderingContext.prototype[draw] = () => {};
@@ -31,8 +51,8 @@ for (const [light, query] of [['plain', ''], ['painted', '&air=1']] as const) te
 		const g = window.__game as unknown as Hook;
 		return g.riverKitLoaded && g.shadersWaiting === 0;
 	});
-	expect(await entering(page, 'forest-edge')).toEqual([]);
-	expect(await entering(page, 'willow-gate')).toEqual([]);
-	// The first caster, with its orb.
-	expect(await entering(page, 'reed-shallows')).toEqual([]);
+	// The guardians' rooms and the seals build theirs afresh, and the river can run dry from the second visit to the willow gate (#588).
+	const { rooms, built } = await everyRoom(page, ['guardian-glade', 'seal-stone', 'willow-gate', 'ruined-bridge', 'river-seal']);
+	expect(rooms).toBeGreaterThan(30);
+	expect(built).toEqual([]);
 });

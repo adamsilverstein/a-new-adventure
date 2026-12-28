@@ -1,6 +1,6 @@
 import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
-import { Entities, type PlayerHandle } from '@core/entities';
+import { type Damageable, Entities, type PlayerHandle } from '@core/entities';
 import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
@@ -139,6 +139,20 @@ describe('rowing', () => {
 		g.bus.emit('surprise:warned', { event: 'ebb', roomId: 'willow-gate', seconds: 1 });
 		expect(g.seat()!.enabled()).toBe(false);
 		g.bus.emit('surprise:ended', { event: 'ebb', roomId: 'willow-gate', generation: 2, won: true });
+		expect(g.seat()!.enabled()).toBe(true);
+	});
+
+	it('is no way past an enemy: nobody rows until everyone in the room is beaten, whether they have woken or not', () => {
+		const g = setup();
+		g.knows();
+		const rusher = { id: 'willow-gate:bank-rusher', kind: 'enemy', subkind: 'rusher', roomId: 'willow-gate', position: () => ({ x: 2.9, y: 0, z: -2.5 }), radius: 0.4, awake: () => false, maxHealth: 3, health: 3 } as Damageable;
+		g.entities.damageables.add(rusher);
+		g.walkIn('willow-gate');
+		expect(g.seat()!.enabled()).toBe(false);
+		rusher.health = 0;
+		expect(g.seat()!.enabled()).toBe(true);
+		// Nobody waits for those in another room.
+		g.entities.damageables.add({ ...rusher, id: 'x', roomId: 'weir', health: 3 });
 		expect(g.seat()!.enabled()).toBe(true);
 	});
 

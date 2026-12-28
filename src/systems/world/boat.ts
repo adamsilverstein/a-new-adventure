@@ -156,6 +156,9 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 		show();
 	});
 
+	/** Whether anyone in the room is still to be beaten. An heir who dashes in is here before they wake, so those standing idle count too. */
+	const guarded = (roomId: RoomId) => ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === roomId && d.health > 0);
+
 	return {
 		step,
 		/** How dark the picture is, 0 to 1. */
@@ -180,7 +183,7 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 				prompt: `prompt.boat.${to}`,
 				labelled: true,
 				position: () => ({ x: block.x, y: 0, z: block.z }),
-				enabled: () => usable() && !wave && rowing === null,
+				enabled: () => usable() && !wave && rowing === null && !guarded(roomId),
 				interact: use,
 			});
 			const oars = [-1, 1].flatMap((side) => {

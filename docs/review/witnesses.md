@@ -63,7 +63,7 @@ Clean: every line passes the mechanical rules.
 | Read | Key | Line | Words | Fires on |
 |---|---|---|---|---|
 |  | `story.npc.fisher-child` | Minnow | 1 |  |
-| **read** | `story.fisher-child.boat` | Your family can have my boat! I'll leave it at the willow gate, so they can row here! | **18** | npc fisher-child, boat exists false, visited:fishers-hut true |
+| **read** | `story.fisher-child.boat` | Your family can have my boat! I'll leave it at the willow gate, so they can row here! | **18** | npc fisher-child, boat exists false, visited:fishers-hut true, here fishers-hut, generation gte 1 |
 |  | `story.fisher-child.chest` | There's a chest out on the sandbar! Cross my footbridge and see what's in it! | 15 | npc fisher-child, item:kingfisher-feather exists false, room:fishers-hut base |
 | **unsure** | `story.fisher-child.fallen` | The big bridge fell in the river! I heard the splash from here! Nearly. | 14 | npc fisher-child, room:ruined-bridge fallen |
 | **read** | `story.fisher-child.feather` | You've got a kingfisher feather! Now you can dash twice, like a real kingfisher! | 14 | npc fisher-child, item:kingfisher-feather gte 1 |

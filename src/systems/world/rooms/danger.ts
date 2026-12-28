@@ -30,6 +30,22 @@ export const DANGER_SLOTS: DangerSlots = {
 	castle: [[]],
 };
 
+/** Whether a family is having its first look at the river (#783): danger 1, the least there is there. From the next level on it bites. */
+export const isFirstLook = (area: RoomArea | undefined, level: number): boolean => area === 'river' && level === 1;
+
+/** Hits a weak rusher takes on a first look at the river when no other rusher stands with it: one alone at one hit is no fight. */
+const LONE_HEALTH = 2;
+
+/**
+ * A room's enemies as a first look at the river has them (#783): its rushers are weak ones. The one with an heir's cape
+ * (`thief`) has grown since and stays full, and a gentle room was measured for beginners as it is.
+ */
+export function onFirstLook(room: RoomDef, spawns: readonly SpawnDef[], thief: string | null): SpawnDef[] {
+	if (room.gentle) return [...spawns];
+	const alone = spawns.filter((s) => s.kind === 'rusher' || s.kind === 'weak-rusher').length === 1;
+	return spawns.map((s) => (s.kind === 'rusher' && s.id !== thief ? { ...s, kind: 'weak-rusher', ...(alone && { health: LONE_HEALTH }) } : s));
+}
+
 /** Most bodies danger fills a room to: swarm-hive overgrown's ten, the busiest authored room, so no frame costs more than one already shipped. */
 export const DANGER_BODY_CAP = 10;
 

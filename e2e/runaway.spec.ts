@@ -33,7 +33,8 @@ async function breakOut(page: Page): Promise<void> {
 		});
 		g.do('enterRoom', 'mushroom-ring');
 		g.do('clearEnemies');
-		g.ctx.entities.player.teleport({ x: 3, y: 0, z: 3 });
+		// From here a way across stays in the picture; from the middle of the room, or a metre further south, none does.
+		g.ctx.entities.player.teleport({ x: 3, y: 0, z: 2 });
 	});
 	// In real time: the camera has to come to the heir before a hedge counts as on screen.
 	await page.waitForTimeout(700);

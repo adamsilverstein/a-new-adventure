@@ -2,6 +2,7 @@ import type { GameSystem } from '@core/context';
 import { createAudioSystem } from './audio';
 import { createCameraSystem } from './camera';
 import { createCombatSystem } from './combat';
+import { createDeepSystem } from './deep';
 import { createEbbSystem } from './ebb';
 import { createEnemiesSystem } from './enemies';
 import { createGenerationSystem } from './generation';
@@ -37,6 +38,8 @@ import { createWorldSystem } from './world';
  * ebb (#588) follows player and combat, so the wave meets the heir where this step
  * left them, and comes before loot, which it asks to lay coins down.
  *
+ * deep (#779) only looks at the room, after everyone in it has moved.
+ *
  * surprises (#588) follows combat, so it counts the living after this step's blows.
  *
  * touch (#424) sits just before hud for draw order only: its controls go
@@ -58,6 +61,7 @@ export function createSystems(): GameSystem[] {
 		createCombatSystem(),
 		createSurprisesSystem(),
 		createEbbSystem(),
+		createDeepSystem(),
 		createLootSystem(),
 		createStorySystem(),
 		createJuiceSystem(),

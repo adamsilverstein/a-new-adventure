@@ -1,0 +1,135 @@
+import type { GameContext, GameSystem } from '@core/context';
+import { prefersReducedMotion } from '@core/motion';
+import { DEEP, deepAt, DEEPS, laneFor } from './rules';
+import { createDeepView, type DeepView } from './view';
+
+interface DeepSlice {
+	/** The generation that saw it. It comes once per family. */
+	seen: number | null;
+}
+
+/** Seconds hud/ keeps a found note up, and a little more. */
+const NOTE = 6;
+
+/**
+ * deep/ (#779): on the way to the bridge, before the family has met Old Tollan, something as wide
+ * as the river swims under the heir with two yellow eyes. Nothing is said about it.
+ */
+export function createDeepSystem(): GameSystem {
+	let ctx: GameContext;
+	let view: DeepView | null = null;
+	/** Frames left of drawing it out of sight, so its shader is built with the room. */
+	let warming = 0;
+	let swim: { x: number; z: number; t: number } | null = null;
+	/** Seconds since something cut it short, or null. */
+	let fled: number | null = null;
+	let quiet = 0;
+	/** Game time until which there is something to read, by line. */
+	const lines = new Map<string, number>();
+	const cinematics = new Set<string>();
+	let card = false;
+
+	const slice = () => ctx.kingdom.slice<DeepSlice>('deep', () => ({ seen: null }));
+	const met = () => (ctx.kingdom.get().guardians.troll?.met.length ?? 0) > 0;
+
+	/** Nothing else has the heir's eye: no enemy up, no words, no shot. */
+	function calm(): boolean {
+		const p = ctx.entities.player;
+		if (!p?.controllable || card || cinematics.size || (ctx.entities.damageables.get('player')?.health ?? 0) <= 0) return false;
+		if ([...lines.values()].some((until) => until > ctx.time.elapsed)) return false;
+		const room = ctx.entities.currentRoomId;
+		return !ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === room && d.health > 0 && (d.awake?.() ?? true));
+	}
+
+	function clear(): void {
+		view?.dispose();
+		view = swim = fled = null;
+		quiet = warming = 0;
+	}
+
+	function begin(x: number, z: number): void {
+		// It passes the heir halfway.
+		swim = { x, z: z + (prefersReducedMotion() ? 0 : DEEP.goes / 2), t: 0 };
+		fled = null;
+	}
+
+	/** Seen, once its eyes have shut by themselves. Cut short, it is owed still. */
+	function finish(whole: boolean): void {
+		swim = fled = null;
+		quiet = 0;
+		if (!whole) return;
+		slice().seen = ctx.kingdom.get().generation;
+		ctx.kingdom.save();
+		clear();
+	}
+
+	return {
+		id: 'deep',
+		init(c) {
+			ctx = c;
+			c.bus.on('room:entered', ({ roomId }) => {
+				clear();
+				if (!DEEPS[roomId] || slice().seen !== null || met()) return;
+				view = createDeepView();
+				c.scene.add(view.mesh);
+				warming = 3;
+			});
+			c.bus.on('room:exited', () => {
+				clear();
+				lines.clear();
+			});
+			c.bus.on('bark:show', ({ id, durationMs }) => void lines.set(id, c.time.elapsed + durationMs / 1000));
+			c.bus.on('bark:hide', ({ id }) => void lines.delete(id));
+			c.bus.on('note:shown', () => void lines.set('note', c.time.elapsed + NOTE));
+			c.bus.on('cinematic:started', ({ id }) => void cinematics.add(id));
+			c.bus.on('cinematic:ended', ({ id }) => void cinematics.delete(id));
+			// One cut short by a death never sends its end.
+			c.bus.on('run:started', () => cinematics.clear());
+			c.bus.on('generation:started', () => (card = !c.options?.skipIntro));
+			c.bus.on('intro:finished', () => (card = false));
+			c.debug.expose('deep', () => ({ ready: view !== null && warming === 0, t: swim?.t ?? null, x: swim?.x ?? null, z: view?.mesh.position.z ?? null, fled: fled !== null, seen: slice().seen }));
+			/** Now, wherever the heir stands. For specs and captures. */
+			c.debug.action('startDeep', (() => {
+				const p = c.entities.player?.position;
+				const room = c.entities.currentRoomId;
+				if (!view || !p || !room) return;
+				const [first, ...rest] = DEEPS[room]!.lanes;
+				begin(rest.reduce((a, b) => (Math.abs(b - p.x) < Math.abs(a - p.x) ? b : a), first!), p.z);
+			}) as never);
+		},
+		update(dt) {
+			if (!view || warming > 0) return;
+			const now = calm();
+			if (swim) {
+				swim.t += dt;
+				if (fled !== null) fled += dt;
+				else if (!now) fled = 0;
+				if (fled !== null && fled >= DEEP.flees) finish(false);
+				else if (!deepAt(swim.t)) finish(true);
+				return;
+			}
+			const p = ctx.entities.player?.position;
+			const lane = p ? laneFor(ctx.entities.currentRoomId!, p.x) : null;
+			quiet = now && lane !== null ? quiet + dt : 0;
+			if (quiet >= DEEP.quiet) begin(lane!, p!.z);
+		},
+		frame() {
+			if (!view) return;
+			if (warming > 0) {
+				warming--;
+				const p = ctx.entities.player?.position;
+				view.pose(p?.x ?? 0, p?.z ?? 0, 0, 0, 0);
+				view.mesh.scale.setScalar(1e-4);
+				return;
+			}
+			const at = swim && deepAt(swim.t);
+			view.mesh.visible = !!at;
+			if (!swim || !at) return;
+			const left = fled === null ? 1 : Math.max(0, 1 - fled / DEEP.flees);
+			// With reduced motion it lies there, looks, and is gone.
+			const still = prefersReducedMotion();
+			view.pose(swim.x, swim.z - (still ? 0 : at.gone), at.shown * left, at.eyes * left * left, still ? 0 : swim.t);
+		},
+		dispose: clear,
+	};
+}

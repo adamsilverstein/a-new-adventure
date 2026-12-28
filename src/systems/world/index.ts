@@ -6,6 +6,9 @@ import { floorPlan, groundInput } from './floor-plan';
 import { type Body, prepareGround } from './living';
 import { advanceWind, WIND } from '@art/wind';
 import type * as RiverKit from '@art/kit/river/index';
+import type { Castle } from '@art/kit/river/castle';
+import type { Mood } from '@art/look/moods';
+import type { View } from '@core/entities';
 import type { GameEvents } from '@core/events';
 import type { GameContext, GameSystem } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
@@ -27,6 +30,7 @@ import { hourOf, isNight, leanOf } from './hour';
 import { INDOOR_ROOMS } from './indoors';
 import { lightRoom, type RoomLights } from './lamps';
 import { nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
+import { lanternSpots, lit, SEAL_ROOM, type SealLanterns, sealLanterns } from './seal-lanterns';
 import { KEY_LIGHTS, wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { BOAT_ID } from './rooms/boats';
@@ -50,6 +54,11 @@ const GATE_LINE_MS = 4500;
 
 /** Where the heir is set down at home: before the house's door, a step short of its prompt. */
 const HOME_STEP = { x: -7.35, z: -2.4 } as const;
+/** Where the castle's card stands, just behind its gate, and how far that is north of the seal's stone. */
+const CASTLE_Z = -7.8;
+const SEAL_FROM_GATE = 5.8;
+/** Rooms framed their own way: low and wide at the river seal, so that the castle is there at first glance (#835). */
+const OUTLOOKS: Partial<Record<RoomId, View>> = { [SEAL_ROOM]: { pitchDeg: 28, distance: 20, lead: 0, z: 0, beside: null } };
 
 /**
  * world/ (#4): builds the current room state from data and owns doors, room
@@ -110,6 +119,8 @@ export function createWorldSystem(): GameSystem {
 	let hunted = false;
 	/** Game time at the last frame. */
 	let gameWas = 0;
+	/** Game time this frame took. */
+	let played = 0;
 	/** Whoever is in the grass this frame, kept so a frame makes no garbage. */
 	const bodies: Body[] = [];
 	let offMotion = () => {};
@@ -124,6 +135,11 @@ export function createWorldSystem(): GameSystem {
 	let ahead: Generator<void> | null = null;
 	/** Whether grass has been kept off this room's interactables yet. */
 	let cleared = false;
+	/** What stands only by the river seal: the castle over its gate, and the lanterns of the heirs who came there (#835). */
+	let castle: Castle | null = null;
+	let lanterns: SealLanterns | null = null;
+	/** The air the castle was last painted with. */
+	let tinted: Mood | null = null;
 	/** Whether the current room was built with the river kit, for specs. */
 	let builtWithRiverKit = false;
 
@@ -231,11 +247,25 @@ export function createWorldSystem(): GameSystem {
 			state,
 		);
 		// Its own group in the room's, so the lights go when the room does.
-		lights = lightRoom(def, state, built.group, ctx.kingdom.get().given, undefined, isNight(ctx));
+		// Without the river's pieces there are no lanterns at the seal: plain lamps on the low stones then.
+		const lamps = roomId === SEAL_ROOM && !river ? lanternSpots(state).flatMap((s) => (s.y ? [{ ...s, facing: s.x > 0 ? Math.PI : 0, strength: 1.1 }] : [])) : state.lamps;
+		lights = lightRoom(def, { ...state, lamps }, built.group, ctx.kingdom.get().given, undefined, isNight(ctx));
 		built.group.add(lights.group);
+		castle = lanterns = tinted = null;
+		if (roomId === SEAL_ROOM && river) {
+			const { generation } = ctx.kingdom.get();
+			castle = river.riverKit.castleCard(SEAL_FROM_GATE);
+			castle.group.position.z = CASTLE_Z;
+			const heirs = lit(ctx.kingdom.get());
+			lanterns = sealLanterns(river.riverKit, state, heirs, generation, () => {
+				heirs.push(generation);
+				ctx.kingdom.save();
+			});
+			built.group.add(castle.group, lanterns.group);
+		}
 		waveGrass(def.spawn, 0, 0);
 		enterAir(
-			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)), hour: hourOf(ctx), lean: leanOf(roomId) },
+			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: [...(lanterns?.glows ?? []), ...lights.glows], lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)), hour: hourOf(ctx), lean: leanOf(roomId) },
 			newRun,
 		);
 		boat?.enter(roomId, built.group.getObjectByName(`block:${BOAT_ID}`) ?? null);
@@ -249,6 +279,7 @@ export function createWorldSystem(): GameSystem {
 		ctx.kingdom.visit(roomId);
 		if (roomId === STAG_ROOM) lightWaystones();
 		ctx.entities.currentRoomId = roomId;
+		ctx.entities.outlook = OUTLOOKS[roomId] ?? null;
 		ctx.entities.dry = built.dry;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
 		const door = viaDoor ? def.doors.find((d) => d.id === viaDoor) : undefined;
@@ -303,7 +334,7 @@ export function createWorldSystem(): GameSystem {
 
 	/** Grass answers whoever is in it: the heir, then every enemy in the room (#578). Real time, so it moves through hit-stop. */
 	function stirGrass(dt: number): void {
-		const gameDt = Math.max(0, ctx.time.elapsed - gameWas);
+		const gameDt = (played = Math.max(0, ctx.time.elapsed - gameWas));
 		gameWas = ctx.time.elapsed;
 		stepDim(gameDt);
 		advanceWind(dt);
@@ -617,6 +648,7 @@ export function createWorldSystem(): GameSystem {
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			c.bus.on('seal:broken', ({ sealId }) => {
+				if (sealId === SEAL_ROOM) lanterns?.break();
 				lightWaystones();
 				if (!room || !built || !RIVER_OPEN) return;
 				for (const doorId of built.unseal(sealId)) c.bus.emit('door:unsealed', { roomId: room.id, doorId, sealId });
@@ -708,6 +740,7 @@ export function createWorldSystem(): GameSystem {
 				enterRoom(room.id, null);
 			}) as never);
 			c.debug.expose('reveal', () => ({ radius: revealRadius, lit: reveal.lit() }));
+			c.debug.expose('sealLanterns', () => lanterns?.flames() ?? null);
 			c.debug.expose('riverKitLoaded', () => river !== null);
 			c.debug.expose('roomState', () => (room ? c.kingdom.room(room.id).stateId : null));
 			c.debug.expose('world', () =>
@@ -745,6 +778,12 @@ export function createWorldSystem(): GameSystem {
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);
 			lights?.animate();
+			if (lanterns && lights && lanterns.animate(played, p && ctx.entities.player!.controllable ? p : null, reducedMotion)) relight([...lanterns.glows, ...lights.glows]);
+			// The castle is painted, so it is given the air it stands in.
+			if (castle && tinted !== airMood()) {
+				tinted = airMood();
+				castle.tint(tinted.deepHigh, tinted.mistHigh);
+			}
 			while (works[0] && works[0].at <= clock) works.shift()!.show();
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
 			if (fade > 0) fade = clearFade(fade, realDt);

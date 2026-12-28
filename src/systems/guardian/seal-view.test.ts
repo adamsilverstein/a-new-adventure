@@ -115,4 +115,21 @@ describe('the light to the way on', () => {
 		expect(all.min.x).toBeCloseTo(dx, 0);
 		expect([all.min.z, all.max.z].map((z) => Math.round(z - dz))).toEqual([-1, 1]);
 	});
+
+	it('shines behind the bars of a shut gate, which stay dark in front of it (#835)', () => {
+		const view = createSealView({ dx: 0, dz: -5.35, w: 3.6, h: 3.2 });
+		view.animate(1 / 60, true, null, { run: 1, glow: 1 });
+		view.group.updateMatrixWorld(true);
+		const face = view.group.getObjectByName('guardian:seal-way:face')!;
+		const shine = face.getObjectByName('guardian:seal-way:shine') as Mesh;
+		const bars = face.children.filter((o): o is Mesh => o.name === 'guardian:seal-way:bar');
+		expect(bars.length).toBeGreaterThan(8);
+		const back = new Box3().setFromObject(shine).max.z;
+		for (const bar of bars) {
+			expect(new Box3().setFromObject(bar).max.z).toBeGreaterThan(back);
+			const { color, opacity } = bar.material as MeshBasicMaterial;
+			expect(Math.max(color.r, color.g, color.b)).toBeLessThan(0.02);
+			expect(opacity).toBe(1);
+		}
+	});
 });

@@ -311,7 +311,8 @@ export class BarkLayer {
 	private measure(b: Bubble): { width: number; height: number; em: number } {
 		const { maxInlineSize, boxSizing } = b.el.style;
 		b.el.style.maxInlineSize = b.el.style.boxSizing = '';
-		const size = { width: b.el.offsetWidth, height: b.el.offsetHeight, em: parseFloat(getComputedStyle(b.el).fontSize) || 16 };
+		// offsetHeight is rounded, by up to half a pixel down: at the top of the screen that much of it was off (#741).
+		const size = { width: b.el.offsetWidth, height: b.el.offsetHeight + 0.5, em: parseFloat(getComputedStyle(b.el).fontSize) || 16 };
 		Object.assign(b.el.style, { maxInlineSize, boxSizing });
 		return size;
 	}

@@ -165,7 +165,7 @@ interface Flyer {
 }
 
 /** One coin's flight, seconds. */
-const FLIGHT_S = 0.42;
+export const FLIGHT_S = 0.42;
 
 /**
  * Banking: the pouch empties into the bank as an arc of coins and a ring

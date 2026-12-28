@@ -140,3 +140,48 @@ test('the picture of the chest goes by itself, and never shows once the chest is
 	expect(await pin()).toBe(false);
 	expect(await look(page)).toMatchObject({ letter: false, stage: null });
 });
+
+test('a changed door’s label waits for the letter, and is never cut off by the edge', async ({ page }) => {
+	test.slow();
+	await secondLife(page, 'doorstep-label');
+	const seen = await page.evaluate(async () => {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const g = window.__game as any;
+		const frames = async (n: number) => {
+			for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
+		};
+		Object.assign(g.ctx.kingdom.room('well-yard'), { stateId: 'flooded', changedInGeneration: 2 });
+		g.do('enterRoom', 'village');
+		const label = () => {
+			let words = null;
+			g.ctx.scene.traverse((o: { name: string }) => o.name === 'tell-caption' && (words = o));
+			return words!;
+		};
+		/** The label's left and right ends on screen, -1 to 1, or null while it is away. */
+		const ends = () => {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const o = label() as any, cam = g.ctx.camera;
+			if (!o.visible) return null;
+			const right = o.position.clone().setFromMatrixColumn(cam.matrixWorld, 0);
+			return [-0.5, 0.5].map((s) => o.getWorldPosition(o.position.clone()).addScaledVector(right, s * o.scale.x).project(cam).x);
+		};
+		const out: { cut: number[]; shown: number; read: number } = { cut: [], shown: 0, read: 0 };
+		// By the chest and along the wall beside the west door, where the camera stops short of the edge of the room.
+		for (const z of [-2.6, -1, 1, 3, 5]) for (let x = -13; x <= -6; x += 1) {
+			g.ctx.entities.player.teleport({ x, y: 0, z });
+			g.step(5);
+			await frames(4);
+			const at = ends();
+			if (!at) continue;
+			out.shown++;
+			if (at[0]! < -1.001 || at[1]! > 1.001) out.cut.push(x, z);
+			g.emit('doorstep:stage', { stage: 'letter' });
+			await frames(2);
+			if (ends()) out.read++;
+			g.emit('doorstep:stage', { stage: null });
+		}
+		return out;
+	});
+	expect(seen).toMatchObject({ cut: [], read: 0 });
+	expect(seen.shown).toBeGreaterThan(0);
+});

@@ -58,6 +58,8 @@ export function createLootSystem(): GameSystem {
 	let dropSeq = 0;
 	/** The heir has fallen: the death veil is up, and a relic's label would show through it (#407 L8). */
 	let heirDown = false;
+	/** Where this heir fell and the pile they left, until the next one sets out. */
+	let fallen: { generation: number; position: Vec3; roomId: RoomId; relicId: string | null } | null = null;
 	let roomId: RoomId | null = null;
 	let bankSpot: Vec3 | null = null;
 	/** The ancestor's letter is being read: nothing is said beside it, and no savings are taken while their sign is hidden (#726). */
@@ -244,10 +246,33 @@ export function createLootSystem(): GameSystem {
 			if (s.grudge?.generation === s.generation && s.grudge.relicId === null) s.grudge.relicId = relicId;
 		});
 		storeRelic(relic);
+		if (fallen) fallen.relicId = relicId;
 		ctx.kingdom.save();
 		ctx.bus.emit('relic:dropped', { relicId, roomId: deathRoom, position: at, coins: coinsCarried });
 		showRelics();
 		if (washed) markers.get(relicId)?.object.position.set(fell.x, ground?.(fell.x, fell.z) ?? 0, fell.z);
+	}
+
+	/** An enemy that something in the air still slew after the heir fell: its coins go to their pile, as nobody is left to pick them up. */
+	function addToFallen(value: number): void {
+		const { position, roomId: room, relicId } = fallen!;
+		const relic = ctx.kingdom.get().relics.find((r) => r.id === relicId);
+		if (!relic) {
+			ctx.run.pouch += value;
+			dropRelic(position, room);
+			return;
+		}
+		ctx.kingdom.update(() => void (relic.coins += value));
+		ctx.kingdom.save();
+		ctx.bus.emit('relic:dropped', { relicId: relic.id, roomId: relic.roomId, position: relic.position, coins: relic.coins });
+		// Its label says how many.
+		const old = markers.get(relic.id);
+		if (!old) return;
+		const at = old.object.position.clone();
+		old.dispose();
+		markers.delete(relic.id);
+		showRelic(relic);
+		markers.get(relic.id)!.object.position.copy(at);
 	}
 
 	function storeRelic(relic: Relic): void {
@@ -373,6 +398,7 @@ export function createLootSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				sack.hidden = false;
 				heirDown = false;
+				fallen = null;
 			});
 			slice = c.kingdom.slice<LootSlice>('loot', newSlice);
 			leaveCarried();
@@ -425,7 +451,11 @@ export function createLootSystem(): GameSystem {
 					// Before the emit returns, so whoever gave them can save with the coins counted.
 					trackCarried();
 				}),
-				c.bus.on('enemy:died', ({ id, kind, position }) => drop(id, enemyLoot(kind, isAdded(id)), position)),
+				c.bus.on('enemy:died', ({ id, kind, position }) => {
+					const value = enemyLoot(kind, isAdded(id));
+					if (value > 0 && fallen && fallen.generation === ctx.kingdom.get().generation) addToFallen(value);
+					else drop(id, value, position);
+				}),
 				// The enemy that took an heir's cape gives back the coins with it (#638).
 				c.bus.on('grudge:beaten', ({ relicId, position }) => {
 					const relic = ctx.kingdom.get().relics.find((r) => r.id === relicId);
@@ -449,7 +479,8 @@ export function createLootSystem(): GameSystem {
 				c.bus.on('player:died', ({ position, roomId: room }) => {
 					heirDown = true;
 					const feet = ctx.entities.player?.position;
-					dropRelic(feet ? { x: feet.x, y: 0, z: feet.z } : position, room || roomId || '');
+					fallen = { generation: ctx.kingdom.get().generation, position: feet ? { x: feet.x, y: 0, z: feet.z } : position, roomId: room || roomId || '', relicId: null };
+					dropRelic(fallen.position, fallen.roomId);
 				}),
 				c.bus.on('room:entered', ({ roomId: id, stateId, spawn }) => {
 					clearRoom();

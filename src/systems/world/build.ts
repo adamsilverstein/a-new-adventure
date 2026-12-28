@@ -52,7 +52,7 @@ import { INDOOR_ROOMS } from './indoors';
 import { homeLights } from './lamps';
 import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
-import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
+import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, wholeInView, type Animator } from './tells';
 import { showsSeal } from './seals';
 import { LANDMARKS, wildness } from './wildness';
 import { waystonesIn, type WaystoneDef } from './waystones';
@@ -103,6 +103,8 @@ export interface BuildEnv {
 	viaDoor?: string | null;
 	/** True while a cinematic runs, an heir lies fallen, or the camera is off on a view of its own (`entities.view`): exit markers, edge pins and door labels hide. */
 	inCinematic?(): boolean;
+	/** True while the ancestor's letter is up: a door's words wait, its picture stays (#726). */
+	reading?(): boolean;
 	/** True while a guardian kneels and the heir has yet to spare or slay it: the goal star goes, and any door's arrow that would sit on the choice. */
 	choosing?(): boolean;
 	/** True while a guardian hunts from the trees: no arrow to a door lies over its warning or the heir. */
@@ -179,6 +181,8 @@ export interface BuiltRoom {
 	/** Slam every open door behind dropped planks, or lift them again. */
 	/** `still`: lift the planks away with no fall (reduced motion). */
 	shutDoors(shut: boolean, still?: boolean): void;
+	/** Make what `shutDoors` puts up and draw it once, unseen, so the slam has nothing to build. */
+	readyDoors(): void;
 	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
 	point(target: GoalTarget | null): void;
 	/** Hang the picture of the family's chest over this door for a moment: it was left shut (#726). */
@@ -501,6 +505,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	/** Per sealed door: open it live when its seal breaks. */
 	const unsealers = new Map<string, () => boolean>();
 	const slammers: ((shut: boolean, still: boolean) => void)[] = [];
+	const readiers: (() => void)[] = [];
 	const doors = def.doors.map((door) => buildDoor(door));
 	if (def.tellBoard && boardArms.length) buildTellBoard(def.tellBoard, boardArms);
 	const cleared = new Set(record.cleared);
@@ -620,9 +625,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		visual.sealed = showsSeal(RIVER_OPEN, visual.blocked, seal, sealBroken);
 
 		/** What every shut door has: a collider in the opening, a cross where an open door has its light, and an answer when the heir presses E at it (#209). */
-		const shut = (): Barrier => {
+		const shut = (cross = buildBarredMarker(w, mats)): Barrier => {
 			const c = collider(rapier.ColliderDesc.cuboid(along ? w / 2 : 0.2, 1.5, along ? 0.2 : w / 2), Layer.static, p.x, 1.5, p.z);
-			const cross = buildBarredMarker(w, mats);
 			local.add(cross);
 			exitMarkers.push(cross);
 			const at = { x: p.x + n.x * 0.9, y: 0, z: p.z + n.z * 0.9 };
@@ -733,8 +737,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					// The icon steps off the heir too: at an east or west door it sat on an arriving heir's head (#241 review).
 					if (icon && iconHome) placeClearOfHeir(icon, iconHome, heirAt, ctx.camera, dt, TELL_ICON_SIZE);
 					if (!caption || !captionHome) return;
-					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE;
-					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
+					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE && !env.reading?.();
+					if (!caption.visible) return;
+					placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
+					caption.visible = wholeInView(caption as Sprite, ctx.camera);
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
 				const anchor = shown.group.getObjectByName('tell-icon-anchor');
@@ -789,6 +795,37 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 		/** The planks of an ambush: they drop across an open door, and lift out when it is over. */
 		let slam: { planks: Group; bars: Barrier } | null = null;
+		/** What a slam puts up, made and drawn before it is wanted (`readyDoors`). */
+		interface Slam {
+			planks: Group;
+			cross: Group;
+		}
+		let kept: Slam | null = null;
+		const buildSlam = (): Slam => {
+			const planks = new Group();
+			for (const rz of [0.5, -0.5]) {
+				const plank = kit.plank({ w: w + 0.5, seed: seedOf(`barricade:${door.id}:${rz}`) });
+				plank.position.set(0, 1.1, 0.15 + rz * 0.05);
+				plank.rotation.z = rz;
+				planks.add(plank);
+			}
+			return { planks, cross: buildBarredMarker(w, mats) };
+		};
+		readiers.push(() => {
+			if (kept || slam || visual.blocked) return;
+			const made = (kept = buildSlam());
+			// Drawn for two frames at no size, even off screen: a model goes to the graphics card the first time it is drawn.
+			const waiting = new Group();
+			waiting.name = `door-waiting:${door.id}`;
+			waiting.scale.setScalar(0);
+			waiting.add(made.planks, made.cross);
+			waiting.traverse((o) => (o.frustumCulled = false));
+			local.add(waiting);
+			let frames = 0;
+			animators.push(() => {
+				if (++frames > 2) waiting.visible = false;
+			});
+		});
 		slammers.push((shutIt, still) => {
 			if (!shutIt) {
 				if (!slam) return;
@@ -818,16 +855,12 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				return;
 			}
 			if (visual.blocked) return;
-			const planks = new Group();
+			const { planks, cross } = kept ?? buildSlam();
+			kept = null;
 			planks.name = `door-slam:${door.id}`;
-			for (const rz of [0.5, -0.5]) {
-				const plank = kit.plank({ w: w + 0.5, seed: seedOf(`barricade:${door.id}:${rz}`) });
-				plank.position.set(0, 1.1, 0.15 + rz * 0.05);
-				plank.rotation.z = rz;
-				planks.add(plank);
-			}
+			for (const part of [planks, cross]) part.traverse((o) => (o.frustumCulled = true));
 			local.add(planks);
-			slam = { planks, bars: shut() };
+			slam = { planks, bars: shut(cross) };
 			visual.blocked = true;
 			if (exitLight) exitLight.visible = false;
 			let from: number | null = null;
@@ -1663,6 +1696,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				piece.traverse((o) => o instanceof Mesh && !isShared(o.geometry) && o.geometry.dispose());
 			});
 			return { x: block.x, y: 0, z: block.z };
+		},
+		readyDoors() {
+			for (const ready of readiers) ready();
 		},
 		shutDoors(shut, still = false) {
 			for (const slam of slammers) slam(shut, still);

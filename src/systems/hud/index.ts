@@ -5,11 +5,12 @@ import type { Damageable } from '@core/entities';
 import { Vector3 } from 'three';
 import { keepOnScreen } from '@core/screen';
 import { t } from '@core/strings';
+import { FOE_SIZE } from '@core/foes';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, showsPrompt, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
+import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
 import { doorstepStage, isPlaceLine, type DoorstepStage } from './doorstep';
 import { isDoorstep, isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
@@ -62,6 +63,8 @@ const GUARDIAN_YIELD_SHARE = 0.2;
 const SHORT_SECONDS = 3;
 /** As long as loot/'s own line over the heir. */
 const SPILLED_SECONDS = 2.4;
+/** Fights in which the family is told to grab the coins, not only how many fell. */
+const GRAB_TOLD = 2;
 
 /** The river's turn on the card: three waves for a flood, a low wave over banked ground for the silt. */
 const WAVE = 'c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1';
@@ -79,6 +82,8 @@ interface HudSlice {
 	dashedIn?: number;
 	/** An heir has cut a bramble (#665): the family knows. Optional: older saves lack it. */
 	cutBramble?: boolean;
+	/** Times it was told, beside the pouch, to grab the coins a blow knocked out. Optional: older saves lack it. */
+	toldToGrab?: number;
 }
 
 /**
@@ -186,6 +191,8 @@ export function createHudSystem(): GameSystem {
 	/** The heir has fallen this run: guardian/ closes its talk prompt then, which is no fight. */
 	let heirDown = false;
 	let shortLeft = 0;
+	/** The line under the pouch is about coins to grab. */
+	let shortGrab = false;
 	let spilledLeft = 0;
 	let bossFight = false;
 	/** From the first sign of one to its end. */
@@ -216,6 +223,8 @@ export function createHudSystem(): GameSystem {
 	let dread = 0;
 	let notePlace = AT_FOOT;
 	let lessonPlace = AT_FOOT;
+	/** Where a line said in a guardian's fight stands, or null with none up. */
+	let said: FightLinePlace | null = null;
 	let itemLeft = 0;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
 	let cardsShown = 0;
@@ -374,10 +383,12 @@ export function createHudSystem(): GameSystem {
 		}
 		if (moves) root.insertBefore(el, veil);
 		const rect = ctx.overlay.getBoundingClientRect();
-		const corners = noteCorners(rect);
+		const named = guardianAtTop();
+		const corners = [...noteCorners(rect), ...(named ? cornerBoxes(rect, named) : [])];
 		const em = parseFloat(getComputedStyle(el).fontSize);
 		const { left, right } = headRoom(corners, rect.width, em);
-		if (right - left >= NOTE_MIN_EM * em) {
+		// Under a guardian's name and bar, which stand in the middle.
+		if (!named && right - left >= NOTE_MIN_EM * em) {
 			el.style.left = `${left}px`;
 			el.style.right = `${rect.width - right}px`;
 		} else {
@@ -409,17 +420,17 @@ export function createHudSystem(): GameSystem {
 	/** The heir and the room's enemies as they stand on screen, in the overlay's px. */
 	function bodyBoxes(rect: DOMRect): ScreenRect[] {
 		const { player, currentRoomId, damageables } = ctx.entities;
-		const bodies = [...(player ? [{ at: player.position, radius: 0.4 }] : []), ...damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === currentRoomId).map((d) => ({ at: d.position(), radius: d.radius }))];
-		return bodies.map(({ at, radius }) => bodyBox(at, radius, rect));
+		const bodies = [...(player ? [{ at: player.position, radius: 0.4, height: BODY_HEIGHT }] : []), ...damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === currentRoomId).map((d) => ({ at: d.position(), radius: FOE_SIZE[d.subkind ?? '']?.half ?? d.radius, height: FOE_SIZE[d.subkind ?? '']?.height ?? BODY_HEIGHT }))];
+		return bodies.map(({ at, radius, height }) => bodyBox(at, radius, rect, height));
 	}
 
 	/** Somebody standing at `at`, as they are on screen. */
-	function bodyBox(at: { x: number; z: number }, radius: number, rect: DOMRect): ScreenRect {
+	function bodyBox(at: { x: number; z: number }, radius: number, rect: DOMRect, height = BODY_HEIGHT): ScreenRect {
 		const x = (v: Vector3) => ((v.x + 1) / 2) * rect.width;
 		const y = (v: Vector3) => ((1 - v.y) / 2) * rect.height;
 		const middle = x(projected.set(at.x, 0, at.z).project(ctx.camera));
 		const bottom = y(projected);
-		const top = y(projected.set(at.x, BODY_HEIGHT, at.z).project(ctx.camera));
+		const top = y(projected.set(at.x, height, at.z).project(ctx.camera));
 		const half = Math.abs(x(projected.setFromMatrixColumn(ctx.camera.matrixWorld, 0).multiplyScalar(radius).add(bodyAt.set(at.x, 0, at.z)).project(ctx.camera)) - middle);
 		return { left: middle - half, right: middle + half, top, bottom };
 	}
@@ -433,15 +444,77 @@ export function createHudSystem(): GameSystem {
 		const place = placeLetter(was, dt, (at) => {
 			if ((el.dataset.at ?? 'foot') !== at || (at === 'head' && headStale.has(el))) stand(el, at);
 			const box = laidOut(el);
-			return !bodies.some((b) => crosses(box, b));
+			return box.top >= 0 && !bodies.some((b) => crosses(box, b));
 		});
 		el.style.visibility = place.shown ? '' : 'hidden';
 		return place;
 	}
 
+	function hideShort(): void {
+		shortLeft = 0;
+		shortGrab = false;
+		pouchShort.hidden = true;
+	}
+
+	/** The coins knocked out are off the ground, or said elsewhere. */
+	function hideSpilled(): void {
+		spilledLeft = 0;
+		spilledEl.hidden = true;
+		if (shortGrab) hideShort();
+	}
+
+	/** `el` lies over the heir or an enemy. */
+	function coversBody(el: HTMLElement): boolean {
+		const box = laidOut(el);
+		return bodyBoxes(ctx.overlay.getBoundingClientRect()).some((b) => crosses(box, b));
+	}
+
 	/** The ancestor's letter (#634). */
 	function placeNote(dt: number): void {
 		notePlace = placeClear(noteEl, notePlace, dt);
+	}
+
+	/** The circles on the ground that say where a blow lands, as they are on screen. */
+	function warningBoxes(rect: DOMRect): ScreenRect[] {
+		return (ctx.entities.warnings?.() ?? []).map(({ x, z, r }) => {
+			const at = [-r, r].flatMap((dx) => [-r, r].map((dz) => projected.set(x + dx * Math.SQRT1_2, 0, z + dz * Math.SQRT1_2).project(ctx.camera).clone()));
+			for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r]] as const) at.push(projected.set(x + dx, 0, z + dz).project(ctx.camera).clone());
+			const xs = at.map((v) => ((v.x + 1) / 2) * rect.width);
+			const ys = at.map((v) => ((1 - v.y) / 2) * rect.height);
+			return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+		});
+	}
+
+	/** The boxes a line said in a fight keeps off, besides the fight itself. */
+	const SAID_CLEAR = '.hud-tl > *, .hud-tr, [data-keep-clear], .hud-guardian > *, .hud-item, .hud-note, .hud-teach, .hud-interact, .touch-stick';
+
+	/** Put the captions back in the toast column, where place lines go. */
+	function endSaid(): void {
+		if (said === null) return;
+		said = null;
+		delete barks.captions.dataset.said;
+		barks.captions.removeAttribute('style');
+		toasts.prepend(barks.captions);
+	}
+
+	/** What is said while a guardian fights (#711), in the first of its places clear of the fight and the HUD. With none it is out of sight, its time waiting. */
+	function placeSaid(dt: number): void {
+		const el = barks.captions;
+		barks.inFight = bossFight && guardian.state !== 'yield' && guardian.state !== 'resolved';
+		// The last line of a fight stays where it is.
+		const on = barks.captioning && (barks.inFight || said !== null);
+		if (!on) return endSaid();
+		if (said === null) {
+			el.dataset.said = 'true';
+			root.insertBefore(el, veil);
+			// The controls panel makes room first, or the line would come up over it and drop to the foot a frame later.
+			holdTeach();
+		}
+		const rect = ctx.overlay.getBoundingClientRect();
+		const em = parseFloat(getComputedStyle(el).fontSize);
+		said = placeFightLine(said ?? { slot: null, waited: LETTER_RETURN_SECONDS }, dt, { width: el.offsetWidth, height: el.offsetHeight }, rect, cornerBoxes(rect, SAID_CLEAR, true), [...bodyBoxes(rect), ...warningBoxes(rect)], em);
+		el.style.visibility = said.slot === null ? 'hidden' : '';
+		if (said.at) el.style.translate = `${said.at.x}px ${said.at.y}px`;
 	}
 
 	/** A fighting lesson, which is up while the fight is on (#664). The panel's other lines stay at the foot. */
@@ -606,8 +679,7 @@ export function createHudSystem(): GameSystem {
 
 	/** Someone in the room is up, a guardian is fighting, or an ambush is on its way. */
 	function fight(): boolean {
-		const { currentRoomId, damageables } = ctx.entities;
-		return bossFight || surprise || damageables.all().some((d) => d.kind === 'enemy' && d.roomId === currentRoomId && d.health > 0 && (d.awake?.() ?? true));
+		return bossFight || surprise || ctx.entities.foeUp();
 	}
 
 	/**
@@ -705,8 +777,9 @@ export function createHudSystem(): GameSystem {
 	 * `data-keep-clear="true"` (settings/'s minimap while it shows), in the
 	 * overlay's px.
 	 */
-	function cornerBoxes(rect: DOMRect, boxes = '.hud-tl, .hud-tr, [data-keep-clear="true"]'): ScreenRect[] {
+	function cornerBoxes(rect: DOMRect, boxes = '.hud-tl, .hud-tr, [data-keep-clear="true"]', inSight = false): ScreenRect[] {
 		return [...ctx.overlay.querySelectorAll<HTMLElement>(boxes)]
+			.filter((e) => !inSight || e.checkVisibility({ visibilityProperty: true }))
 			.map((e) => e.getBoundingClientRect())
 			.filter((r) => r.width > 0 && r.height > 0)
 			.map((r) => ({ left: r.left - rect.left, top: r.top - rect.top, right: r.right - rect.left, bottom: r.bottom - rect.top }));
@@ -821,7 +894,8 @@ export function createHudSystem(): GameSystem {
 	function holdTeach(): boolean {
 		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
 		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded || kneeling || dread > 0;
-		const hold = read || (barks.captioning && shorterThan(CAPTION_ALONE_BELOW_EM));
+		// A guardian's words take its place, as they would from a bubble (#711).
+		const hold = read || (barks.captioning && (barks.inFight || shorterThan(CAPTION_ALONE_BELOW_EM)));
 		teach.held = hold;
 		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
 		teach.countsWhileHeld = hold && !read;
@@ -958,6 +1032,7 @@ export function createHudSystem(): GameSystem {
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
 				itemLeft = shortLeft = spilledLeft = 0;
+				shortGrab = false;
 				stageOver = false;
 				laterLine = null;
 				spilledEl.hidden = true;
@@ -1099,9 +1174,15 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();
+				// The next room's line may be up before the next frame, and is no part of this fight.
+				bossFight = barks.inFight = false;
+				endSaid();
 				laterLine = null;
 				teach.dropLesson('armour');
+				teach.dropLesson('deflect');
 				closeNote();
+				// What was left on the ground is back in the pouch.
+				hideSpilled();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
 				if (guardian.state !== 'resolved') guardian.hide();
 			});
@@ -1166,9 +1247,10 @@ export function createHudSystem(): GameSystem {
 			};
 			c.bus.on('enemy:hit', fightOn);
 			c.bus.on('enemy:telegraph', fightOn);
-			c.bus.on('guardian:yielded', ({ guardianId }) => {
+			c.bus.on('guardian:yielded', ({ guardianId, position }) => {
 				if (guardianId !== guardian.guardianId) return;
 				guardian.yielded();
+				barks.yielded(position);
 				announce(byForm('hud.announce.yielded', guardianForm, { guardian: guardianName(guardianId, guardianRoom) }), 'lesson', 'yielded');
 			});
 			c.bus.on('cinematic:started', () => void (guardian.held = true));
@@ -1188,14 +1270,33 @@ export function createHudSystem(): GameSystem {
 				announce(text, 'news');
 			});
 
-			// Coins knocked out of the pouch: in a boss fight said here, clear of the boss, and by loot/ over the heir otherwise.
+			// Coins knocked out of the pouch: in a fight said here, clear of the next blow (#709), and by loot/ over the heir otherwise.
 			c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on));
 			// The river's own surprise has a chest on its bare bed to open before the wave, so its prompt stays.
 			c.bus.on('surprise:warned', ({ event }) => void (surprise = event !== 'ebb'));
 			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => void (surprise = false));
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
-				if (sourceId !== 'pouch' || !bossFight) return;
+				if (sourceId !== 'pouch') return;
+				if (!bossFight && !ctx.entities.foeUp()) {
+					// loot/ says this one over the heir: the last one's words go, so there are never two.
+					hideSpilled();
+					return;
+				}
 				spilledEl.textContent = t('hud.spilled', { coins: value });
+				// A number alone doesn't tell a stranger that the coins on the ground are theirs to take back. One lesson at a
+				// time: with a fighting lesson up, it waits for another hit.
+				const told = slice().toldToGrab ?? 0;
+				const lesson = teach.mode === 'deflect' || teach.mode === 'armour';
+				if ((told < GRAB_TOLD && !lesson) || shortGrab) {
+					const again = shortGrab;
+					shortGrab = true;
+					pouchShort.textContent = t('hud.spilled.grab');
+					pouchShort.hidden = false;
+					shortLeft = SPILLED_SECONDS;
+					// Not seen for somebody standing under it, it waits for another hit.
+					if (coversBody(pouchShort)) hideShort();
+					else if (!again) slice().toldToGrab = told + 1;
+				}
 				// Off and on again, so a second hit while it is up plays the rise too.
 				spilledEl.hidden = true;
 				void spilledEl.offsetWidth;
@@ -1206,12 +1307,12 @@ export function createHudSystem(): GameSystem {
 
 			// Coins leaving the pouch (the troll's toll): the count pops; a refusal says what it needed.
 			c.bus.on('pouch:spent', ({ coins, pouch }) => {
-				shortLeft = 0;
-				pouchShort.hidden = true;
+				hideShort();
 				bump(pouchEl, 'hud-spend');
 				announce(t('hud.announce.spent', { coins, pouch }));
 			});
 			c.bus.on('pouch:refused', ({ coins, pouch }) => {
+				shortGrab = false;
 				pouchShort.textContent = t('hud.toll.needed', { coins });
 				pouchShort.hidden = false;
 				shortLeft = SHORT_SECONDS;
@@ -1372,11 +1473,12 @@ export function createHudSystem(): GameSystem {
 				drawCaptions();
 				holdTeach();
 			}
-			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
+			if (shortLeft > 0 && ((shortLeft -= realDt) <= 0 || (shortGrab && coversBody(pouchShort)))) hideShort();
 			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
+			placeSaid(realDt);
 			drawDoorstep();
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
-			barks.captionsHeld = barks.captions.hidden || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
+			barks.captionsHeld = barks.captions.hidden || said?.slot === null || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
 			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a
 			// speaker at the screen's side a bubble may rise past them, which a phone at 200% text needs the room for (#477).
 			const named = guardianAtTop();

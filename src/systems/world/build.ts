@@ -44,6 +44,7 @@ import {
 import { framesDoor, namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, signSpot, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { BOAT_ID } from './rooms/boats';
 import { buildGlint } from './glint';
 import { floorPlan, groundInput, pitDepth, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
@@ -51,7 +52,7 @@ import { buildBarredMarker, buildExitMarker, buildExitPin, exitPinSize } from '.
 import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
 import { INDOOR_ROOMS } from './indoors';
 import { homeLights } from './lamps';
-import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
+import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, nextClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, wholeInView, type Animator } from './tells';
 import { showsSeal } from './seals';
@@ -1369,7 +1370,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				return riverKit.sandbar(f);
 			case 'boat':
 			case 'capsized-boat': {
-				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', seed: f.seed });
+				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', loose: block.id === BOAT_ID, seed: f.seed });
 				if (f.w > f.d) boat.rotation.y = Math.PI / 2;
 				return boat;
 			}
@@ -1519,6 +1520,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	let pinBottom: number = PIN_EDGE.bottom;
 	let exitBottom: number = PIN_EDGE.bottom;
 	let pinAvoid: ScreenBox | null = null;
+	/** The hearts, the coins, the touch menu buttons and the generation: an exit arrow steps off them. */
+	let corners: ScreenBox[] = [];
 	const pinFrame = { width: 0, height: 0 };
 	/** Which side of the heir each exit arrow stood on last. */
 	const pinSides: number[] = [];
@@ -1541,11 +1544,14 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		watch(ctx.overlay);
 		watch(stack);
 		watch(map, true);
+		const corner = ctx.overlay.querySelectorAll('.hud-tl > *, .hud-tr, .touch-menu-button');
+		corner.forEach((el) => watch(el));
 		if (!hudLayoutDirty && resizes && shows) return;
 		hudLayoutDirty = false;
 		pinBottom = hudBottomBand(stack);
 		exitBottom = hudBottomBand(stack, EXIT_BAND_MIN);
 		pinAvoid = minimapBox(map);
+		corners = [...corner].map(screenBox).filter((b) => b !== null);
 		pinFrame.width = ctx.overlay.clientWidth;
 		pinFrame.height = ctx.overlay.clientHeight;
 	}
@@ -1579,8 +1585,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			return ns ? { x0: r.x + b.from, x1: r.x + b.to, z0: r.z + edge, z1: r.z + edge } : { x0: r.x + edge, x1: r.x + edge, z0: r.z + b.from, z1: r.z + b.to };
 		}),
 	);
-	// Reeds and willows stand in it on stems too thin to part it.
-	const standing = state.blocks.filter((b) => !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
+	// Reeds and willows stand in it on stems too thin to part it, and Minnow's boat leaves.
+	const standing = state.blocks.filter((b) => b.id !== BOAT_ID && !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
 	const water = currents.length ? stream({ w: width, d: depth, water: currents, banks, posts: [...inWater.posts, ...standing], stones: inWater.stones }) : null;
 	let goal: { pin: GoalPin; doorId: string | null; spawn: boolean } | null = null;
 	let goalAt: { x: number; y: number; edge: boolean } | null = null;
@@ -1615,28 +1621,39 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 	const isExitPin = (pin: TellPin) => pin.group.name.startsWith('exit-pin');
 
-	/** Exit arrows under the heir step to one side, or go when both are taken. */
-	function offHeir(player: { x: number; z: number }): void {
+	/** The speech bubbles on screen. They move with the camera, so their boxes are read every frame one is up. */
+	const bubbles = (): ScreenBox[] => [...ctx.overlay.querySelectorAll('.hud-bark[data-anchor="world"]')].map(screenBox).filter((b) => b !== null);
+
+	/**
+	 * An exit arrow under the HUD's corners or the heir steps to one side, or on along the edge to the next clear spot:
+	 * it goes only when there is none. One under a speech bubble goes.
+	 */
+	function clearArrows(player: { x: number; z: number } | null): void {
 		if (!pinFrame.width || !aims.some(Boolean)) return;
 		const px = exitPinSize(pinFrame.height) / 2 + ARROW_GAP;
 		const half = { x: (2 * px) / pinFrame.width, y: (2 * px) / pinFrame.height };
-		const heir = screenBoxOf(ctx.camera, player, HEIR_HALF_WIDTH, HEIR_HEIGHT);
-		if (!heir) return;
+		const heir = player && screenBoxOf(ctx.camera, player, HEIR_HALF_WIDTH, HEIR_HEIGHT);
 		for (let i = 0; i < pins.length; i++) {
 			const at = aims[i];
 			if (!at || !isExitPin(pins[i]!)) continue;
-			if (!sitsOn(at, half, heir)) {
-				pinSides[i] = 0;
-				continue;
-			}
-			const clear = (p: PinAt) => {
-				readGoalBoxes();
-				return !goalBoxes.some((b) => sitsOn(p, half, b)) && !aims.some((o, j) => o && j !== i && Math.abs(o.x - p.x) < half.x * 2 && Math.abs(o.y - p.y) < half.y * 2);
-			};
-			const moved = besideHeir(at, heir, half, pinSides[i] ?? 0, clear);
-			pinSides[i] = moved?.side ?? 0;
-			aims[i] = moved?.at ?? null;
+			const onHeir = !!heir && sitsOn(at, half, heir);
+			const under = onHeir ? heir : corners.find((b) => sitsOn(at, half, b));
+			if (!onHeir) pinSides[i] = 0;
+			if (!under) continue;
+			readGoalBoxes();
+			const free = (p: PinAt) =>
+				!(heir && sitsOn(p, half, heir)) &&
+				!corners.some((b) => sitsOn(p, half, b)) &&
+				!aims.some((o, j) => o && j !== i && Math.abs(o.x - p.x) < half.x * 2 && Math.abs(o.y - p.y) < half.y * 2);
+			const clear = (p: PinAt) => free(p) && !goalBoxes.some((b) => sitsOn(p, half, b));
+			const slide = (ok: (p: PinAt) => boolean) => nextClear(at, exitBottom, pinFrame.width / pinFrame.height, ok);
+			const moved = besideHeir(at, under, half, pinSides[i] ?? 0, clear);
+			if (onHeir) pinSides[i] = moved?.side ?? 0;
+			// At 200% text the controls lesson covers most of a small screen: then only the corners and the heir count.
+			aims[i] = moved?.at ?? slide(clear) ?? slide(free);
 		}
+		const said = bubbles();
+		if (said.length) for (let i = 0; i < pins.length; i++) if (aims[i] && isExitPin(pins[i]!) && said.some((b) => sitsOn(aims[i]!, half, b))) aims[i] = null;
 	}
 
 	/** A guardian out of the picture has its mark at the edge; in it, it needs none. */
@@ -1797,7 +1814,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				// An arrow under an enemy's name would be half hidden by it, and make both hard to read.
 				const name = nameplateBox(ctx.camera);
 				if (name) for (let i = 0; i < pins.length; i++) if (aims[i] && covers(aims[i]!, name)) aims[i] = null;
-				if (player) offHeir(player);
+				clearArrows(player);
 				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera, pinFrame.height);
 			}
 			goal?.pin.animate(t);

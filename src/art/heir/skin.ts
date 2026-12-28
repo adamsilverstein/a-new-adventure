@@ -72,6 +72,8 @@ export class Skin {
 	private faces = 0;
 	private corners = new Uint32Array(FACES * 3);
 	private colours = new Float32Array(FACES * 9);
+	/** The face drawn in each place, once built. */
+	private order: ArrayLike<number> = [];
 	/** Three times each face's mean z in the bind pose. */
 	private depths = new Float32Array(FACES);
 
@@ -196,13 +198,30 @@ export class Skin {
 		weights[to + 1] = w;
 	}
 
+	/** Faces added so far. */
+	get count(): number {
+		return this.faces;
+	}
+
+	/** `built`, less the faces added from `from` up to `to`. It shares the rest. */
+	without(built: BufferGeometry, from: number, to: number): BufferGeometry {
+		const kept: number[] = [];
+		for (let at = 0; at < this.faces; at++) if (this.order[at]! < from || this.order[at]! >= to) kept.push(at * 3, at * 3 + 1, at * 3 + 2);
+		const less = new BufferGeometry();
+		for (const [name, attribute] of Object.entries(built.attributes)) less.setAttribute(name, attribute);
+		less.setIndex(kept);
+		less.boundingBox = built.boundingBox;
+		less.boundingSphere = built.boundingSphere;
+		return less;
+	}
+
 	/**
 	 * Merge the parts, faces ordered from the heir's back to the front. The grandfather's ghost is
 	 * see-through and writes no depth, so what is drawn last shows on top: his sash, not his cape's lining.
 	 */
 	build(): BufferGeometry {
 		const { faces, corners, positions, colours, indices, weights } = this;
-		const order = backToFront(this.depths, faces);
+		const order = (this.order = backToFront(this.depths, faces));
 		const position = new Float32Array(faces * 9);
 		const normal = new Float32Array(faces * 9);
 		const color = new Float32Array(faces * 9);

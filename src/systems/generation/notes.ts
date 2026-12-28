@@ -20,6 +20,7 @@ export const STRINGS: Record<string, string> = {
 	'note.grudge.bare': '{name} did it, and took my cape. Bring it home.',
 	'note.home': 'I came home, and grew old by the fire. The shield is for you.',
 	'note.keep': 'The gauntlets are yours now.',
+	'note.boat': "Minnow leaves a boat at the willow gate for us now. It rows to the fisher's hut.",
 	'note.seal.seal-stone': 'I broke the forest seal. The waystone in the village square takes you there now.',
 	'note.seal.river-seal': 'I broke the river seal. The castle gate beyond it is still shut.',
 	'note.change': 'The {room} has changed since I passed.',
@@ -150,6 +151,7 @@ export function sealsBrokenBy(save: Pick<KingdomSave, 'seals' | 'generation'>): 
  * `seals` are the seals this heir broke, told after their own changes (`note.seal.<seal>`, #517).
  * `home`: they did not fall but grew old by the fire (#589).
  * `thief`: the enemy that felled them and has their cape, and whether they had coins to lose (#638).
+ * `boat`: they were the first at the fisher's hut, so Minnow's boat is the next heir's (#724).
  */
 export function heirNote(
 	rooms: Record<RoomId, RoomDef>,
@@ -163,6 +165,7 @@ export function heirNote(
 	seals: readonly string[] = [],
 	home = false,
 	thief?: { name: string; coins: boolean },
+	boat = false,
 ): string {
 	const lines = home ? [t('note.home')] : diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
 	if (thief) lines.push(t(thief.coins ? 'note.grudge' : 'note.grudge.bare', { name: thief.name }));
@@ -178,6 +181,7 @@ export function heirNote(
 	const ordered = guardianRoomsFirst(rooms, changes);
 	const sealLines = seals.map((id) => `note.seal.${id}`).filter((key) => t(key) !== key).map((key) => t(key));
 	lines.push(...ordered.map((c) => changeLine(rooms, c)), ...sealLines, ...turnLines(rooms, Array.isArray(turn) ? { changes: turn, named: true } : turn));
+	if (boat) lines.push(t('note.boat'));
 	// The grandfather's chest: tell the child it's there, and the grandchild it's theirs.
 	for (const s of stashes.filter((x) => !x.opened)) {
 		if (s.hiddenBy.generation === generation) lines.push(t('note.stash.hidden', { room: roomName(rooms, s.roomId) }));

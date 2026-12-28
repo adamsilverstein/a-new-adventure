@@ -500,7 +500,7 @@ describe('the caption after a seal breaks', () => {
 	it('names the river door and the waystone for the forest seal, once the river is open', () => {
 		expect(sealCaption('seal-stone', true)).toBe('seal.after.forest');
 		expect(sealCaption('seal-stone', false)).toBe('seal.after');
-		expect(sealCaption('river-seal', false)).toBe('seal.after.river');
+		expect(sealCaption('river-seal', true)).toBeNull();
 		expect(sealCaption('other', true)).toBe('seal.after');
 	});
 });
@@ -1289,7 +1289,7 @@ describe('guardian system, the bridge troll', () => {
 		expect(payloads(s, 'guardian:resolved').at(-1)).toMatchObject({ guardianId: 'old-stag', outcome: 'passed', seal: { id: 'seal-stone', broken: true } });
 	});
 
-	it('after the river seal, the caption points at the castle gate and light runs to the portcullis (#215)', () => {
+	it('after the river seal, light runs to the portcullis (#215)', () => {
 		const s = setup();
 		const sealOf = () => s.debugSnapshot().seal as { way: { run: number; glow: number } };
 		const afterSeal = () => payloads(s, 'bark:show').filter((p) => (p as { id: string }).id === 'seal-after');
@@ -1313,10 +1313,9 @@ describe('guardian system, the bridge troll', () => {
 		expect(sealOf().way.run).toBeLessThan(1);
 		s.step(1);
 		expect(sealOf().way).toEqual({ run: 1, glow: 1 });
-		// The shot ends (or is skipped): the caption names the gate, and the gate stays lit while it is up.
+		// The shot ends (or is skipped): no caption, as the family is told next (#803), and the gate stays lit a while.
 		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
-		expect(afterSeal()).toHaveLength(1);
-		expect(afterSeal()[0]).toMatchObject({ text: 'The river seal is broken. The castle past the gate is still to come.', durationMs: 7000 });
+		expect(afterSeal()).toHaveLength(0);
 		s.step(6.9);
 		expect(sealOf().way).toEqual({ run: 1, glow: 1 });
 		s.step(1.5);

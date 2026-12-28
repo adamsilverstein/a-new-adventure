@@ -319,3 +319,110 @@ export function buildHearth({ giver, heir: young, tier, still }: HearthPeople): 
 		},
 	};
 }
+
+
+/** Who tells the family's story by the fire, and the family it is about, oldest first (#803). */
+export interface TellingPeople {
+	teller: HeirLook;
+	family: readonly HeirLook[];
+	/** When each of `family` comes into the light, seconds in. */
+	comes: readonly number[];
+	/** How long the scene is, for the camera's slow push in. */
+	seconds: number;
+	/** Nobody walks and nothing flickers: they are simply there, each in turn. Reduced motion. */
+	still: boolean;
+}
+
+export interface TellingStage {
+	scene: Scene;
+	camera: PerspectiveCamera;
+	pose(seconds: number, aspect: number): void;
+	dispose(): void;
+}
+
+/** Where the family stands, in the order they come: either side of the fire, then further from it. In a longer family the oldest make room again. */
+const PLACES = [
+	[0.72, -0.72], [-1.72, -0.95], [1.2, -0.4], [-2.2, -0.5], [1.68, -0.78], [-2.72, -0.95], [2.14, -0.36], [2.62, -0.82], [-3.1, -0.4], [3.05, -0.3],
+] as const;
+/** Seconds from out of the picture to a place. */
+const WALK_S = 1.9;
+
+/** The same room as `buildHearth`: the heir who tells it in the chair, and one after another the family comes into the light. */
+export function buildTelling({ teller, family, comes, seconds, still }: TellingPeople): TellingStage {
+	const scene = new Scene();
+	scene.background = new Color(0x120c10);
+	const walls = room();
+	const night = window(-2.32, 1.6, -1.65);
+	const fire = flames();
+	const told = buildHeir(teller, { sword: false });
+	const kin = family.map((look) => buildHeir(look, { sword: false }));
+	for (const person of [told, ...kin]) person.mesh.material = vertexColourMaterial(false, true);
+	scene.add(walls, night, fire.group, told.group, ...kin.map((k) => k.group));
+	const glow = new PointLight(0xffa35a, GLOW, 0, 1.35);
+	glow.position.set(FIRE.x, 0.62, FIRE.z + 0.8);
+	const fill = new PointLight(0xffc890, 9, 0, 1.3);
+	fill.position.set(0.2, 1.7, 2.7);
+	const moon = new DirectionalLight(0x7a8cd8, 0.9);
+	moon.position.set(-4, 3, 1.5);
+	scene.add(glow, fill, moon, new HemisphereLight(0x6a5c88, 0x7a4a30, 0.9));
+	const camera = new PerspectiveCamera(30, 16 / 9, 0.1, 40);
+
+	const sit = (s: number) => {
+		told.pose('idle', 0);
+		told.group.position.set(CHAIR.x, 0, CHAIR.z);
+		told.group.rotation.y = CHAIR.turn - 0.3;
+		told.rig.bones.Hips.position.copy(told.rig.rest.Hips.position).setY(SEAT_H + 0.1);
+		for (const side of ['L', 'R'] as const) {
+			const out = side === 'L' ? 1 : -1;
+			turn(told, `UpperLeg.${side}`, -1.42, out * 0.12, 0);
+			turn(told, `LowerLeg.${side}`, 1.4, 0, 0);
+			turn(told, `Foot.${side}`, 0.02);
+			// Telling it with both hands.
+			turn(told, `UpperArm.${side}`, -0.55 - 0.16 * Math.sin(s * 1.3 + out), 0, out * 0.2);
+			turn(told, `LowerArm.${side}`, -1.05 + 0.2 * Math.sin(s * 1.7 + out), out * -0.3, 0);
+		}
+		turn(told, 'Spine', 0.05 + 0.015 * Math.sin(s * 1.6));
+		turn(told, 'Head', -0.12, 0.25 * Math.sin(s * 0.7), 0);
+		turn(told, 'Cape', 0.1);
+	};
+
+	return {
+		scene,
+		camera,
+		pose(at, aspect) {
+			const s = still ? 0.6 : at;
+			sit(s);
+			kin.forEach((k, i) => {
+				const [x, z] = PLACES[i % PLACES.length]!;
+				const leaves = comes[i + PLACES.length] ?? Infinity;
+				const come = still ? Number(at >= comes[i]!) : over(at, comes[i]!, comes[i]! + WALK_S);
+				const go = still ? Number(at >= leaves) : over(at, leaves - WALK_S * 0.6, leaves + WALK_S * 0.4);
+				const here = come * (1 - go);
+				k.group.visible = here > 0;
+				if (!k.group.visible) return;
+				const side = Math.sign(x);
+				const walking = here < 0.985;
+				if (walking) k.pose('walk', (at * 0.95) % k.clips.walk.duration);
+				else k.pose('idle', (s * 0.5 + i * 0.37) % k.clips.idle.duration);
+				k.group.position.set(side * 4.2 + (x - side * 4.2) * here, 0, z);
+				// In towards the fire, then half to us and half to the one who tells it.
+				k.group.rotation.y = walking ? side * (go > 0 ? 1.5 : -1.5) : -side * 0.5;
+			});
+			fire.flicker(s);
+			glow.intensity = still ? GLOW : GLOW * (1 + 0.09 * Math.sin(s * 8.3) + 0.06 * Math.sin(s * 13.1));
+			const push = still ? 1 : over(at, 0, seconds);
+			camera.position.set(0.1, 1.36, (5.1 - 0.35 * push) * Math.max(1, 1.55 / aspect));
+			camera.lookAt(0.02, 0.84, -0.6);
+			camera.aspect = aspect;
+			camera.updateProjectionMatrix();
+		},
+		dispose() {
+			for (const person of [told, ...kin]) person.dispose();
+			walls.geometry.dispose();
+			night.geometry.dispose();
+			(night.material as MeshBasicMaterial).dispose();
+			fire.dispose();
+			for (const light of [glow, fill, moon]) light.dispose();
+		},
+	};
+}

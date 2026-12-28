@@ -14,9 +14,9 @@ const STICK = 0.5;
 /** The question at the door and the scene's words. The picture is core/setpiece.ts's. */
 export interface HomeView {
 	ask(gift: { tier: GiftTier; nearly: boolean }): void;
-	fire(lines: readonly string[]): void;
-	/** Where the scene is, 0 to 1. */
-	fireAt(share: number): void;
+	/** Show the scene. `lines` come in turn, each `at` its share of the scene or its second: whatever `fireAt` is told in. */
+	fire(lines: readonly string[], at?: readonly number[]): void;
+	fireAt(now: number): void;
 	close(): void;
 	poll(realDt: number): void;
 	dispose(): void;
@@ -57,6 +57,7 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 	/** Another dialog was on top: the pad press that closed it must be let go before the pad can answer here. */
 	let wasCovered = false;
 	let lines: readonly string[] = [];
+	let linesAt: readonly number[] = LINES_AT;
 	/** Pad controls down at the last poll. All true at first, so what is held as the question appears doesn't count. */
 	let padWas = { a: true, b: true, side: true, up: true, down: true };
 
@@ -115,14 +116,15 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 			markMore();
 			armedAt = now() + HOME_ARM_MS;
 		},
-		fire(next) {
+		fire(next, at = LINES_AT) {
 			lines = next;
+			linesAt = at;
 			caption.textContent = '';
 			scene.hidden = false;
 			overlay.dataset.scene = 'hearth';
 		},
-		fireAt(share) {
-			const text = lines[LINES_AT.filter((at) => share >= at).length - 1] ?? '';
+		fireAt(now) {
+			const text = lines[linesAt.filter((at) => now >= at).length - 1] ?? '';
 			if (caption.textContent === text) return;
 			caption.textContent = text;
 			// Each line fades in afresh.

@@ -131,7 +131,7 @@ test("the card's words keep off the heir, and all of them fit the smallest phone
 			words.selectNodeContents(document.querySelector('.hud-chronicle')!);
 			const boxes = [document.querySelector('.hud-card')!, words, document.querySelector('#hud-continue')!].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
 			const seen = (at: string) => document.querySelector(at)!.checkVisibility({ visibilityProperty: true });
-			return { top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)), right: Math.max(...boxes.map((b) => b.right)), named: seen('.hud-card-heir') || seen('.hud-continue-named'), spare: seen('.hud-chronicle-spare'), hearts: seen('.hud-hearts') };
+			return { top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)), right: Math.max(...boxes.map((b) => b.right)), named: seen('.hud-card-heir') || seen('.hud-continue-named'), spare: seen('.hud-chronicle-spare'), hearts: seen('.hud-hearts'), letters: parseFloat(getComputedStyle(document.querySelector('.hud-chronicle')!).fontSize) };
 		}, scale);
 		const at = `${width}x${height}`;
 		expect(got.top, at).toBeGreaterThanOrEqual(0);
@@ -139,6 +139,8 @@ test("the card's words keep off the heir, and all of them fit the smallest phone
 		// The heir stands in the right part, from about here.
 		expect(got.right, at).toBeLessThanOrEqual(width * 0.62);
 		expect(got, at).toMatchObject({ named: true, spare: width > 600, hearts: false });
+		// Who asks for 200% needs large letters: at least 150% of the line's 16.8px on a phone.
+		if (scale === 2) expect(got.letters).toBeGreaterThanOrEqual(25.2);
 	}
 });
 

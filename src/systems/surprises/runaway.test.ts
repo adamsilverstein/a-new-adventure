@@ -18,7 +18,7 @@ function setup(storage = new MemoryStorage()) {
 	const bus = new EventBus<GameEvents>();
 	const entities = new Entities();
 	const kingdom = new KingdomStore(storage, bus, 'k', 1);
-	const player = { position: new Vector3(3, 0, 2), controllable: true };
+	const player = { position: new Vector3(3, 0, 2), velocity: new Vector3(), controllable: true };
 	entities.player = player as unknown as PlayerHandle;
 	const heir = { id: 'player', team: 'player' as const, kind: 'player' as const, subkind: 'heir', roomId: '', radius: 0.45, maxHealth: 3, health: 3, position: () => player.position };
 	entities.damageables.add(heir);
@@ -174,8 +174,9 @@ describe('a runaway', () => {
 		g.log.length = 0;
 		g.next();
 		g.enter();
-		for (let i = 0; i < 2; i++) {
-			const { x, z } = g.glint()!;
+		// Two that lie in the same place are picked up together.
+		for (let at = g.glint(); at; at = g.glint()) {
+			const { x, z } = at;
 			g.player.position.set(x, 0, z);
 			g.run(0.2);
 		}
@@ -234,6 +235,32 @@ describe('a runaway', () => {
 		g.due('ambush', 'runaway', false);
 		g.run(3);
 		expect(g.log).toEqual(['started traveller']);
+	});
+
+	it('lets an heir run out of the door, and breaks out once they stop or turn back', () => {
+		const g = setup();
+		g.due();
+		g.player.velocity.set(0, 0, 7);
+		g.run(3);
+		expect(g.log).toEqual([]);
+		g.player.velocity.set(0, 0, 0);
+		g.run(0.8);
+		expect(g.log).toEqual(['started runaway']);
+	});
+
+	it('comes to a hurt heir due an ambush where a traveller has nothing to lean on', () => {
+		for (const [last, comes] of [['traveller', true], [null, true], ['runaway', false]] as const) {
+			const g = setup();
+			g.heir.health = 1;
+			g.due('ambush', last, false);
+			// `due` walks into a room with a seat, so begin again in one without.
+			Object.assign(g.slice(), { rooms: 99, done: false, last: last && { event: last, roomId: 'mushroom-ring' }, traveller: null });
+			g.log.length = 0;
+			g.player.position.set(0, 0, 1);
+			g.enter('bridge-foot');
+			g.run(4);
+			expect(g.log.filter((l) => l.startsWith('started')), `${last}`).toEqual(comes ? ['started runaway'] : []);
+		}
 	});
 
 	it('comes out among enemies who haven’t noticed the heir, well clear of them, and never past anyone who shoots', () => {

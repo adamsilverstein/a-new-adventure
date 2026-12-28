@@ -2,7 +2,7 @@ import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
-import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, stayedSpot, type Ambusher } from '../world/rooms';
+import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, leaving, stayedSpot, type Ambusher } from '../world/rooms';
 import { SURPRISE, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 import { seatFor } from './seat';
 import { createStage, type Stage } from './stage';
@@ -181,14 +181,14 @@ export function createSurprisesSystem(): GameSystem {
 	const busy = (roomId: RoomId, at: { x: number; z: number }) =>
 		ctx.entities.interactables.all().some((i) => i.roomId === roomId && i.enabled() && Math.hypot(i.position().x - at.x, i.position().z - at.z) <= i.radius);
 
-	/** Whether it may spring: the room is quiet, and the heir well inside it, doing nothing else and, for an ambush, fit to fight. */
+	/** Whether it may spring: the room is quiet, and the heir well inside it, not on their way out, doing nothing else and, for an ambush, fit to fight. */
 	function ready(roomId: RoomId): boolean {
 		const player = ctx.entities.player;
 		if (!player || held() || reading > 0 || (due() === 'ambush' && !fit()) || !ROOMS[roomId]) return false;
 		if (due() === 'runaway' && !unnoticed(roomId)) return false;
 		// In the forest anyone left can come over, so there is nothing to work out.
 		if (due() === 'ambush' && ROOMS[roomId].area !== 'river' && foes(roomId).length) return false;
-		return !byDoor(roomId, player.position, SURPRISE.startGap) && !busy(roomId, player.position);
+		return !byDoor(roomId, player.position, SURPRISE.startGap) && !leaving(ROOMS[roomId], player.position, player.velocity) && !busy(roomId, player.position);
 	}
 
 	/** Whether anyone in the room is near enough for a fight. */
@@ -268,12 +268,13 @@ export function createSurprisesSystem(): GameSystem {
 				let next = pickSurprise(save.seed, save.generation, s.last?.event ?? null, s.met, owed);
 				// Too hurt for an ambush, and the family met a runaway last or one can hardly run here: somebody by the way asks for no fight either. Never for the family's first, whose ambush stays due.
 				const last = s.last?.event;
-				if (next === 'ambush' && save.generation > 1 && !fit() && !owed && (last === 'runaway' || (last !== 'traveller' && isTight(roomId, stateId)))) next = 'traveller';
+				const stead = next === 'ambush' && save.generation > 1 && !fit() && !owed && (last === 'runaway' || (last !== 'traveller' && isTight(roomId, stateId)));
+				if (stead) next = 'traveller';
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
 				if (next === 'traveller') {
 					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry, stayedSpot(ROOMS[roomId]!, stateId, save, save.seed));
-					// Nothing to lean on here: they are in the next room that has something.
-					if (!seat) return;
+					// Nothing to lean on here: they are in the next room that has something. In an ambush's stead, a runaway may still find a way across.
+					if (!seat) return stead && last !== 'runaway' ? arm(roomId, 'ambush') : undefined;
 					traveller.meet(roomId, seat);
 					return traveller.enter(roomId, stateId);
 				}

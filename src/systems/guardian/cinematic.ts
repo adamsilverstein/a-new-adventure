@@ -14,6 +14,8 @@ export const SEAL_SHOT = {
 	distance: 10.8,
 	/** Height the camera looks at: low enough that the heir clears the line and the band under it. */
 	focusY: 1.75,
+	/** The river seal's, from further back: the lanterns on the path, and the whole castle over its gate. */
+	castle: { focus: { x: 0, y: 1.9, z: -0.6 }, distance: 15, pitchDeg: 18 },
 	pushMs: 700,
 	holdMs: 6500,
 	/** Nothing skips it before this, so the break itself always lands. */

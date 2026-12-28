@@ -706,6 +706,13 @@ export function createHudSystem(): GameSystem {
 		return { id: found.id, position: () => found.position(), prompt: 'hud.cut', labelled: true };
 	}
 
+	/** Something in reach that only the enemies here keep from being used. In a fight too: the fight is why. */
+	const waits = (at: { x: number; z: number }) =>
+		ctx.entities.interactables.all().find((i) => {
+			const p = i.position();
+			return !!i.waits && Math.hypot(p.x - at.x, p.z - at.z) <= i.radius && i.waits();
+		}) ?? null;
+
 	const inReach = (at: { x: number; z: number }) => ctx.entities.interactables.all().filter((i) => i.enabled() && nearestInteractable([i], at)).length;
 
 	/**
@@ -719,7 +726,8 @@ export function createHudSystem(): GameSystem {
 		// A hedge at the very edge of a chest's reach had the two keys take turns: the lean starts over.
 		if (use) leaning = 0;
 		const bramble = free && !use && !paused ? toCut(free.position, realDt) : null;
-		const target = use ?? bramble;
+		const waiting = free && !use && !bramble ? waits(free.position) : null;
+		const target = use ?? bramble ?? waiting;
 		if (!target) {
 			if (ctx.entities.hurried) spoken.dropPrompt();
 			if (lastInteract) {
@@ -737,7 +745,7 @@ export function createHudSystem(): GameSystem {
 		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
 		const cost = target.id.includes(':toll:') ? promptCost(line) : null;
 		const short = cost !== null && ctx.run.pouch < cost;
-		const key = `${target.id}|${line}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
+		const key = `${target.id}|${line}|${device}|${glyph}|${short ? ctx.run.pouch : ''}|${waiting ? 'waits' : ''}`;
 		if (key !== lastInteract) {
 			if (!lastInteract.startsWith(`${target.id}|`)) promptOff = null;
 			lastInteract = key;
@@ -748,14 +756,15 @@ export function createHudSystem(): GameSystem {
 			interactVerb.textContent = line;
 			interactEl.dataset.labelled = String(!!target.labelled);
 			interactEl.dataset.short = String(short);
+			interactEl.dataset.waits = String(!!waiting);
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
 			const say = t('hud.interact', { key: capName(cap, action), verb: line.toLowerCase() });
-			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
+			announce(waiting ? t('hud.announce.waits', { verb: line }) : short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		// The line for screen readers has gone out either way.
 		// A press works under the letter too: only the picture of it waits.
-		interactEl.hidden = stage === 'letter' || !showsPrompt({ fight: fight(), touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
+		interactEl.hidden = stage === 'letter' || !showsPrompt({ fight: fight() && !waiting, touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
 		if (interactEl.hidden) {
 			promptOff = null;
 			return;

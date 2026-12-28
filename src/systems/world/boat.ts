@@ -154,6 +154,8 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 	/** Only for a family that knows the way: the first heir at the hut has walked, and has Minnow's word for it. */
 	const usable = () => ctx.kingdom.knewBefore('fishers-hut');
 
+	const ready = () => usable() && !wave && rowing === null;
+
 	ctx.bus.on('surprise:warned', ({ event }) => void (wave ||= event === 'ebb'));
 	for (const over of ['surprise:ended', 'surprise:called-off', 'room:exited', 'run:started'] as const) ctx.bus.on(over, () => void (wave = false));
 	ctx.bus.on('cinematic:skipped', ({ id }) => void (id === 'boat:row' && rowing !== null && arrive()));
@@ -199,7 +201,8 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 				prompt: `prompt.boat.${to}`,
 				labelled: true,
 				position: () => ({ x: block.x, y: 0, z: block.z }),
-				enabled: () => usable() && !wave && rowing === null && !guarded(roomId, block),
+				enabled: () => ready() && !guarded(roomId, block),
+				waits: () => ready() && guarded(roomId, block),
 				interact: use,
 			});
 			const oars = [-1, 1].flatMap((side) => {

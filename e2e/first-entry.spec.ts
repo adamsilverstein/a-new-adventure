@@ -21,6 +21,7 @@ const everyRoom = (page: Page, again: string[]) =>
 			while (g.shadersWaiting) await frame();
 		};
 		const built: string[] = [];
+		const unsure: string[] = [];
 		// Nobody falls on the way: a fallen heir isn't walking anywhere.
 		g.do('setSettings', { damageTaken: 0 });
 		const enter = async (id: string) => {
@@ -28,8 +29,9 @@ const everyRoom = (page: Page, again: string[]) =>
 			const had = new Set(programs().map((p) => p.cacheKey));
 			g.do('enterRoom', id);
 			for (let i = 0; i < 12; i++) await frame();
-			// What is only being got ready for later rooms doesn't count.
-			if (!g.shadersWaiting) for (const p of programs()) if (!had.has(p.cacheKey)) built.push(`${id}: ${p.name || 'unnamed'} ${p.cacheKey.slice(-90)}`);
+			// A room that queues more for later can't be judged: those are built in it too.
+			if (g.shadersWaiting) unsure.push(id);
+			else for (const p of programs()) if (!had.has(p.cacheKey)) built.push(`${id}: ${p.name || 'unnamed'} ${p.cacheKey.slice(-90)}`);
 		};
 		const seen = new Set([g.currentRoom]);
 		for (const id of seen) {
@@ -37,7 +39,7 @@ const everyRoom = (page: Page, again: string[]) =>
 			for (const door of g.world.doors) seen.add(door.to);
 		}
 		for (const id of again) await enter(id);
-		return { rooms: seen.size, built };
+		return { rooms: seen.size, built, unsure };
 	}, again);
 
 // The painted light needs a GPU, so CI has to ask for it; machines without one play in the plain light.
@@ -52,7 +54,8 @@ for (const [light, query] of [['plain', ''], ['painted', '&air=1']] as const) te
 		return g.riverKitLoaded && g.shadersWaiting === 0;
 	});
 	// The guardians' rooms and the seals build theirs afresh, and the river can run dry from the second visit to the willow gate (#588).
-	const { rooms, built } = await everyRoom(page, ['guardian-glade', 'seal-stone', 'willow-gate', 'ruined-bridge', 'river-seal']);
+	const { rooms, built, unsure } = await everyRoom(page, ['guardian-glade', 'seal-stone', 'willow-gate', 'ruined-bridge', 'river-seal']);
 	expect(rooms).toBeGreaterThan(30);
 	expect(built).toEqual([]);
+	expect(unsure.length, unsure.join(', ')).toBeLessThan(2);
 });

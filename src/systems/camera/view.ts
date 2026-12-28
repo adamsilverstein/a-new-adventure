@@ -41,8 +41,8 @@ export class Viewing {
 	private pose: CameraPose | null = null;
 	private k = 0;
 
-	/** The follow pose this frame, given the usual one. */
-	blend(usual: CameraPose, view: View | null, heir: Vec2, aspect: number, dt: number, roomWidth?: number): CameraPose {
+	/** The follow pose this frame, given the usual one. `atOnce`: the room is always seen so, and nothing swings over to it. */
+	blend(usual: CameraPose, view: View | null, heir: Vec2, aspect: number, dt: number, roomWidth?: number, atOnce = false): CameraPose {
 		if (view) {
 			const want = viewPose(view, heir, aspect, roomWidth);
 			if (!this.pose) this.pose = want;
@@ -54,7 +54,7 @@ export class Viewing {
 				this.pose = { focus, pitchDeg, distance };
 			}
 		}
-		this.k = Math.min(1, Math.max(0, this.k + (view ? dt / OVER : -dt / BACK)));
+		this.k = view && atOnce ? 1 : Math.min(1, Math.max(0, this.k + (view ? dt / OVER : -dt / BACK)));
 		if (this.k === 0) this.pose = null;
 		return this.pose ? blendPose(usual, this.pose, this.k * this.k * (3 - 2 * this.k)) : usual;
 	}

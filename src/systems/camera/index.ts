@@ -259,9 +259,11 @@ export function createCameraSystem(): GameSystem {
 			}
 			const calm = prefersReducedMotion();
 			if (!on) fallFrom = null;
-			follow = viewing.blend(gamePose(shown, distance), ctx.entities.view, player.position, ctx.camera.aspect, realDt, roomSize?.width);
-			// For what is drawn to suit the usual picture: the arrows to the doors would loom in this one.
-			ctx.camera.userData.viewing = viewing.on;
+			const { view, outlook } = ctx.entities;
+			const steady = !view && outlook !== null;
+			follow = viewing.blend(gamePose(shown, distance), view ?? outlook, player.position, ctx.camera.aspect, realDt, roomSize?.width, steady);
+			// For what is drawn to suit the usual picture: the arrows to the doors would loom in this one. A room's own picture keeps them.
+			ctx.camera.userData.viewing = viewing.on && !steady;
 			let pose = cinematic ? cinematic.pose(follow) : follow;
 			// Last, so it wins over a guardian's framing and over any shot.
 			if (near > 0 && !calm) pose = blendPose(fallFrom ?? pose, fallenPose(player), near);

@@ -326,9 +326,12 @@ describe('an ambush', () => {
 			const g = setup();
 			walkTo(g);
 			upTo(g, 'wave 2');
-			for (const d of g.entities.damageables.all()) if (d.kind === 'enemy') d.position = () => ({ x: 9, y: 0, z: 9 });
+			for (const d of g.entities.damageables.all()) if (d.kind === 'enemy') d.position = () => ({ x: 7, y: 0, z: 7 });
+			// They can walk over: it is no matter of water between them.
+			g.run(SURPRISE.apart + 2);
+			expect(g.log).not.toContain('open');
 			for (let t = 0; t < SURPRISE.idle + 2; t++) {
-				if (shooting) g.bus.emit('enemy:telegraph', { id: 'a', position: { x: 9, y: 0, z: 9 }, durationMs: 600 } as never);
+				if (shooting) g.bus.emit('enemy:telegraph', { id: 'a', position: { x: 7, y: 0, z: 7 }, durationMs: 600 } as never);
 				g.run(1);
 			}
 			expect(g.log.includes('open'), `shooting ${shooting}`).toBe(!shooting);
@@ -394,6 +397,61 @@ describe('an ambush', () => {
 			expect(came.length, `after ${wait}`).toBeGreaterThan(0);
 			for (const x of came) expect(x, `after ${wait}`).toBeLessThan(-4.75);
 		}
+	});
+
+	it('waits for a dash to end before anyone lands, and then judges the heir by the bank they came down on (#782)', () => {
+		const g = setup();
+		const came: number[] = [];
+		g.bus.on('enemy:reinforce', ({ spawns }) => came.push(...spawns.map((s) => s.x)));
+		walkTo(g, 'weir');
+		const heir = g.entities.player as { position: Vector3; dashing: boolean };
+		heir.position.set(3, 0, 2);
+		upTo(g, 'shut');
+		// The wave falls due in the middle of a dash over the tailrace, still by the old bank.
+		heir.dashing = true;
+		heir.position.set(-3.2, 0, 1);
+		g.run(SURPRISE.warning + 0.1);
+		expect(came).toEqual([]);
+		heir.position.set(-8, 0, 1);
+		heir.dashing = false;
+		g.run(SURPRISE.between + 0.2);
+		expect(came.length).toBeGreaterThan(0);
+		for (const x of came) expect(x).toBeLessThan(-4.75);
+	});
+
+	it('opens the doors soon when everyone left is across the water, but not under fire from there (#782)', () => {
+		for (const [subkind, opens] of [['rusher', true], ['caster', false]] as const) {
+			const g = setup();
+			walkTo(g, 'weir');
+			g.entities.player!.position.set(3, 0, 2);
+			upTo(g, 'wave 2');
+			g.entities.player!.position.set(-8, 0, 4);
+			for (const d of g.entities.damageables.all()) if (d.kind === 'enemy') Object.assign(d, { subkind, position: () => ({ x: 3, y: 0, z: 2 }) });
+			for (let t = 0; t < SURPRISE.apart + 1.5; t++) {
+				// A rusher's lunge at the water's edge harms nobody; a bolt does.
+				const { id } = g.entities.damageables.all().find((d) => d.kind === 'enemy')!;
+				if (t % 3 === 0) g.bus.emit('enemy:telegraph', { id, position: { x: 3, y: 0, z: 2 }, durationMs: 600 });
+				g.run(1);
+			}
+			expect(g.log.slice(-2), subkind).toEqual(opens ? ['open', 'over'] : ['shut', 'wave 2']);
+		}
+	});
+
+	it('gives an heir who dashes back to them the whole of that time again', () => {
+		const g = setup();
+		walkTo(g, 'weir');
+		g.entities.player!.position.set(3, 0, 2);
+		upTo(g, 'wave 2');
+		g.entities.player!.position.set(-8, 0, 4);
+		for (const d of g.entities.damageables.all()) if (d.kind === 'enemy') d.position = () => ({ x: 3, y: 0, z: 2 });
+		g.run(SURPRISE.apart - 1.5);
+		g.entities.player!.position.set(3, 0, 5);
+		g.run(1.5);
+		g.entities.player!.position.set(-8, 0, 4);
+		g.run(SURPRISE.apart - 1.5);
+		expect(g.log).not.toContain('open');
+		g.run(3);
+		expect(g.log.slice(-2)).toEqual(['open', 'over']);
 	});
 
 	it('stays away for good from an heir who has had another surprise', () => {

@@ -28,6 +28,9 @@ interface Ambush {
 	flown: boolean;
 	/** Real seconds since an enemy was near the heir or attacked them. */
 	alone: number;
+	/** And since water came between the heir and everyone left, or the last bolt over it; when that was last looked at. */
+	apart: number;
+	looked: number;
 }
 
 /**
@@ -156,7 +159,7 @@ export function createSurprisesSystem(): GameSystem {
 	function spring(roomId: RoomId): void {
 		const level = dangerLevel(ctx.kingdom.get());
 		// A first look at the river brings the waves a new family gets.
-		ambush = { roomId, level: isFirstLook(ROOMS[roomId]!.area, level) ? 0 : level, wave: 0, wait: 0, next: [], from: null, shut: false, age: 0, flown: false, alone: 0 };
+		ambush = { roomId, level: isFirstLook(ROOMS[roomId]!.area, level) ? 0 : level, wave: 0, wait: 0, next: [], from: null, shut: false, age: 0, flown: false, alone: 0, apart: 0, looked: 0 };
 		lurk(ambush, SURPRISE.dread);
 		stage?.dim(true);
 		ctx.bus.emit('surprise:warned', { event: 'ambush', roomId, seconds: SURPRISE.dread });
@@ -221,12 +224,30 @@ export function createSurprisesSystem(): GameSystem {
 	const pressed = (a: Ambush) =>
 		foes(a.roomId).some((d) => isAmbusher(d.id) && Math.hypot(d.position().x - here().x, d.position().z - here().z) <= SURPRISE.near);
 
+	/** Whether water lies between the heir and everyone in the wave who is left. */
+	const across = (a: Ambush) => {
+		const { states } = ROOMS[a.roomId]!;
+		// `cutOff` keeps well clear of blocks, so in a ring of mushrooms it would find no way in where a rusher squeezes through.
+		if (!(states[stateOf(a.roomId)] ?? states.base).blocks.some((b) => b.kind === 'gap')) return false;
+		const left = foes(a.roomId).filter((d) => isAmbusher(d.id));
+		return left.length > 0 && cutOff(ROOMS[a.roomId]!, stateOf(a.roomId), here(), left.map((d) => d.position()));
+	};
+
 	function step(a: Ambush, dt: number): void {
 		// Game time runs slow with the speed setting; being shut in shouldn't last longer for it.
 		const real = dt / (ctx.time?.speed || 1);
 		a.age += real;
 		a.alone = a.wait !== null || pressed(a) ? 0 : a.alone + real;
-		if (a.age >= SURPRISE.limit || a.alone >= SURPRISE.idle) return end(false);
+		if (a.wait !== null) a.apart = 0;
+		else {
+			a.apart += real;
+			// Finding the ground the heir can walk to is slow, so not at every step.
+			if (a.age - a.looked >= SURPRISE.again / 2) {
+				a.looked = a.age;
+				if (!across(a)) a.apart = 0;
+			}
+		}
+		if (a.age >= SURPRISE.limit || a.alone >= SURPRISE.idle || a.apart >= SURPRISE.apart) return end(false);
 		if (a.wait === null) {
 			const left = ambushers(a.roomId);
 			const last = a.wave + 1 >= AMBUSH_WAVES[a.level]!.length;
@@ -250,6 +271,8 @@ export function createSurprisesSystem(): GameSystem {
 		if (a.wait > 0) return;
 		// Hurt since, by a bolt still in the air, say: nobody close to death fights this.
 		if (!fit()) return end(false);
+		// Which bank they are on is only settled once a dash is over (#782).
+		if (player?.dashing) return;
 		if (strayed(a)) return lurk(a, SURPRISE.between);
 		a.wait = null;
 		if (stage) a.next = landInSight(ROOMS[a.roomId]!, stateOf(a.roomId), a.next, here(), stage.view().body);
@@ -341,8 +364,15 @@ export function createSurprisesSystem(): GameSystem {
 			c.bus.on('intro:finished', () => (card = false));
 			// A caster keeps its distance, and is a fight all the same.
 			const attacked = () => void (ambush && (ambush.alone = 0));
-			c.bus.on('enemy:telegraph', attacked);
-			c.bus.on('player:damaged', attacked);
+			c.bus.on('enemy:telegraph', ({ id }) => {
+				attacked();
+				// Only a bolt crosses water: a lunge from the other bank is no fight.
+				if (ambush && ctx.entities.damageables.get(id)?.subkind === 'caster') ambush.apart = 0;
+			});
+			c.bus.on('player:damaged', () => {
+				attacked();
+				if (ambush) ambush.apart = 0;
+			});
 			const read = () => void (reading = SURPRISE.reading);
 			c.bus.on('chest:opened', read);
 			c.bus.on('item:granted', read);

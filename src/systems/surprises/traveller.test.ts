@@ -2,16 +2,19 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
+import { STAYED_ID } from '@core/danger';
 import { Debug } from '@core/debug';
 import { Entities, type PlayerHandle } from '@core/entities';
 import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
+import type { RoomStateId } from '@core/types';
 import { VILLAGE_PROJECTS } from '@core/village';
 import { createSurprisesSystem } from '.';
-import { PATH_POSTS, ROOMS, START_ROOM, signSpot } from '../world/rooms';
+import { PATH_POSTS, ROOMS, START_ROOM, signSpot, stayedSpot } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
 import { SURPRISE, mayAmbush, type SurprisesSlice } from './rules';
+import { seatFor } from './seat';
 import { TRAVELLER } from './traveller';
 
 const WALK = ['woodcutter-camp', 'mushroom-ring', 'thorn-maze', 'mill-race'];
@@ -48,10 +51,12 @@ function setup(storage = new MemoryStorage(), seed = 2) {
 		kingdom,
 		entities,
 		slice,
-		enter(roomId: string) {
+		enter(roomId: string, stateId: RoomStateId = 'base') {
 			bus.emit('room:exited', { roomId: entities.currentRoomId ?? '' });
 			entities.currentRoomId = roomId;
-			bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			bus.emit('room:entered', { roomId, stateId, fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			// Their place is looked for a little in each step.
+			for (let i = 0; i < 200; i++) system.update!(0);
 		},
 		stand(at: { x: number; z: number }) {
 			entities.player!.position.set(at.x, 0, at.z + 1.2);
@@ -59,6 +64,7 @@ function setup(storage = new MemoryStorage(), seed = 2) {
 		run(seconds: number) {
 			for (let s = 0; s < seconds; s += 1 / 60) system.update!(1 / 60);
 		},
+		at: () => (debug.snapshot().surprise as { here: { at: { x: number; z: number } } | null }).here?.at ?? null,
 		prompt: () => entities.interactables.all().find((i) => i.id.endsWith(':traveller')),
 		next(name: string) {
 			kingdom.update((s) => {
@@ -213,6 +219,46 @@ describe('the wounded traveller', () => {
 		}
 		expect(g.log.filter((l) => l.startsWith('-: A traveller rests here'))).toHaveLength(1);
 		expect(g.prompt()).toBeUndefined();
+	});
+
+	const stays = (roomId: string) => ({ name: 'Reedhorn', kind: 'rusher' as const, roomId, spawnId: STAYED_ID, heirName: 'Aldric', generation: 1, relicId: null });
+	const gap = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
+
+	it('sits down clear of an ambusher that stayed in the room (#715)', () => {
+		const g = setup();
+		const [roomId, stateId] = ['stag-approach', 'fallen'] as const;
+		const room = ROOMS[roomId]!;
+		g.kingdom.update((s) => void (s.grudge = stays(roomId)));
+		const thief = () => stayedSpot(room, stateId, g.kingdom.get(), g.kingdom.get().seed)!;
+		// A family for whom the usual seat is beside it, and another is to be had.
+		const beside = (seed: number) => gap(seatFor(room, stateId, seed, () => true)!, thief()) < 3 && !!seatFor(room, stateId, seed, () => true, thief());
+		let seed = 1;
+		do g.kingdom.update((s) => void (s.seed = seed));
+		while (!beside(seed) && ++seed < 60);
+		expect(seed).toBeLessThan(60);
+		const at = thief();
+		for (let i = 0; i < 12 && !g.at(); i++) {
+			Object.assign(g.slice(), { rooms: 9, done: false, traveller: null, met: { ambush: g.kingdom.get().generation, runaway: g.kingdom.get().generation, traveller: -20 } });
+			g.enter(roomId, stateId);
+		}
+		expect(gap(g.at()!, at)).toBeGreaterThanOrEqual(3);
+	});
+
+	it('is looked for again where an ambusher has come to stay beside the grave', () => {
+		const g = setup();
+		g.find();
+		const roomId = g.entities.currentRoomId!;
+		g.next('Edda');
+		g.enter(roomId);
+		const before = g.at()!;
+		g.kingdom.update((s) => void (s.grudge = stays(roomId)));
+		const thief = stayedSpot(ROOMS[roomId]!, 'base', g.kingdom.get(), g.kingdom.get().seed)!;
+		// Nobody moves for one that keeps its distance.
+		g.enter(roomId);
+		expect(g.at()).toEqual(before);
+		g.slice().traveller!.rest = { stateId: 'base', at: { x: thief.x + 1, z: thief.z } };
+		g.enter(roomId);
+		expect(gap(g.at()!, thief)).toBeGreaterThanOrEqual(3);
 	});
 });
 

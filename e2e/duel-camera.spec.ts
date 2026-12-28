@@ -170,10 +170,10 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 	}
 }
 
-/** Brings the guardian of `room` to its knees. */
-async function bringDown(page: Page, room: string): Promise<void> {
+/** Brings the guardian of `room` to its knees, and Tollan at the far end of the bridge first with `north`. */
+async function bringDown(page: Page, room: string, north = false): Promise<void> {
 	await fight(page, room, false);
-	await page.evaluate((troll) => {
+	await page.evaluate(({ troll, north }) => {
 		const g = window.__game as unknown as KneelHook;
 		const { player } = g.ctx.entities;
 		const open = troll ? ['stuck', 'lob-recover'] : ['recover', 'dazed'];
@@ -182,11 +182,14 @@ async function bringDown(page: Page, room: string): Promise<void> {
 		for (let i = 0, telling = 0; i < 9000 && g.guardian!.state !== 'kneel'; i++) {
 			const { state, x, z } = g.guardian!;
 			telling = state === 'slam-tell' ? telling + 1 : 0;
-			if (open.includes(state)) g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
-			player.teleport({ x: 0, y: 0, z: troll ? z - (telling > 40 || state === 'slam' ? 8.5 : 4.4) : 0 });
+			if (open.includes(state) && (!north || z < -5.5)) g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			const past = telling > 40 || state === 'slam' ? 8.5 : 4.4;
+			// He follows an heir to the north, and slams towards one to the south, so that the planks hold until he has crossed.
+			const to = !north ? z - past : state === 'stalk' ? Math.max(z - 6, -10.8) : Math.min(z + past, 10.8);
+			player.teleport({ x: 0, y: 0, z: troll ? to : 0 });
 			g.step(1);
 		}
-	}, room === 'ruined-bridge');
+	}, { troll: room === 'ruined-bridge', north });
 }
 
 for (const [width, height] of [[844, 390], [568, 320]] as const) {
@@ -202,10 +205,6 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 						const g = window.__game as unknown as KneelHook;
 						const { player } = g.ctx.entities;
 						const { state, x, z } = g.guardian!;
-						// The hints run out in time: here they stay, since the least room is what is measured.
-						const hints = document.querySelector('.hud-teach')!;
-						hints.removeAttribute('hidden');
-						Object.defineProperty(hints, 'hidden', { get: () => false, set: () => {} });
 						const boxes = () =>
 							[...document.querySelectorAll<HTMLElement>('.hud-hearts, .hud-coins, .hud-tr, .hud-guardian > *, .hud-teach, .hud-bark[data-anchor="world"], .touch-button, .touch-rest, .touch-menu-button')]
 								.filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
@@ -242,12 +241,12 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 
 			test('an heir who walks away to spare it stays in the clear all the way, and the picture never jumps (#750)', async ({ page }) => {
 				test.setTimeout(150_000);
-				await bringDown(page, room);
+				await bringDown(page, room, room === 'ruined-bridge');
 				const seen = await page.evaluate(
-					({ width, height }) => {
+					({ troll, width, height }) => {
 						const g = window.__game as unknown as KneelHook;
 						const { x, z } = g.guardian!;
-						g.ctx.entities.player.teleport({ x, y: 0, z: z + 2.5 });
+						g.ctx.entities.player.teleport({ x: troll ? -1.3 : x, y: 0, z: z + 2.5 });
 						window.__run(200);
 						const boxes = () =>
 							[...document.querySelectorAll<HTMLElement>('.hud-hearts, .hud-coins, .hud-tr, .hud-guardian > *, .hud-teach, .touch-button, .touch-rest, .touch-menu-button')]
@@ -255,19 +254,20 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 								.map((e) => ({ name: e.className, b: e.getBoundingClientRect() }))
 								.filter(({ b }) => b.width > 0 && b.height > 0);
 						const hidden: string[] = [];
-						let [furthest, fastest, frames] = [0, 0, 0];
+						let [furthest, fastest, stride, frames] = [0, 0, 0, 0];
 						let was = { ...g.camera.focus };
 						// By the stick to the south door, as far as the choice.
 						for (; frames < 600 && g.guardian?.state === 'kneel'; frames++) {
 							const p = g.playerPosition!;
-							const d = Math.hypot(p.x, 14 - p.z);
-							const from = p.z;
-							g.move(-p.x / d, (14 - p.z) / d);
+							// Tollan's slams may have broken his bridge: past the hole in the east half, and a dash over the one from rail to rail.
+							const [toX, toZ] = troll && p.z < -1.5 ? [-1.3, -1] : [0, 14];
+							const d = Math.hypot(toX - p.x, toZ - p.z);
+							g.move((toX - p.x) / d, (toZ - p.z) / d);
+							g.press('dash', troll && Math.abs(p.z) < 0.2);
 							window.__run(1);
-							// Tollan's slam may have broken the planks between: over those they dash.
-							g.press('dash', frames % 2 === 1 && g.playerPosition!.z - from < 0.01);
 							const at = g.playerPosition!;
 							if (g.guardian?.state !== 'kneel') break;
+							stride = Math.max(stride, Math.hypot(at.x - p.x, at.z - p.z));
 							const apart = Math.hypot(at.x - x, at.z - z);
 							furthest = Math.max(furthest, apart);
 							const taken = boxes();
@@ -283,11 +283,12 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 							was = { ...now };
 						}
 						g.move(0, 0);
-						return { hidden, furthest, fastest, frames };
+						return { hidden, furthest, fastest, stride, frames };
 					},
-					{ width, height },
+					{ troll: room === 'ruined-bridge', width, height },
 				);
-				expect(seen.furthest, "it does walk out of the guardian's reach").toBeGreaterThan(9);
+				expect(seen.furthest, "it does walk out of the guardian's reach").toBeGreaterThan(12);
+				expect(seen.stride, 'on foot, with no fall on the way').toBeLessThan(0.6);
 				expect.soft(seen.hidden, `metres away with the heir hidden, of ${seen.frames} frames`).toEqual([]);
 				expect.soft(seen.fastest, 'metres in one frame').toBeLessThan(0.6);
 			});

@@ -18,15 +18,16 @@ describe('clearLook (#750)', () => {
 				for (const [fx, fz] of [[0, 0], [6, 3], [-7, 3], [-7, -4], [6, -4], [0, 5]] as const) {
 					const [foe, heir, from] = [stag(0, 0), { x: dx, z: dz }, { x: fx, z: fz, distance: RIG.distance }];
 					if (hiddenAt(from, foe, heir, RIG, screen)) hiddenBefore++;
-					expect(hiddenAt(clearLook(from, foe, heir, RIG, screen), foe, heir, RIG, screen), `${dx},${dz} from ${fx},${fz}`).toBe(0);
+					expect(hiddenAt(clearLook(from, foe, heir, RIG, screen).look, foe, heir, RIG, screen), `${dx},${dz} from ${fx},${fz}`).toBe(0);
 				}
 			}
 			expect(hiddenBefore).toBeGreaterThan(10);
 		}
 	});
 
-	it('leaves a picture alone that shows both', () => {
-		const from = { x: 0, z: 0, distance: RIG.distance };
-		expect(clearLook(from, stag(0, -1), { x: 2.5, z: -1 }, RIG, desk)).toEqual(from);
+	it('comes no further out than it must, with the guardian well inside the picture', () => {
+		const { look } = clearLook({ x: 5, z: 4, distance: 21 }, stag(0, 0), { x: 2.6, z: 1 }, RIG, desk);
+		expect(look.distance).toBe(RIG.distance);
+		expect(Math.hypot(look.x, look.z)).toBeLessThan(3);
 	});
 });

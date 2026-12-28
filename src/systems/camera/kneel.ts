@@ -19,8 +19,15 @@ const ROOM = 10;
 const HEIR = [[0, 0], [-0.45, 0.9], [0.45, 0.9], [0, 1.8]] as const;
 /** The heir counts for more than a part of the guardian. */
 const HEIR_WEIGHT = 3;
-/** What a metre aside, and a metre further off, are worth: a tenth of one hidden point at most, so they only choose between pictures as clear. */
-const PER_METRE = 0.008;
+/**
+ * What chooses between pictures as clear, together less than one hidden point: near over far, the guardian about the
+ * middle of what the bar leaves free, and little movement. For the widest picture, each screen height off, each metre.
+ */
+const COSTS = { wide: 0.5, off: 0.2, metre: 0.004 };
+/** Where on the screen the guardian is best, as a share of its height from the top. */
+const MIDDLE = 0.4;
+/** How much better a picture must be to leave one as clear for it. */
+const WORTH = 0.15;
 /** How far aside it looks for a clear picture, and in what steps, metres. */
 const ASIDE = 9;
 const STEP = 0.75;
@@ -36,41 +43,54 @@ export interface Screen {
 	boxes: readonly Box[];
 }
 
-/** How much of the two is hidden with the picture looking at `look`: 1 for each point of the guardian, 3 for one of the heir. */
-export function hiddenAt(look: Look, foe: readonly Vec3[], heir: Vec2, rig: CameraRig, { width, height, boxes }: Screen): number {
+/** Where a point of the room is on the screen from `look`, in pixels, or null behind the lens. */
+function onScreen(look: Look, { x, y, z }: Vec3, rig: CameraRig, { width, height }: Screen): { x: number; y: number } | null {
 	const p = (rig.pitchDeg * Math.PI) / 180;
 	const [sin, cos, tan] = [Math.sin(p), Math.cos(p), Math.tan((rig.fovDeg * Math.PI) / 360)];
-	const hidden = (x: number, y: number, z: number) => {
-		const depth = look.distance - (z - look.z) * cos - y * sin;
-		if (depth <= 0) return true;
-		const px = width / 2 + ((x - look.x) / (tan * depth)) * (height / 2);
-		const py = height / 2 - ((y * cos - (z - look.z) * sin) / (tan * depth)) * (height / 2);
-		if (px < ROOM || px > width - ROOM || py < ROOM || py > height - ROOM) return true;
-		return boxes.some((b) => px > b.left - ROOM && px < b.right + ROOM && py > b.top - ROOM && py < b.bottom + ROOM);
+	const depth = look.distance - (z - look.z) * cos - y * sin;
+	if (depth <= 0) return null;
+	const scale = height / 2 / (tan * depth);
+	return { x: width / 2 + (x - look.x) * scale, y: height / 2 - (y * cos - (z - look.z) * sin) * scale };
+}
+
+/** How much of the two is hidden with the picture looking at `look`: 1 for each point of the guardian, 3 for one of the heir. */
+export function hiddenAt(look: Look, foe: readonly Vec3[], heir: Vec2, rig: CameraRig, screen: Screen): number {
+	const { width, height, boxes } = screen;
+	const hidden = (q: Vec3) => {
+		const at = onScreen(look, q, rig, screen);
+		if (!at || at.x < ROOM || at.x > width - ROOM || at.y < ROOM || at.y > height - ROOM) return true;
+		return boxes.some((b) => at.x > b.left - ROOM && at.x < b.right + ROOM && at.y > b.top - ROOM && at.y < b.bottom + ROOM);
 	};
 	let sum = 0;
-	for (const q of foe) if (hidden(q.x, q.y, q.z)) sum++;
-	for (const [side, up] of HEIR) if (hidden(heir.x + side, up, heir.z)) sum += HEIR_WEIGHT;
+	for (const q of foe) if (hidden(q)) sum++;
+	for (const [side, up] of HEIR) if (hidden({ x: heir.x + side, y: up, z: heir.z })) sum += HEIR_WEIGHT;
 	return sum;
 }
 
-/** The picture nearest to `from` that hides the least of a kneeling guardian and the heir (#750). It pulls out to `WIDEST` at most. */
-export function clearLook(from: Look, foe: readonly Vec3[], heir: Vec2, rig: CameraRig, screen: Screen): Look {
+/** What `look` costs, coming from `from`: see `COSTS`. */
+function costOf(look: Look, from: Look, foe: readonly Vec3[], rig: CameraRig, screen: Screen): number {
+	const at = onScreen(look, foe[0]!, rig, screen);
+	const off = at ? Math.min(1, Math.hypot(at.x - screen.width / 2, at.y - screen.height * MIDDLE) / screen.height) : 1;
+	const wide = (look.distance / rig.distance - 1) / (WIDEST - 1);
+	return COSTS.wide * wide + COSTS.off * off + COSTS.metre * Math.hypot(look.x - from.x, look.z - from.z);
+}
+
+/** The best picture within reach of `from` for a kneeling guardian and the heir: first what hides the least of them (#750). */
+export function clearLook(from: Look, foe: readonly Vec3[], heir: Vec2, rig: CameraRig, screen: Screen): { look: Look; cost: number } {
 	let best = from;
 	let least = Infinity;
 	for (const wide of [1, 1.15, 1.3, WIDEST]) {
-		const distance = rig.distance * wide;
 		for (let dx = -ASIDE; dx <= ASIDE; dx += STEP) {
 			for (let dz = -ASIDE; dz <= ASIDE; dz += STEP) {
-				const cost = (Math.hypot(dx, dz) + Math.abs(distance - from.distance)) * PER_METRE;
+				const look = { x: foe[0]!.x + dx, z: foe[0]!.z + dz, distance: rig.distance * wide };
+				const cost = costOf(look, from, foe, rig, screen);
 				if (cost >= least) continue;
-				const look = { x: from.x + dx, z: from.z + dz, distance };
 				const all = cost + hiddenAt(look, foe, heir, rig, screen);
 				if (all < least) [best, least] = [look, all];
 			}
 		}
 	}
-	return best;
+	return { look: best, cost: least };
 }
 
 /** Holds a kneeling guardian and the heir in the clear part of the screen until the heir has chosen. */
@@ -86,7 +106,7 @@ export class KneelView {
 		this.away = false;
 	}
 
-	/** The picture to ease to, or null with the heir too far off. It changes only once the last one hides something it need not. */
+	/** The picture to ease to, or null with the heir too far off. It changes only for a clearly better one. */
 	follow(overlay: HTMLElement, dt: number, from: Look, foe: readonly Vec3[], heir: Vec2, rig: CameraRig): Look | null {
 		const apart = Math.hypot(foe[0]!.x - heir.x, foe[0]!.z - heir.z);
 		this.away = apart > (this.away ? RETURNS : LEAVES);
@@ -95,10 +115,9 @@ export class KneelView {
 		if (this.look && this.wait > 0) return this.look;
 		this.wait = EVERY;
 		const screen = this.read(overlay);
-		const now = this.look && hiddenAt(this.look, foe, heir, rig, screen);
-		if (now === 0) return this.look;
 		const next = clearLook(this.look ?? from, foe, heir, rig, screen);
-		if (now === null || hiddenAt(next, foe, heir, rig, screen) < now) this.look = next;
+		const now = this.look ? costOf(this.look, this.look, foe, rig, screen) + hiddenAt(this.look, foe, heir, rig, screen) : Infinity;
+		if (next.cost < now - WORTH) this.look = next.look;
 		return this.look;
 	}
 

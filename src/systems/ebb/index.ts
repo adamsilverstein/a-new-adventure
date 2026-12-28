@@ -10,7 +10,7 @@ import { registerStrings, t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { type Group, Mesh } from 'three';
-import { arrival, ROOMS } from '../world/rooms';
+import { leaving, ROOMS } from '../world/rooms';
 import { beyond, blocked, Climb, CLIMB } from './climb';
 import { caught, crestAt, due, EBB, EBB_ROOMS, EbbClock, type EbbSlice, onBed, type Phase, reachOf, strandedAt, toll, washedTo } from './rules';
 import { createStage, type Stage } from './stage';
@@ -65,6 +65,8 @@ export function createEbbSystem(): GameSystem {
 	let level = 0;
 	let quiet = 0;
 	let reading = 0;
+	/** Rooms still to walk into before the river may go: a cape has just come home. */
+	let rest = 0;
 	/** Game time since the last frame. */
 	let passed = 0;
 	let step = 0;
@@ -94,7 +96,7 @@ export function createEbbSystem(): GameSystem {
 		const p = heir()?.position;
 		if (!p || !stage?.warm || held() || reading > 0 || health() <= 0) return false;
 		const room = ROOMS[roomId]!;
-		if (p.z > EBB.from || room.doors.some((d) => Math.hypot(arrival(room, d).x - p.x, arrival(room, d).z - p.z) < EBB.doorGap)) return false;
+		if (p.z > EBB.from || rest > 0 || leaving(room, p, heir()!.velocity)) return false;
 		if (ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === roomId && d.health > 0)) return false;
 		return !!reachOf(roomId, stateId) && !ctx.entities.interactables.all().some((i) => i.roomId === roomId && i.enabled() && Math.hypot(i.position().x - p.x, i.position().z - p.z) <= i.radius);
 	}
@@ -478,7 +480,9 @@ export function createEbbSystem(): GameSystem {
 				'ebb.took': 'The river takes back its bed, but not its gold.',
 				'ebb.back': 'The river has come back.',
 			});
+			c.bus.on('relic:recovered', () => void (rest = EBB.afterCape));
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
+				rest = Math.max(0, rest - 1);
 				if (!EBB_ROOMS[roomId]) return;
 				const s = slice();
 				const { generation } = c.kingdom.get();

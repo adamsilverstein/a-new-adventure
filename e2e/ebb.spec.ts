@@ -9,6 +9,7 @@ type Hook = GameHook & {
 	world: { falls: number; doors: { id: string; blocked: boolean }[] };
 	emit(type: string, payload: unknown): void;
 	ctx: {
+		time: { speed: number };
 		renderer: { info: { programs: { cacheKey: string }[]; memory: { geometries: number } } };
 		bus: { emit(type: string, payload: unknown): void; on(type: string, f: (p: never) => void): void };
 		scene: { getObjectByName(name: string): unknown };
@@ -89,6 +90,40 @@ test('it comes on a second visit, by itself, and a reload in the middle of it is
 	});
 	await page.waitForTimeout(500);
 	expect(await game(page, (g) => g.ebb.armed)).toBeNull();
+});
+
+test('it waits for an heir on their way out to stop, and until two rooms after the cape came home', async ({ page }) => {
+	test.slow();
+	await page.setViewportSize({ width: 320, height: 180 });
+	await bootGame(page, 'ebb-waits', 'room=willow-gate');
+	const visit = () =>
+		game(page, (g) => {
+			g.ctx.time.speed = 0;
+			g.do('enterRoom', 'willow-gate', 'west');
+			g.do('clearEnemies');
+			g.ctx.entities.player.teleport({ x: 0, y: 0, z: 0 });
+		}).then(() => page.waitForFunction(() => (window.__game as Hook).ebb.armed === 'willow-gate'));
+	/** Three seconds, pushing this way. */
+	const phase = (x: number) =>
+		page.evaluate((x) => {
+			const g = window.__game as Hook;
+			for (let i = 0; i < 12; i++) {
+				// Back again and again, so the door never comes.
+				g.ctx.entities.player.teleport({ x: 0, y: 0, z: 0 });
+				g.move(x, 0);
+				g.step(15);
+			}
+			g.move(0, 0);
+			return g.ebb.phase;
+		}, x);
+	await game(page, (g) => g.do('enterRoom', 'stepping-stones'));
+	await visit();
+	await game(page, (g) => g.emit('relic:recovered', { relicId: 'a', roomId: 'willow-gate', coins: 5, fromGeneration: 1 }));
+	expect(await phase(0)).toBeNull();
+	await game(page, (g) => g.do('enterRoom', 'stepping-stones'));
+	await visit();
+	expect(await phase(1)).toBeNull();
+	expect(await phase(0)).not.toBeNull();
 });
 
 test('the bed can be walked, the chest pays, and the bank is safe', async ({ page }) => {

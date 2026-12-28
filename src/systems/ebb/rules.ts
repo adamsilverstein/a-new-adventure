@@ -28,8 +28,8 @@ export const EBB = {
 	/** Seconds of quiet before it starts, and the furthest south the heir may stand: from there the whole river is in view. */
 	quiet: 1.1,
 	from: 2.5,
-	/** Metres from every door, so nobody is halfway out. */
-	doorGap: 2.4,
+	/** Rooms the heir walks into after the family's cape comes home before it may start: that moment is its own. */
+	afterCape: 2,
 	/** Seconds: the current stops, the water runs out, the bed lies open, the ground shakes before the wave is in sight. */
 	hush: 1.3,
 	draw: 2.6,

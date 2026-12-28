@@ -127,9 +127,6 @@ describe('an ambush wave', () => {
 	const CUT_OFF = [
 		['mossy-bridge', 'base', -8, 3.5],
 		['sunken-path', 'base', 8.5, -3.5],
-		['heron-island', 'base', 3.5, -5.5],
-		['heron-island', 'overgrown', 3.5, -5.5],
-		['heron-island', 'flooded', 3.5, -5.5],
 		['weir', 'base', 0, 3.5],
 		['weir', 'base', -7, 5.5],
 		['weir', 'flooded', -9, 4.5],
@@ -165,6 +162,7 @@ describe('an ambush wave', () => {
 
 	it('does not come at all to a strip too small for it to stand on', () => {
 		expect(fitsAmbush(ROOMS.weir!, 'flooded', { x: 0, z: 3.5 })).toBe(false);
+		expect(fitsAmbush(ROOMS['heron-island']!, 'base', { x: 3.5, z: -5.5 })).toBe(false);
 		for (const [id, stateId, x, z] of CUT_OFF) expect(fitsAmbush(ROOMS[id]!, stateId, { x, z }), `${id} ${stateId}`).toBe(true);
 	});
 });

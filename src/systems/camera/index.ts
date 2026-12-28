@@ -11,6 +11,7 @@ import { Sight } from './sight';
 import { FOE_SIZE } from '@core/foes';
 import { type Foe, frameDuel, holdHeir } from './duel';
 import { clampToRoom, groundHalfExtents, lensClear, RIG } from './framing';
+import { KneelView, type Look, pullAt } from './kneel';
 import { FOLLOW_RATE, Lead } from './lead';
 import { Viewing } from './view';
 
@@ -19,6 +20,9 @@ const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
 
 /** Points on a kneeling guardian to keep in sight: metres to its side, up, and ahead. Its middle low and high, each side, its tail, its neck and a stag's lowered antlers. */
 const KNEELING = [[0, 0.6, 0], [0, 2, 0], [1.2, 0.7, 0], [-1.2, 0.7, 0], [0, 0.7, -1.4], [0, 0.6, 1.7], [0.8, 0.5, 2.8], [-0.8, 0.5, 2.8]] as const;
+
+/** And the top of a troll, who sits as tall as a stag stands. Only the framing needs these: its middle is enough to clear scenery off it. */
+const TROLL_SITS = [[0, 3.1, 0], [0.9, 2.6, 0], [-0.9, 2.6, 0]] as const;
 
 /** The heir's death (#637): how close the camera comes, and how far below the body it looks, so there is room for the words. */
 const FALL_VIEW = { distance: 6, below: 0.6, pitchDeg: 52 } as const;
@@ -34,6 +38,8 @@ const WARM_FRAMES = 4;
 const WARM_DRAWN = 2;
 /** How fast it pulls out and back in for a guardian: slower, so a charge doesn't pump the picture. */
 const PULL_RATE = 2.2;
+/** How fast the picture goes to a kneeling guardian: gently, since nothing presses. */
+const KNEEL_RATE = 2.5;
 /** Metres before the edge of the clear part at which the picture begins to go with an heir in a fight. */
 const HOLD_SOFT = 0.6;
 
@@ -48,6 +54,7 @@ export function createCameraSystem(): GameSystem {
 	/** Where the picture looks: `focus`, but eased towards the edge of the clear part in a fight. */
 	const shown = new Vector3();
 	const desired = new Vector3();
+	const target = new Vector3();
 	const cutaway = new Cutaway();
 	const lead = new Lead();
 	const sees = new Sight();
@@ -58,6 +65,8 @@ export function createCameraSystem(): GameSystem {
 	let warm = 0;
 	/** `KNEELING` in the world while a guardian waits for the heir's choice, else empty. */
 	let beheld: Vector3[] = [];
+	/** What of it the picture has to hold. */
+	let framed: Vector3[] = [];
 	/** The same, kept for the shot of it falling if it is slain. */
 	let falling: Vector3[] = [];
 	let roomSize: { width: number; depth: number } | null = null;
@@ -69,6 +78,10 @@ export function createCameraSystem(): GameSystem {
 	let foe: Foe | null = null;
 	/** What the HUD leaves of the screen to the heir in a fight. */
 	const clear = new ClearArea();
+	/** Has a kneeling guardian and the heir in the clear until the choice is made (#750). */
+	const kneel = new KneelView();
+	/** How much of the picture it has, 0 to 1. */
+	let pull = 0;
 	let cinematic: Cinematic | null = null;
 	const viewing = new Viewing();
 	/** Where the camera would be with no cinematic running. */
@@ -115,9 +128,17 @@ export function createCameraSystem(): GameSystem {
 		let z = player.position.z + ahead.z;
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));
 		const against = opponent();
+		pull = against && beheld.length ? pullAt(Math.hypot(framed[0]!.x - player.position.x, framed[0]!.z - player.position.z)) : 0;
 		if (!against) return desired.set(x, RIG.distance, z);
 		const view = frameDuel({ x, z }, player.position, against, RIG, ctx.camera.aspect, clear.now);
-		return desired.set(view.x, view.distance, view.z);
+		desired.set(view.x, view.distance, view.z);
+		if (pull === 0) {
+			kneel.clear();
+			return desired;
+		}
+		const hold = (at: Look): Look => ({ ...holdHeir(at, player.position, at.distance, RIG, ctx.camera.aspect, clear.now, HOLD_SOFT), distance: at.distance });
+		const look = kneel.follow(ctx.overlay, realDt, { x: shown.x, z: shown.z, distance }, framed, player.position, RIG, hold);
+		return desired.lerp(target.set(look.x, look.distance, look.z), pull);
 	}
 
 	function fallenPose({ position: p, facing: f }: PlayerHandle): CameraPose {
@@ -144,8 +165,11 @@ export function createCameraSystem(): GameSystem {
 				viewing.clear();
 			});
 			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => void (foeId = disposition === 'friendly' ? null : `${roomId}:${guardianId}`));
-			c.bus.on('guardian:yielded', ({ position, facing: f = { x: 0, y: 0, z: 1 } }) => {
-				beheld = KNEELING.map(([side, up, ahead]) => new Vector3(position.x + f.z * side + f.x * ahead, up, position.z - f.x * side + f.z * ahead));
+			c.bus.on('guardian:yielded', ({ guardianId, position, facing: f = { x: 0, y: 0, z: 1 } }) => {
+				kneel.clear();
+				const place = ([side, up, ahead]: readonly [number, number, number]) => new Vector3(position.x + f.z * side + f.x * ahead, up, position.z - f.x * side + f.z * ahead);
+				beheld = KNEELING.map(place);
+				framed = guardianId === 'troll' ? [...beheld.slice(0, 6), ...TROLL_SITS.map(place)] : beheld;
 			});
 			c.bus.on('guardian:resolved', ({ outcome }) => {
 				falling = outcome === 'slain' ? beheld : [];
@@ -207,7 +231,7 @@ export function createCameraSystem(): GameSystem {
 			}
 		},
 		frame(_alpha, realDt) {
-			if (foeId) clear.follow(ctx.overlay, realDt, snap);
+			if (foeId) clear.follow(ctx.overlay, realDt, snap, beheld.length > 0);
 			// A fight that has just ended leaves the picture where it was eased to.
 			if (!foe) focus.copy(shown);
 			const want = desiredFocus(realDt);
@@ -219,7 +243,7 @@ export function createCameraSystem(): GameSystem {
 				distance = wide;
 				snap = false;
 			} else {
-				focus.lerp(want, 1 - Math.exp(-FOLLOW_RATE * realDt));
+				focus.lerp(want, 1 - Math.exp(-(FOLLOW_RATE + (KNEEL_RATE - FOLLOW_RATE) * pull) * realDt));
 				distance += (wide - distance) * (1 - Math.exp(-PULL_RATE * realDt));
 				if (Math.abs(wide - distance) < 0.01) distance = wide;
 			}

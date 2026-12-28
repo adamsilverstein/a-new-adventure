@@ -11,7 +11,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, steadyCap, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, CLUB_HINT_BLOWS, wantsClubHint, wantsDeflectHint, type ArmourLessons, type ClubLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
+import { actionCap, capBeside, steadyCap, cardFits, TURN_FITS, capId, NEWS_SECONDS, thinLeft, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, CLUB_HINT_BLOWS, wantsClubHint, wantsDeflectHint, type ArmourLessons, type ClubLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
 import { doorstepStage, isPlaceLine, type DoorstepStage } from './doorstep';
 import { isDoorstep, isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
@@ -136,6 +136,15 @@ export function createHudSystem(): GameSystem {
 	const bankEl = $('.hud-bank');
 	const bankCount = $('.hud-bank-count');
 	const genBox = $('.hud-tr');
+	/** Seconds the hearts, and the coins, still have something new to say. */
+	let heartsNews = 0;
+	let coinsNews = 0;
+	/** The parts of the corners that can thin over an enemy winding up, each with the seconds it has left to be thin. */
+	const thinnable: { el: HTMLElement; left: number; needed?: () => boolean }[] = [
+		{ el: heartsEl, left: 0, needed: () => heartsNews > 0 || lowHealth(ctx.run.hearts) },
+		{ el: $('.hud-coins'), left: 0, needed: () => coinsNews > 0 },
+		{ el: genBox, left: 0 },
+	];
 	const genEl = $('.hud-gen');
 	const heirEl = $('.hud-heir');
 	const toasts = $('.hud-toasts');
@@ -283,6 +292,7 @@ export function createHudSystem(): GameSystem {
 		const key = `${fills.join()}|${caps.join()}`;
 		if (key === lastHearts) return;
 		const prev = lastHearts ? (lastHearts.split('|')[0] ?? '').split(',').map(Number) : fills;
+		if (lastHearts) heartsNews = NEWS_SECONDS;
 		lastHearts = key;
 		if (heartsEl.children.length !== fills.length) {
 			heartsEl.innerHTML = fills.map(() => `<span class="hud-heart">${pixelIcon(ICONS.heartEmpty, 'hud-heart-empty')}${pixelIcon(ICONS.heart, 'hud-heart-full')}</span>`).join('');
@@ -305,6 +315,7 @@ export function createHudSystem(): GameSystem {
 		const state = pouchState(pouch, hearts);
 		const key = `${pouch}|${state.tier}|${state.atRisk}`;
 		if (key === lastPouch) return;
+		if (lastPouch) coinsNews = NEWS_SECONDS;
 		const grew = pouch > Number(pouchCount.textContent);
 		lastPouch = key;
 		pouchCount.textContent = String(pouch);
@@ -317,6 +328,7 @@ export function createHudSystem(): GameSystem {
 	function drawBank(): void {
 		const bank = ctx.kingdom.get().bank;
 		if (bank === lastBank) return;
+		if (lastBank >= 0) coinsNews = NEWS_SECONDS;
 		if (lastBank >= 0 && bank > lastBank) bump(bankEl, 'hud-gain');
 		lastBank = bank;
 		bankCount.textContent = String(bank);
@@ -427,9 +439,25 @@ export function createHudSystem(): GameSystem {
 
 	/** The heir and the room's enemies as they stand on screen, in the overlay's px. */
 	function bodyBoxes(rect: DOMRect): ScreenRect[] {
-		const { player, currentRoomId, damageables } = ctx.entities;
-		const bodies = [...(player ? [{ at: player.position, radius: 0.4, height: BODY_HEIGHT }] : []), ...damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === currentRoomId).map((d) => ({ at: d.position(), radius: FOE_SIZE[d.subkind ?? '']?.half ?? d.radius, height: FOE_SIZE[d.subkind ?? '']?.height ?? BODY_HEIGHT }))];
-		return bodies.map(({ at, radius, height }) => bodyBox(at, radius, rect, height));
+		const { player } = ctx.entities;
+		return [...(player ? [bodyBox(player.position, 0.4, rect)] : []), ...foes().map((d) => foeBox(d, rect))];
+	}
+
+	const foes = () => ctx.entities.damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === ctx.entities.currentRoomId);
+
+	const foeBox = (d: Damageable, rect: DOMRect) => bodyBox(d.position(), FOE_SIZE[d.subkind]?.half ?? d.radius, rect, FOE_SIZE[d.subkind]?.height ?? BODY_HEIGHT);
+
+	/** Thin the parts of the HUD's corners that an enemy winding up stands behind (#769). Nothing moves, and the hearts and coins stay solid while they matter. */
+	function thinCorners(dt: number, rect: DOMRect): void {
+		heartsNews = Math.max(0, heartsNews - dt);
+		coinsNews = Math.max(0, coinsNews - dt);
+		const winding = foes().filter((d) => d.windingUp?.()).map((d) => foeBox(d, rect));
+		for (const part of thinnable) {
+			if (winding.length === 0 && part.left === 0) continue;
+			const [box] = winding.length ? boxesOf([part.el], rect) : [];
+			part.left = thinLeft(part.left, dt, !!box && winding.some((b) => crosses(box, b)), part.needed?.() ?? false);
+			part.el.toggleAttribute('data-thin', part.left > 0);
+		}
 	}
 
 	/** Somebody standing at `at`, as they are on screen. */
@@ -706,6 +734,13 @@ export function createHudSystem(): GameSystem {
 		return { id: found.id, position: () => found.position(), prompt: 'hud.cut', labelled: true };
 	}
 
+	/** Something in reach that only the enemies here keep from being used. In a fight too: the fight is why. */
+	const waits = (at: { x: number; z: number }) =>
+		ctx.entities.interactables.all().find((i) => {
+			const p = i.position();
+			return !!i.waits && Math.hypot(p.x - at.x, p.z - at.z) <= i.radius && i.waits();
+		}) ?? null;
+
 	const inReach = (at: { x: number; z: number }) => ctx.entities.interactables.all().filter((i) => i.enabled() && nearestInteractable([i], at)).length;
 
 	/**
@@ -719,7 +754,8 @@ export function createHudSystem(): GameSystem {
 		// A hedge at the very edge of a chest's reach had the two keys take turns: the lean starts over.
 		if (use) leaning = 0;
 		const bramble = free && !use && !paused ? toCut(free.position, realDt) : null;
-		const target = use ?? bramble;
+		const waiting = free && !use && !bramble ? waits(free.position) : null;
+		const target = use ?? bramble ?? waiting;
 		if (!target) {
 			if (ctx.entities.hurried) spoken.dropPrompt();
 			if (lastInteract) {
@@ -737,7 +773,7 @@ export function createHudSystem(): GameSystem {
 		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
 		const cost = target.id.includes(':toll:') ? promptCost(line) : null;
 		const short = cost !== null && ctx.run.pouch < cost;
-		const key = `${target.id}|${line}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
+		const key = `${target.id}|${line}|${device}|${glyph}|${short ? ctx.run.pouch : ''}|${waiting ? 'waits' : ''}`;
 		if (key !== lastInteract) {
 			if (!lastInteract.startsWith(`${target.id}|`)) promptOff = null;
 			lastInteract = key;
@@ -748,14 +784,15 @@ export function createHudSystem(): GameSystem {
 			interactVerb.textContent = line;
 			interactEl.dataset.labelled = String(!!target.labelled);
 			interactEl.dataset.short = String(short);
+			interactEl.dataset.waits = String(!!waiting);
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
 			const say = t('hud.interact', { key: capName(cap, action), verb: line.toLowerCase() });
-			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
+			announce(waiting ? t('hud.announce.waits', { verb: line }) : short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		// The line for screen readers has gone out either way.
 		// A press works under the letter too: only the picture of it waits.
-		interactEl.hidden = stage === 'letter' || !showsPrompt({ fight: fight(), touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
+		interactEl.hidden = stage === 'letter' || !showsPrompt({ fight: fight() && !waiting, touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
 		if (interactEl.hidden) {
 			promptOff = null;
 			return;
@@ -799,8 +836,12 @@ export function createHudSystem(): GameSystem {
 	 * overlay's px.
 	 */
 	function cornerBoxes(rect: DOMRect, boxes = '.hud-tl, .hud-tr, [data-keep-clear="true"]', inSight = false): ScreenRect[] {
-		return [...ctx.overlay.querySelectorAll<HTMLElement>(boxes)]
-			.filter((e) => !inSight || e.checkVisibility({ visibilityProperty: true }))
+		return boxesOf([...ctx.overlay.querySelectorAll<HTMLElement>(boxes)].filter((e) => !inSight || e.checkVisibility({ visibilityProperty: true })), rect);
+	}
+
+	/** Where the drawn ones of `els` are, in the overlay's px. */
+	function boxesOf(els: HTMLElement[], rect: DOMRect): ScreenRect[] {
+		return els
 			.map((e) => e.getBoundingClientRect())
 			.filter((r) => r.width > 0 && r.height > 0)
 			.map((r) => ({ left: r.left - rect.left, top: r.top - rect.top, right: r.right - rect.left, bottom: r.bottom - rect.top }));
@@ -1051,6 +1092,7 @@ export function createHudSystem(): GameSystem {
 			teach = new TeachPanel({ move: t('hud.teach.move'), attack: t('hud.teach.attack'), dash: t('hud.teach.dash'), interact: t('hud.teach.interact') });
 			toasts.append(teach.root);
 			root.querySelector('.hud-tl')!.append(shield.root, dash.root);
+			thinnable.push({ el: shield.root, left: 0, needed: () => heartsNews > 0 }, { el: dash.root, left: 0 });
 			// Under the veil, as the hearts are, so a death dims the bar with the rest of the HUD (#480).
 			root.insertBefore(guardian.root, root.querySelector('.hud-veil'));
 			root.append(spell.root);
@@ -1122,10 +1164,12 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('player:damaged', ({ hearts, maxHearts }) => {
 				const shake = c.settings.get().screenShake > 0;
 				if (shake) bump(heartsEl, 'hud-shake');
+				heartsNews = NEWS_SECONDS;
 				announce(t('hud.announce.damaged', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }), lowHealth(hearts) ? 'alarm' : 'health');
 			});
 			c.bus.on('gift:blocked', ({ left }) => {
 				shield.block();
+				heartsNews = NEWS_SECONDS;
 				announce(t(`hud.announce.shield.${left}`), 'news');
 			});
 			c.bus.on('player:healed', ({ hearts, maxHearts }) => {
@@ -1520,6 +1564,7 @@ export function createHudSystem(): GameSystem {
 			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
 			placeSaid(realDt);
 			drawDoorstep();
+			thinCorners(realDt, rect);
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
 			barks.captionsHeld = barks.captions.hidden || said?.slot === null || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
 			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a

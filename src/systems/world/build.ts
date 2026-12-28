@@ -141,8 +141,10 @@ export interface BuildEnv {
 	onBarred?(doorId: string): void;
 	/** Whether a waystone is lit (KingdomSave.waystones). Without it the room builds no waystones. */
 	waystoneLit?(id: string): boolean;
-	/** The heir pressed E at a lit waystone whose partner is lit too. */
-	onWaystone?(stone: WaystoneDef): void;
+	/** The waystone a stone takes the heir to now, or null while it leads nowhere. */
+	waystoneTo?(id: string): string | null;
+	/** The heir pressed E at a waystone that leads somewhere. */
+	onWaystone?(from: string, to: string): void;
 	/** The river kit, once world/ has loaded it (after the title card). Without it a river room builds in the forest's kit. */
 	river?: typeof RiverKit | null;
 	/** Where cut grass flies, kept across rooms. Without it, grass is cut with no burst (reduced motion). */
@@ -1474,12 +1476,17 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				id: `${roomId}:waystone:${stone.id}`,
 				roomId,
 				radius: 1.7,
-				prompt: `prompt.waystone.${stone.to}`,
+				get prompt() {
+					return `prompt.waystone.${env.waystoneTo?.(stone.id) ?? stone.to[0]}`;
+				},
 				// Shown, not only read out: nothing else says where a stone leads (#334).
 				labelled: true,
 				position: () => at,
-				enabled: () => isLit() && lit(stone.to),
-				interact: () => env.onWaystone?.(stone),
+				enabled: () => isLit() && !!env.waystoneTo?.(stone.id),
+				interact: () => {
+					const to = env.waystoneTo?.(stone.id);
+					if (to) env.onWaystone?.(stone.id, to);
+				},
 			}),
 		);
 	}

@@ -72,6 +72,17 @@
 	gap: 0.7em;
 }
 
+/* Over an enemy winding up: thin enough to see the blow coming, still there to read (#769). */
+:is(.hud-tl, .hud-tr) > * {
+	transition: opacity 0.12s;
+}
+
+/* The generation's parts, not its box: that one drains with the colour as an heir falls, frame by frame. */
+.hud-tl > [data-thin],
+.hud-tr[data-thin] > * {
+	opacity: 0.34;
+}
+
 .hud-hearts {
 	display: flex;
 }
@@ -1140,6 +1151,11 @@
 	flex-wrap: wrap;
 	justify-content: center;
 	border: 0.12em dashed var(--hud-fg);
+}
+
+/* Not while an enemy is about (the boat): there, but not to be pressed yet. */
+.hud-interact[data-waits='true'] > * {
+	opacity: 0.5;
 }
 
 .hud-interact-cost {

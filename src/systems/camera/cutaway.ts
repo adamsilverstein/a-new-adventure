@@ -8,7 +8,7 @@ const FIGURE_OPACITY = 0.6;
 /** Scenery over a kneeling guardian nearly goes: a tree's ghost still fogs a brown body on brown earth. */
 const BEHELD_OPACITY = 0.06;
 /** Keep scenery cut this long after it stops occluding, so walls don't flicker at edges, and figures, which move by themselves. */
-const HOLD_SECONDS = 0.5;
+const HOLD_SECONDS = 0.3;
 const FIGURE_HOLD_SECONDS = 0.2;
 /** How far the camera moves before a beheld point is looked at again. */
 const RECAST_METRES = 0.25;

@@ -185,7 +185,7 @@ export interface GameEvents {
 
 	// Story (owner: story/)
 	'storylet:fired': { storyletId: string; channel: 'bark' | 'chronicle' | 'place'; roomId: RoomId | null };
-	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. `bothInSight`: at the head of the screen rather than over the heir or the speaker. `spare`: the sentence `text` ends with, which the card leaves out where there is no room (#800). */
+	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. `bothInSight`: at the head of the screen rather than over the heir or the speaker. `spare`: the end of `text`, which the card leaves out where there is no room (#800). */
 	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle'; bothInSight?: true; spare?: string };
 	/** The line `id` no longer fits what is on screen: hud/ fades it early. */
 	'bark:hide': { id: string };

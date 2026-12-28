@@ -76,10 +76,9 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		const vars = lineVars(f);
 		const channel = s.channel === 'chronicle' ? 'chronicle' : 'bark';
 		const changes = channel === 'chronicle' ? chronicleChanges(t(s.line), f) : [];
-		const text = [t(s.line, vars), ...changes.map((key) => t(key, vars))].join(' ');
-		// A place no heir has seen has no name to look for: the least of the lines.
-		const last = changes[changes.length - 1];
-		const spare = last?.startsWith('story.chronicle.changed.unseen') ? t(last, vars) : null;
+		// What changed can wait for the map: who fell, and where, can't.
+		const spare = changes.map((key) => t(key, vars)).join(' ');
+		const text = spare ? `${t(s.line, vars)} ${spare}` : t(s.line, vars);
 		const speaker = s.speaker ? t(s.speaker) : null;
 		ctx.bus.emit('bark:show', {
 			id: s.id,

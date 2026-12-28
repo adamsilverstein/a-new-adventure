@@ -65,11 +65,12 @@ describe('story system', () => {
 		s.started();
 		const [line] = s.of('bark:show');
 		expect(line?.text).toContain('well yard');
+		expect(line).toMatchObject({ spare: expect.stringMatching(/^The well yard .*changed\.$/) });
 		expect(line?.text).not.toContain('Some places');
 		expect(line?.text).not.toMatch(/\{\w+\}/);
 	});
 
-	it('tells which sentence the card can spare: a change where no heir has been (#800)', () => {
+	it('tells what the card can spare: what has changed (#800)', () => {
 		const storage = new MemoryStorage();
 		const save = { ...threeGenerations(), kingdomId: 'test' };
 		for (const r of Object.values(save.rooms)) r.changedInGeneration = Math.min(r.changedInGeneration, 2);

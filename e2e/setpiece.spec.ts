@@ -123,8 +123,9 @@ test("the card's words keep off the heir, and all of them fit the smallest phone
 		const got = await page.evaluate(async (scale) => {
 			const g = window.__game as unknown as { do(a: string, b: object): void; emit(t: string, p: object): void };
 			g.do('setSettings', { textScale: scale });
-			const spare = 'Somewhere no heir has been, something has changed.';
-			g.emit('bark:show', { id: 'x', text: `First Aldric, then Gareth, then Della, then Nye, who fell in the village square. Now the tale is Fenna's to carry. ${spare}`, spare, speaker: null, position: null, durationMs: 3000, channel: 'chronicle' });
+			// As long as the line gets.
+			const spare = 'The guardian glade and 3 other places have changed.';
+			g.emit('bark:show', { id: 'x', text: `Kestra was the first of the family to fall by the river, in the woodcutter camp. Gareth will cross it. ${spare}`, spare, speaker: null, position: null, durationMs: 3000, channel: 'chronicle' });
 			for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
 			for (const a of document.getAnimations()) a.finish();
 			const words = document.createRange();

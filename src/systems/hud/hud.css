@@ -1419,7 +1419,7 @@
 		line-height: 1.3;
 	}
 
-	/* That something changed where no heir has been can wait: the fall and the name can't (#800). */
+	/* What changed can wait for the map: who fell, and where, can't (#800). */
 	.hud-chronicle-spare {
 		display: none;
 	}

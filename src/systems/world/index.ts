@@ -11,11 +11,11 @@ import type { GameContext, GameSystem } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
 import { groups, Layer } from '@core/physics';
-import type { RoomId, RoomStateId } from '@core/types';
+import type { RoomId, RoomStateId, Vec2 } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { buildRoom, type BuiltRoom } from './build';
 import { createReveal, revealSpots } from './glint';
-import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway, stopAtDoor } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
@@ -25,7 +25,7 @@ import { Footfalls } from './footfalls';
 import { INDOOR_ROOMS } from './indoors';
 import { lightRoom, type RoomLights } from './lamps';
 import { nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
-import { wildness } from './wildness';
+import { KEY_LIGHTS, wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
@@ -151,7 +151,7 @@ export function createWorldSystem(): GameSystem {
 		const light = (coins: number) => {
 			if (!room || !built || !lights) return;
 			lights.group.removeFromParent();
-			lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), coins);
+			lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), built.group, coins);
 			built.group.add(lights.group);
 			relight(lights.glows);
 		};
@@ -216,11 +216,11 @@ export function createWorldSystem(): GameSystem {
 			state,
 		);
 		// Its own group in the room's, so the lights go when the room does.
-		lights = lightRoom(def, state, ctx.kingdom.get().given);
+		lights = lightRoom(def, state, built.group, ctx.kingdom.get().given);
 		built.group.add(lights.group);
 		waveGrass(def.spawn, 0, 0);
 		enterAir(
-			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, doors: def.doors.map((d) => doorPosition(def, d)) },
+			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)) },
 			newRun,
 		);
 		built.living?.setLevel(quality);
@@ -432,11 +432,26 @@ export function createWorldSystem(): GameSystem {
 			if (!inDoorway(room, door.def, player.position)) continue;
 			// Only a push into it answers: a heir standing still on the threshold mustn't knock forever (#246 review).
 			if (door.blocked && headingInto(door.def)) barred(door.def.id);
-			if (disarmedDoor === door.def.id || door.blocked) continue;
+			if (disarmedDoor === door.def.id || door.blocked || carriedInto(door.def)) continue;
 			ctx.bus.emit('door:opened', { doorId: door.def.id, roomId: room.id, to: door.def.to });
 			enterRoom(door.def.to, door.def.toDoor);
 			return;
 		}
+	}
+
+	/** Thrown by a blow, and not dashing at `door`: whatever brings them to it isn't their choice. */
+	function carriedInto(door: DoorDef): boolean {
+		const player = ctx.entities.player;
+		if (!player?.thrown) return false;
+		const n = inward(door.side);
+		return !player.dashing || -(player.facing.x * n.x + player.facing.z * n.z) < 0.5;
+	}
+
+	/** A blow never carries the heir out of the room: that would end the fight. */
+	function stopAtDoors(from: Vec2, to: Vec2): Vec2 {
+		if (!room || !built || held) return to;
+		for (const door of built.doors) if (!door.blocked && carriedInto(door.def)) to = stopAtDoor(room, door.def, from, to);
+		return to;
 	}
 
 	/** The castle's gate answers a heir who pushes at it once its seal is broken: nothing past it is built yet (#571). */
@@ -489,6 +504,7 @@ export function createWorldSystem(): GameSystem {
 		id: 'world',
 		init(c) {
 			ctx = c;
+			c.entities.stopAtDoors = stopAtDoors;
 			registerStrings({
 				'room.village': 'Village square',
 				'room.pot-corridor': 'Pot corridor',

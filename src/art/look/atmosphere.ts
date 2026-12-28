@@ -96,6 +96,9 @@ export const ATMOSPHERE = {
 	atmSunColor: { value: new Color(1, 1, 1) },
 	/** Broken light: size of an opening in metres, share in shade, softness, drift in m/s. */
 	atmGobo: { value: new Vector4(10, 0, 0.2, 0.2) },
+	/** The one strong light of a room: a point its middle passes through (x, z), half its width in metres, and how strong it is, 0 for none. It lies along the sun's own direction. */
+	atmLane: { value: new Vector4(0, 0, 1, 0) },
+	atmLaneColor: { value: new Color() },
 	atmNoise: { value: null as DataTexture | null },
 	atmMistLow: { value: new Color() },
 	atmMistHigh: { value: new Color() },
@@ -147,6 +150,7 @@ uniform float atmDither;
 uniform float atmCell;
 uniform vec3 atmSun;
 uniform vec4 atmGobo;
+uniform vec4 atmLane;
 uniform sampler2D atmNoise;
 uniform vec4 atmMist;
 uniform float atmHaze;
@@ -195,6 +199,17 @@ float atmBand(float v, float bands, vec2 p, vec2 fw) {
 float atmCalm(vec3 w) {
 	vec2 d = abs(w.xz) / atmRoom;
 	return 1.0 - smoothstep(0.35, 0.95, max(d.x, d.y));
+}
+
+// The room's one strong light, 0..1: a long lane from the sun or moon across the floor, its sides wandering a little.
+float atmLaneAt(vec3 w) {
+	if (atmLane.w <= 0.0) return 0.0;
+	vec2 at = w.xz - atmSun.xz / max(atmSun.y, 0.2) * w.y - atmLane.xy;
+	vec2 dir = normalize(atmSun.xz + 1e-4);
+	float along = dot(at, dir);
+	float n = texture2D(atmNoise, vec2(along, atmTime * 0.12) / 26.0).r - 0.5;
+	float off = abs(dot(at, vec2(-dir.y, dir.x)) + n * 1.6) / atmLane.z;
+	return atmLane.w * (1.0 - smoothstep(0.72, 1.18, off));
 }
 
 // Where the sunlight at a point came through the canopy.
@@ -270,6 +285,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	varying float vFogDepth;
 	varying vec3 vAtmWorld;
 	${ATMOSPHERE_GLSL}
+	#define ATM_AIR
 	uniform float atmOn;
 	uniform float atmSaturation;
 	uniform float atmKeep;
@@ -282,6 +298,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	uniform vec3 atmVeil;
 	uniform vec3 atmRim;
 	uniform vec3 atmSunColor;
+	uniform vec3 atmLaneColor;
 	uniform vec4 atmGlowPos[ ${MAX_GLOWS} ];
 	uniform vec3 atmGlowColor[ ${MAX_GLOWS} ];
 
@@ -311,7 +328,10 @@ if ( atmOn > 0.5 ) {
 	float atmLit = clamp( atmTop == atmBase.r ? atmIrr.r : atmTop == atmBase.g ? atmIrr.g : atmIrr.b, 0.0, 1.0 );
 	vec3 atmN = ( vec4( normal, 0.0 ) * viewMatrix ).xyz;
 	// Fighting ground gets a steady half light; the pools and the dark keep to the edges.
-	float atmOpen = mix( atmGate( vAtmWorld ), 0.62, 0.7 * atmCalm( vAtmWorld ) * step( 0.001, atmGobo.y ) );
+	// Where one strong light crosses the room, everything beside it stands a step back.
+	float atmOpen = mix( atmGate( vAtmWorld ), 0.62, 0.7 * atmCalm( vAtmWorld ) * step( 0.001, atmGobo.y ) ) * ( 1.0 - 0.3 * atmLane.w );
+	float atmKey = atmLaneAt( vAtmWorld );
+	atmOpen = max( atmOpen, atmKey );
 	#ifdef ATM_FIGURE
 		// Figures keep most of their light in any shade, and none of the pattern.
 		float atmV = 0.32 + 0.12 * atmN.y + mix( atmLit, 1.0, 0.18 ) * mix( 0.45, 0.62, atmOpen );
@@ -328,6 +348,9 @@ if ( atmOn > 0.5 ) {
 		atmF = atmSplit( atmF, atmPer, atmP, atmFw );
 	#endif
 	vec3 atmLight = mix( atmRamp[ atmI ], atmRamp[ atmI + 1 ], atmF );
+	#ifndef ATM_FIGURE
+		atmLight = mix( atmLight, atmLaneColor * mix( 0.3, 1.0, atmLit ), atmBand( atmKey, 3.0, atmP + 0.5, atmFw ) );
+	#endif
 	float atmL = dot( atmLight, vec3( 0.3, 0.59, 0.11 ) );
 	#ifdef ATM_FIGURE
 		// Nearer white light, so the family's colours and each enemy's own hold in every mood.
@@ -337,7 +360,8 @@ if ( atmOn > 0.5 ) {
 			// The one everybody looks for: a step brighter than anything round them.
 			atmLight = mix( atmLight, vec3( atmL ), 0.4 ) * 1.2 + 0.16;
 		#else
-			atmLight *= mix( atmFooting, 1.0, smoothstep( 0.1, 0.75, vAtmWorld.y ) );
+			// Legs, not the back of whoever has gone down.
+			atmLight *= mix( atmFooting, 1.0, max( smoothstep( 0.1, 0.75, vAtmWorld.y ), clamp( atmN.y * 1.6, 0.0, 1.0 ) ) );
 		#endif
 	#endif
 	vec3 atmFire = vec3( 0.0 );
@@ -365,7 +389,8 @@ if ( atmOn > 0.5 ) {
 	reflectedLight.directSpecular *= mix( 0.25, 0.8, atmOpen );
 	#ifdef ATM_RIM
 		float atmFace = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
-		reflectedLight.directDiffuse += atmRim * atmFace * atmFace * ( 0.35 + 0.65 * clamp( atmN.y + 0.35, 0.0, 1.0 ) );
+		// Along the edge only: from a low camera a broad back is all glancing faces, and a wider light turns a troll white.
+		reflectedLight.directDiffuse += atmRim * 1.15 * atmFace * atmFace * smoothstep( 0.45, 0.85, atmFace ) * ( 0.35 + 0.65 * clamp( atmN.y + 0.35, 0.0, 1.0 ) );
 	#endif
 }
 #endif
@@ -375,8 +400,10 @@ if ( atmOn > 0.5 ) {
 const MIST = /* glsl */ `
 #ifdef USE_FOG
 	if ( atmOn > 0.5 ) {
+		// Mist and sunbeams stop at the ground. Down a pit there is only dark, so that it always reads as a drop.
+		float atmAbove = smoothstep( -0.55, -0.2, vAtmWorld.y );
 		#ifndef ATM_CLEAR
-			float atmM = atmMistAt( vAtmWorld, vFogDepth );
+			float atmM = atmMistAt( vAtmWorld, vFogDepth ) * atmAbove;
 			#ifdef ATM_FIGURE
 				atmM *= 0.12;
 			#else
@@ -401,7 +428,7 @@ const MIST = /* glsl */ `
 				// Most of a sunbeam passes a figure by, or a crossing of beams washes it out.
 				gl_FragColor.a = 1.0 - atmPost * 0.35;
 			#else
-				gl_FragColor.a = 1.0 - atmPost;
+				gl_FragColor.a = 1.0 - atmPost * atmAbove;
 			#endif
 		#endif
 		#ifdef ATM_INK

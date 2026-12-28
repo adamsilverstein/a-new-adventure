@@ -6,6 +6,10 @@ import { Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial } from 'thre
 import { applyExitPalette, createExitMaterials } from './exit-markers';
 import { FOE_COLOUR } from './goal-pin';
 
+/** A stream's deep channel, by palette: dark, so it reads as a drop. */
+const CHANNEL = { normal: 0x05121c, safe: 0x101014 } as const;
+/** Its edges and ripples: well under the shallows beside it, so nobody takes it for more to wade. */
+const CHANNEL_RIM = { normal: 0x1a4658, safe: 0x34343c } as const;
 /** Pool water's paler edge, by palette. */
 const POOL_RIM = { normal: 0x8fd0d8, safe: 0x9a9aa2 };
 
@@ -20,6 +24,8 @@ export function createMaterials() {
 		new MeshStandardMaterial({ color, roughness: 0.9, ...extra });
 	const water = m(PALETTE.water, { transparent: true, opacity: 0.75, roughness: 0.2 });
 	const poolRim = new Color(POOL_RIM.normal);
+	const channel = new Color(CHANNEL.normal);
+	const channelRim = new Color(CHANNEL_RIM.normal);
 	return {
 		floor: m(PALETTE.grass),
 		street: m(PALETTE.path),
@@ -47,6 +53,11 @@ export function createMaterials() {
 		/** Pools and streams lying on the floor. Shares `water`'s colour, so a palette swap moves both. */
 		pool: streamMaterial({ deep: water.color, rim: poolRim, clear: true }),
 		poolRim,
+		/** Outdoor streams, sunk in the floor: the part to wade, and the deep channel. */
+		brook: streamMaterial({ deep: water.color, rim: poolRim }),
+		channel: streamMaterial({ deep: channel, rim: channelRim }),
+		channelDeep: channel,
+		channelRim,
 		ripple: m(0xbfe3ff, { transparent: true, opacity: 0.8, roughness: 0.2 }),
 		scorch: m(0x16120f, { transparent: true, opacity: 0.85 }),
 		// Vines are drawn in greys, so the colour-safe setting can still pick their colour.
@@ -91,6 +102,8 @@ export type WorldMaterials = ReturnType<typeof createMaterials>;
 /** Colour-safe swaps: water and its ripples move to value contrast instead of blue. */
 export function applyPalette(mats: WorldMaterials, colourSafe: boolean): void {
 	mats.water.color.setHex(paletteColour('water', colourSafe));
+	mats.channelDeep.setHex(colourSafe ? CHANNEL.safe : CHANNEL.normal);
+	mats.channelRim.setHex(colourSafe ? CHANNEL_RIM.safe : CHANNEL_RIM.normal);
 	mats.poolRim.setHex(colourSafe ? POOL_RIM.safe : POOL_RIM.normal);
 	mats.ripple.color.setHex(colourSafe ? 0xffffff : 0xbfe3ff);
 	mats.vine.color.setHex(paletteColour('leafDark', colourSafe));

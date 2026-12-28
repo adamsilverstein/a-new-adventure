@@ -18,6 +18,8 @@ export const SURPRISE = {
 	quiet: 0.3,
 	/** Seconds before looking again whether whoever is left in the room is out of the heir's way: it is a slow question. */
 	again: 1,
+	/** Seconds an ambush waits for clear floor round the heir. After that it takes the best places left. The doors are open all the while. */
+	patience: 6,
 	/** Seconds in the room before a runaway comes out among enemies who haven't noticed the heir, and the metres it keeps from them where it comes out and where it dives in. */
 	among: 2,
 	clear: 3,
@@ -71,6 +73,8 @@ export interface TravellerRecord extends Spot {
 	repaid: number | null;
 	/** An heir has read the cairn. */
 	mourned: boolean;
+	/** Where they are in the room as it was when last looked: looking takes a while. */
+	rest?: { stateId: RoomStateId; at: Spot | null };
 }
 
 /**

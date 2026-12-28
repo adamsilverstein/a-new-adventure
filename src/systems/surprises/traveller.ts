@@ -9,7 +9,8 @@ import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS, START_ROOM, stayedSpot } from '../world/rooms';
 import type { Spot } from '../world/rooms/danger';
 import type { SurprisesSlice, TravellerRecord } from './rules';
-import { restFor, seatFor } from './seat';
+import { clearOf, searchRest, searchSeat } from './seat';
+import { atOnce, type Steps } from './steps';
 
 export const TRAVELLER = {
 	/** Hearts it costs. The heir always keeps at least one. */
@@ -21,6 +22,8 @@ export const TRAVELLER = {
 	greet: 2.8,
 	/** Seconds the room has been clear and Use and Attack let go of, before the prompt shows: a press meant for the fight buys nothing. */
 	still: 0.7,
+	/** Milliseconds of looking for their place in one step, before the last piece of it: done while the picture is still dark after the door, and never a frame's worth. */
+	look: 2,
 	/** Seconds on the heir's knees, and into that when the traveller gets up. */
 	kneel: 1.9,
 	rise: 1.2,
@@ -60,6 +63,8 @@ interface Here {
 /** The wounded traveller (#588): sat by the way in one life, and thanking the family, or under a cairn, in the next. */
 export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, foes: (roomId: RoomId) => number, held: () => boolean, dry: (x: number, z: number) => boolean) {
 	let here: Here | null = null;
+	/** Looking for where they are in this room, a little in each step, and what to do once that is known. */
+	let search: { steps: Steps<Spot | null>; found: (at: Spot | null) => void } | null = null;
 	/** Seconds the room has been still. */
 	let still = 0;
 	let asks = 0;
@@ -113,17 +118,18 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 	const own = (mesh: Mesh) => () => mesh.geometry.dispose();
 
 	function leave(): void {
+		search = null;
 		here?.remove.forEach((off) => off());
 		here = null;
 		still = 0;
 	}
 
 	/** They sit in the room the heir has just walked into: this life's surprise. */
-	function meet(roomId: RoomId, at: Spot): void {
+	function meet(roomId: RoomId, stateId: RoomStateId, at: Spot): void {
 		const s = slice();
 		s.done = true;
 		s.last = { event: 'traveller', roomId };
-		s.traveller = { generation: generation(), heir: ctx.kingdom.get().heir.name, roomId, x: at.x, z: at.z, helped: false, repaid: null, mourned: false };
+		s.traveller = { generation: generation(), heir: ctx.kingdom.get().heir.name, roomId, x: at.x, z: at.z, helped: false, repaid: null, mourned: false, rest: { stateId, at: { x: at.x, z: at.z } } };
 		ctx.kingdom.save();
 		ctx.bus.emit('surprise:started', { event: 'traveller', roomId, generation: generation() });
 	}
@@ -145,18 +151,24 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 		const room = ROOMS[roomId];
 		if (!room) return;
 		const save = ctx.kingdom.get();
-		const { seed } = save;
-		const thief = stayedSpot(room, stateId, save, seed);
+		// An ambusher may have come to stay by them since (#715): then they are looked for again, clear of it.
+		const thief = stayedSpot(room, stateId, save, save.seed);
+		if (r.rest?.stateId === stateId && (!r.rest.at || clearOf(r.rest.at, thief))) return settle(r, roomId, r.rest.at);
+		const found = (at: Spot | null) => {
+			r.rest = { stateId, at };
+			settle(r, roomId, at);
+		};
 		// The room may have flooded or grown over since: then it is the nearest good ground.
-		const rest = restFor(room, stateId, r, seed, dry, thief);
-		if (r.generation < now) {
-			if (!rest) return;
-			here = build(roomId, 'cairn', rest, 0);
+		search = { steps: searchRest(room, stateId, r, save.seed, dry, thief), found };
+	}
+
+	function settle(r: TravellerRecord, roomId: RoomId, at: Spot | null): void {
+		if (!at) return;
+		if (r.generation < generation()) {
+			here = build(roomId, 'cairn', at, 0);
 			here.said = r.mourned;
 			return;
 		}
-		const at = rest && rest.x === r.x && rest.z === r.z ? rest : (seatFor(room, stateId, seed, dry, thief) ?? rest);
-		if (!at) return;
 		here = build(roomId, 'hurt', at, TRAVELLER.sprawl);
 		here.remove.push(
 			ctx.entities.interactables.add({
@@ -170,6 +182,21 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 				interact: () => ask(r, at),
 			}),
 		);
+	}
+
+	/** This life's surprise, if there is a place for them to sit here. Otherwise they are in the next room that has one. */
+	function seek(roomId: RoomId, stateId: RoomStateId, now = false): void {
+		const room = ROOMS[roomId];
+		if (!room) return;
+		const save = ctx.kingdom.get();
+		const steps = searchSeat(room, stateId, save.seed, dry, stayedSpot(room, stateId, save, save.seed));
+		const found = (at: Spot | null) => {
+			if (!at) return;
+			meet(roomId, stateId, at);
+			enter(roomId, stateId);
+		};
+		if (now) found(atOnce(steps));
+		else search = { steps, found };
 	}
 
 	function ask(r: TravellerRecord, at: Spot): void {
@@ -202,6 +229,16 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 	};
 
 	function update(dt: number): void {
+		if (search) {
+			const { steps, found } = search;
+			const from = performance.now();
+			let next = steps.next();
+			while (!next.done && performance.now() - from < TRAVELLER.look) next = steps.next();
+			const { done, value } = next;
+			if (!done) return;
+			search = null;
+			found(value);
+		}
 		if (!here) return;
 		const h = here;
 		const r = record();
@@ -238,7 +275,7 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 	}
 
 	return {
-		meet,
+		seek,
 		enter,
 		leave,
 		update,

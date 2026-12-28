@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, test, type GameHook } from './game';
+import { bootGame, expect, noPixels, test, type GameHook } from './game';
 
 /** The river draws back (#588): the event from its first sign to the river's return, and every way it can be cut short. */
 
@@ -19,8 +19,9 @@ type Hook = GameHook & {
 
 const game = <T>(page: Page, f: (g: Hook) => T): Promise<T> => page.evaluate(`(${f.toString()})(window.__game)`) as Promise<T>;
 
-/** In the room with the event armed, the heir on the bank, everything drawn once. */
-async function boot(page: Page, kingdom: string, query = ''): Promise<void> {
+/** In the room with the event armed, the heir on the bank, everything drawn once. `pixels`: for a test that looks at the picture. */
+async function boot(page: Page, kingdom: string, query = '', pixels = false): Promise<void> {
+	if (!pixels) await noPixels(page);
 	await page.setViewportSize({ width: 320, height: 180 });
 	await bootGame(page, kingdom, `room=willow-gate${query}`);
 	await game(page, (g) => {
@@ -184,7 +185,7 @@ test('the bed, the fish and the wave are drawn in the painted light', async ({ p
 	const errors: string[] = [];
 	page.on('console', (m) => void (/WebGL|GL_INVALID|shader/i.test(m.text()) && ['error', 'warning'].includes(m.type()) && errors.push(m.text().slice(0, 300))));
 	// CI has no GPU, where the game would keep the plain light.
-	await boot(page, 'ebb-light', '&air=1');
+	await boot(page, 'ebb-light', '&air=1', true);
 	const shares = async (names: string[]) =>
 		page.evaluate((names) => {
 			const { ctx } = window.__game as Hook;

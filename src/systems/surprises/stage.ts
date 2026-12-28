@@ -1,4 +1,5 @@
 import type { GameContext } from '@core/context';
+import { clearNow } from '@core/in-the-clear';
 import { Rng } from '@core/rng';
 import { CircleGeometry, Color, DoubleSide, DynamicDrawUsage, Euler, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, RingGeometry, Shape, ShapeGeometry, Vector3 } from 'three';
 
@@ -13,8 +14,8 @@ export interface Stage {
 	dim(on: boolean): void;
 	/** Eyes light up in the hedge at these places, looking at the heir. An empty list puts them out. */
 	eyes(at: readonly Point[]): void;
-	/** Whether eyes in the hedge here would be well inside the picture. */
-	sees(at: Point): boolean;
+	/** The picture as it is now. `eyes`: would a pair in the hedge here be well inside it, and not behind the HUD? `body`: would someone standing here, from feet to head? */
+	view(): { eyes(at: Point): boolean; body(at: Point): boolean };
 	/** Something breaks through the hedge `from` here towards `to`. */
 	burst(from: Point, to: Point): void;
 	/** A flock bursts out of the trees round the heir, low over the clearing and away, or comes back to them. */
@@ -39,6 +40,11 @@ const LEAF_LIFE = 1.1;
 const LEAF_COLOURS = [0x4d7a3a, 0x6f9a45, 0x33592f, 0x9aa84a].map((c) => new Color(c));
 const EYES = 8;
 const EYE_HEIGHT = 1.05;
+/** Pixels an eye's glow needs clear round it. */
+const EYE_ROOM = 8;
+/** Where on someone's body to look for the HUD, metres up, and the pixels each needs round it: about half their width on a phone. */
+const BODY = [0.1, 0.9, 1.7];
+const BODY_ROOM = 12;
 /** The part of the screen eyes may open in, from -1 to 1: off its edges, and above the controls and the captions. */
 const SHOWN = { x: 0.92, top: 0.88, bottom: -0.55 };
 /** Clear space round the heir on screen, metres: no wing covers them. Half a bird's span more, since it is its middle that is steered. */
@@ -241,9 +247,15 @@ export function createStage(ctx: GameContext): Stage {
 			watched = 0;
 			if (!watching.length) glow.count = 0;
 		},
-		sees(p) {
-			const { x, y } = at.set(p.x, EYE_HEIGHT, p.z).project(ctx.camera);
-			return Math.abs(x) <= SHOWN.x && y <= SHOWN.top && y >= SHOWN.bottom;
+		view() {
+			const clear = clearNow(ctx.camera, ctx.overlay);
+			return {
+				eyes(p) {
+					const { x, y } = at.set(p.x, EYE_HEIGHT, p.z).project(ctx.camera);
+					return Math.abs(x) <= SHOWN.x && y <= SHOWN.top && y >= SHOWN.bottom && clear(p.x, EYE_HEIGHT, p.z, EYE_ROOM);
+				},
+				body: (p) => BODY.every((y) => clear(p.x, y, p.z, BODY_ROOM)),
+			};
 		},
 		burst(from, to) {
 			if (stage.still) return;

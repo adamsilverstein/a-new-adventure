@@ -104,7 +104,7 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, g
 				const at = new Vector3(Math.sin(yaw) * 0.9, -0.7, Math.cos(yaw) * 0.9);
 				for (const p of row) at.addScaledVector(new Vector3(p.x, p.y, p.z), 1 / row.length);
 				o.localToWorld(at);
-				glows.push({ x: at.x, y: at.y, z: at.z, reach: 5.5, color: LAMP, strength: 1.5, flame: true });
+				glows.push({ x: at.x, y: at.y, z: at.z, reach: def.area === 'village' ? 7 : 5.5, color: LAMP, strength: def.area === 'village' ? 2.8 : 1.5, flame: true });
 			}
 			for (const p of panes) {
 				const glass = new Mesh(PANE, PANE_LIGHT);

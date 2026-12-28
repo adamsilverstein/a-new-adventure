@@ -136,7 +136,7 @@ export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: Ho
 			window(p, front, mid, y, shutter, true);
 			p.hush = false;
 			if (mended < 2) boarded.push(mid);
-			else panes.push({ x: mid, y, z: d / 2 + 0.036, w: 0.68, h: 0.72 });
+			panes.push({ x: mid, y, z: d / 2 + 0.036, w: 0.68, h: 0.72 });
 		}
 		// Short braces up to the plate.
 		if (i === 0) timber(front, [l + 0.05, plate - 0.75], [l + 0.4, plate], 0.12, 0.035);

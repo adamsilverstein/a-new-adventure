@@ -73,7 +73,7 @@ export function enterAir(room: AirRoom, atOnce = false): void {
 	const name = room.place === 'indoors' ? 'day' : (room.hour ?? 'day');
 	const hour: Hour = HOURS[name];
 	raining = !!hour.rain;
-	state.to = name === 'day' ? own : underHour(own, room.place === 'village' ? { ...hour, ...hour.village } : hour, room.lean);
+	state.to = name === 'day' ? own : underHour(own, { ...hour, ...hour.places?.[room.place] }, room.lean);
 	state.t = atOnce || state.still || !state.room ? 1 : 0;
 	state.room = room;
 	// `from` is what is on screen, so a room left dark eases into the next one.

@@ -17,6 +17,8 @@ const base: RoomStateDef = {
 		{ id: 'channel-n', kind: 'gap', x: 2.75, z: -4, w: 14.5, d: 1.5 },
 		// Nowhere to land at the corner, so no dash leads from bank to bank past the island (#747).
 		{ id: 'reeds-nw', kind: 'tree', x: -2.65, z: -6.35, w: 2.1, d: 3.2, h: 1.2 },
+		// Between the island and a caster danger puts on the north bank, which nobody on the island can get at. The landing below the door stays open.
+		{ id: 'reeds-n', kind: 'tree', x: 5.6, z: -5.1, w: 8.8, d: 0.7, h: 1.2 },
 		{ id: 'shore-w', kind: 'water', x: -3.4, z: 2.375, w: 0.7, d: 11.25 },
 		{ id: 'shore-n', kind: 'water', x: 3.475, z: -2.9, w: 13.05, d: 0.7 },
 		{ id: 'shallows-w', kind: 'water', x: -5.6, z: 0, w: 0.7, d: 16 },

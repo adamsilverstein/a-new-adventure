@@ -121,7 +121,7 @@ describe('river lines', () => {
 		const next = buildFacts(fellIn('mill-race', (s) => void (s.rooms['fishers-hut'] = hut)), ROOMS);
 		// Even where the river has just changed the bank.
 		for (const hereState of ['base', 'overgrown', 'flooded'])
-			for (const changed of [{}, { hereChangedNow: true }]) expect(picks('place', { ...next, here: 'willow-gate', hereState, ...changed }), hereState).toEqual(['place.boat']);
+			for (const changed of [{}, { hereChangedNow: true }] as Facts[]) expect(picks('place', { ...next, here: 'willow-gate', hereState, ...changed }), hereState).toEqual(['place.boat']);
 
 		// The first heir at the hut hears of it from Minnow, not first of the chest.
 		const first = threeGenerations();

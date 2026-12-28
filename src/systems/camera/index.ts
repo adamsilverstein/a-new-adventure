@@ -9,6 +9,7 @@ import { ClearArea } from './clear';
 import { Cutaway } from './cutaway';
 import { FOE_SIZE, type Foe, frameDuel, holdHeir } from './duel';
 import { clampToRoom, groundHalfExtents, lensClear, RIG } from './framing';
+import { KneelView } from './kneel';
 import { FOLLOW_RATE, Lead } from './lead';
 import { Viewing } from './view';
 
@@ -32,6 +33,9 @@ const WARM_FRAMES = 4;
 const WARM_DRAWN = 2;
 /** How fast it pulls out and back in for a guardian: slower, so a charge doesn't pump the picture. */
 const PULL_RATE = 2.2;
+/** How fast the picture goes to a guardian that has just knelt, and for how many seconds: gently, since nothing presses. */
+const KNEEL_RATE = 2.5;
+const KNEEL_EASE = 1.5;
 /** Metres before the edge of the clear part at which the picture begins to go with an heir in a fight. */
 const HOLD_SOFT = 0.6;
 
@@ -65,6 +69,10 @@ export function createCameraSystem(): GameSystem {
 	let foe: Foe | null = null;
 	/** What the HUD leaves of the screen to the heir in a fight. */
 	const clear = new ClearArea();
+	/** Has a kneeling guardian and the heir in the clear until the choice is made (#750). */
+	const kneel = new KneelView();
+	let kneltFor = 0;
+	let kneeling = false;
 	let cinematic: Cinematic | null = null;
 	const viewing = new Viewing();
 	/** Where the camera would be with no cinematic running. */
@@ -111,7 +119,16 @@ export function createCameraSystem(): GameSystem {
 		let z = player.position.z + ahead.z;
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));
 		const against = opponent();
-		if (!against) return desired.set(x, RIG.distance, z);
+		if (!against) {
+			kneeling = false;
+			return desired.set(x, RIG.distance, z);
+		}
+		const look = beheld.length ? kneel.follow(ctx.overlay, realDt, { x: shown.x, z: shown.z, distance }, beheld, player.position, RIG) : null;
+		// It sets off from the picture as it is.
+		if (look && !kneeling) focus.copy(shown);
+		kneeling = !!look;
+		kneltFor = look ? kneltFor + realDt : 0;
+		if (look) return desired.set(look.x, look.distance, look.z);
 		const view = frameDuel({ x, z }, player.position, against, RIG, ctx.camera.aspect, clear.now);
 		return desired.set(view.x, view.distance, view.z);
 	}
@@ -140,6 +157,7 @@ export function createCameraSystem(): GameSystem {
 			});
 			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => void (foeId = disposition === 'friendly' ? null : `${roomId}:${guardianId}`));
 			c.bus.on('guardian:yielded', ({ position, facing: f = { x: 0, y: 0, z: 1 } }) => {
+				kneel.clear();
 				beheld = KNEELING.map(([side, up, ahead]) => new Vector3(position.x + f.z * side + f.x * ahead, up, position.z - f.x * side + f.z * ahead));
 			});
 			c.bus.on('guardian:resolved', ({ outcome }) => {
@@ -212,13 +230,13 @@ export function createCameraSystem(): GameSystem {
 				distance = wide;
 				snap = false;
 			} else {
-				focus.lerp(want, 1 - Math.exp(-FOLLOW_RATE * realDt));
+				focus.lerp(want, 1 - Math.exp(-(kneeling && kneltFor < KNEEL_EASE ? KNEEL_RATE : FOLLOW_RATE) * realDt));
 				distance += (wide - distance) * (1 - Math.exp(-PULL_RATE * realDt));
 				if (Math.abs(wide - distance) < 0.01) distance = wide;
 			}
 			const { on, near } = ctx.time.fall;
 			const player = ctx.entities.player!;
-			if (foe) {
+			if (foe && !kneeling) {
 				// It follows and pulls out behind the heir, and neither lag may leave them under the HUD.
 				// Where they are drawn, not where the last step left them: between steps those differ, and the picture would shake.
 				// Kept out of `focus`: easing what was eased the frame before would hang on how long the frames are.

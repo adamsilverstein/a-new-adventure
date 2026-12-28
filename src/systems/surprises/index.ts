@@ -27,6 +27,8 @@ interface Ambush {
 	/** And since water came between the heir and everyone left, or the last bolt over it; when that was last looked at. */
 	apart: number;
 	looked: number;
+	/** Seconds since this wave leapt. */
+	landed: number;
 }
 
 /**
@@ -100,6 +102,7 @@ export function createSurprisesSystem(): GameSystem {
 		const view = stage?.view();
 		a.next = ambushWave(ROOMS[a.roomId]!, stateOf(a.roomId), a.level, a.wave, here(), seed + generation, view?.eyes, a.from, view?.body);
 		stage?.eyes(a.next.map((s) => s.from));
+		ctx.entities.watch = { land: a.next, also: a.next.map((s) => s.from) };
 	}
 
 	/** Whether the heir has crossed a gap since the next wave's places were picked, to ground a wave can reach. */
@@ -151,7 +154,7 @@ export function createSurprisesSystem(): GameSystem {
 	function spring(roomId: RoomId): void {
 		const level = dangerLevel(ctx.kingdom.get());
 		// A first look at the river brings the waves a new family gets.
-		ambush = { roomId, level: isFirstLook(ROOMS[roomId]!.area, level) ? 0 : level, wave: 0, wait: 0, next: [], from: null, shut: false, age: 0, flown: false, alone: 0, apart: 0, looked: 0 };
+		ambush = { roomId, level: isFirstLook(ROOMS[roomId]!.area, level) ? 0 : level, wave: 0, wait: 0, next: [], from: null, shut: false, age: 0, flown: false, alone: 0, apart: 0, looked: 0, landed: 0 };
 		lurk(ambush, SURPRISE.dread);
 		stage?.dim(true);
 		ctx.bus.emit('surprise:warned', { event: 'ambush', roomId, seconds: SURPRISE.dread });
@@ -180,6 +183,7 @@ export function createSurprisesSystem(): GameSystem {
 		if (!ambush) return;
 		const { roomId, shut } = ambush;
 		ambush = null;
+		ctx.entities.watch = null;
 		if (won) {
 			stage?.dim(false);
 			stage?.birds('back', here(), ROOMS[roomId]!.size);
@@ -226,10 +230,19 @@ export function createSurprisesSystem(): GameSystem {
 		return left.length > 0 && cutOff(ROOMS[a.roomId]!, stateOf(a.roomId), here(), left.map((d) => d.position()));
 	};
 
+	/** Everyone who has just landed is kept in the picture, and after that whoever shoots: the others come to the heir. */
+	function keepWatch(a: Ambush, dt: number): void {
+		a.landed += dt;
+		if (a.landed < SURPRISE.landing) return;
+		const shooting = foes(a.roomId).filter((d) => isAmbusher(d.id) && d.subkind === 'caster').map((d) => d.position());
+		ctx.entities.watch = shooting.length ? { land: [], also: shooting } : null;
+	}
+
 	function step(a: Ambush, dt: number): void {
 		// Game time runs slow with the speed setting; being shut in shouldn't last longer for it.
 		const real = dt / (ctx.time?.speed || 1);
 		a.age += real;
+		if (a.wait === null) keepWatch(a, real);
 		a.alone = a.wait !== null || pressed(a) ? 0 : a.alone + real;
 		if (a.wait !== null) a.apart = 0;
 		else {
@@ -272,6 +285,8 @@ export function createSurprisesSystem(): GameSystem {
 		const n = a.next.length || 1;
 		a.from = { x: a.next.reduce((sum, s) => sum + s.from.x, 0) / n, z: a.next.reduce((sum, s) => sum + s.from.z, 0) / n };
 		stage?.eyes([]);
+		a.landed = 0;
+		ctx.entities.watch = { land: a.next, also: [] };
 		for (const { from, x, z } of a.next) {
 			stage?.burst(from, { x, z });
 			ctx.bus.emit('fx:impact', { position: { ...from, y: 0.8 }, strength: 0.4, kind: 'land' });

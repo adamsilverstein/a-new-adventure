@@ -150,6 +150,8 @@ export class Entities {
 	view: View | null = null;
 	/** How a room with something great to see is framed instead of the usual way, from the first frame in it. Play goes on in it as in any other: `view` goes first. Written by world/. */
 	outlook: View | null = null;
+	/** Spots where somebody is about to land, and others worth seeing, such as the eyes before that and whoever shoots. The picture moves aside if the HUD or its edge would hide one; under reduced motion only for `land`. Written by surprises/. */
+	watch: { land: readonly Vec2[]; also: readonly Vec2[] } | null = null;
 	/** Something in this room has noticed the heir, or a shot is still in the air. Written by enemies/ each step. */
 	foesAwake = false;
 	/** Something is more pressing than getting about: nothing can be used, no prompt shows, and the heir never hits their stride. Any system may set it. */

@@ -15,6 +15,14 @@ Notes
 - The stride's extra lead outlasts the stride, so the picture never goes back when a dash, a wall or a stop ends it. It waits for the heir to come up to it. If something wakes, or they turn, it goes back gently (`GOES`).
 - Screen shake belongs to juice/: it writes a `{x, y, z}` offset to `ctx.camera.userData.shake` in its `frame()`, which runs before camera's. Camera adds that offset after following. Nobody else moves the camera.
 
+## Aside for an ambush (#842, [`lean.ts`](lean.ts))
+
+By a room's edge the picture stops short of centring the heir, and on a phone the only floor left for a wave can be under the hearts or off the screen. While `ctx.entities.watch` names spots (surprises/ writes it), `leanFor` looks for the least move, 6 m at most, that has the heir and all of them clear of the HUD.
+
+- The heir comes first, then as many of the others as fit. Who is behind a line at the foot of the screen only decides between equals.
+- At most 4 m a second, with a soft start and stop, and it stands still while any enemy winds up a blow.
+- Under reduced motion it only moves for somebody who would land unseen, not for the eyes before that.
+
 ## Cutaway
 
 Every frame, rays from the camera to the heir's waist and head find meshes in the way, and rays to the shins and both sides find scenery in the way (`sight.ts`, #631). Scenery up to 1.3 m, like a chest or a crate, stays solid for those, and enemies too, as they stand beside the heir all the time. Faded scenery stays so until it is clear of two more points 0.5 m to either side, so it never blinks at an edge. Shots and falls use the first two alone. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.3 s after it stops occluding (a figure's after 0.2 s). Shared world materials are never mutated.

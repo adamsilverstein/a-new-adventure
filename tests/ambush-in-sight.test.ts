@@ -2,6 +2,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { RoomStateId, Vec2 } from '../src/core/types';
 import { clampToRoom, groundHalfExtents, RIG, rigOffset } from '../src/systems/camera/framing';
+import { leanFor } from '../src/systems/camera/lean';
 import { mayAmbush } from '../src/systems/surprises/rules';
 import { AMBUSH_WAVES, ambushWave, fitsAmbush, landInSight, ROOMS } from '../src/systems/world/rooms';
 import { floorSpots } from '../src/systems/world/rooms/danger';
@@ -13,9 +14,10 @@ const corners = (w: number): Box[] => [[12, 12, 59, 59], [68, 12, 115, 59], [12,
 const wide = { w: 844, h: 390, hud: [...corners(844), [18, 271, 119, 372], [674, 304, 736, 367], [747, 293, 830, 377]] as Box[] };
 const small = { w: 568, h: 320, hud: [...corners(568), [14, 222, 98, 306], [426, 244, 480, 300], [484, 236, 554, 306]] as Box[] };
 
-/** Whether someone standing at a spot is in the picture and clear of the HUD, with the camera at rest on the heir. */
-function viewOf({ w, h, hud }: typeof wide, room: RoomDef, heir: Vec2) {
-	const focus = clampToRoom(heir, room.size, groundHalfExtents(RIG, w / h));
+/** Whether someone standing at a spot is in the picture and clear of the HUD, with the camera at rest on the heir, or moved `lean` metres aside. */
+function viewOf({ w, h, hud }: typeof wide, room: RoomDef, heir: Vec2, lean: Vec2 = { x: 0, z: 0 }) {
+	const rest = clampToRoom(heir, room.size, groundHalfExtents(RIG, w / h));
+	const focus = { x: rest.x + lean.x, z: rest.z + lean.z };
 	const o = rigOffset(RIG);
 	const camera = new PerspectiveCamera(RIG.fovDeg, w / h, 0.1, 100);
 	camera.position.set(focus.x + o.x, o.y, focus.z + o.z);
@@ -44,6 +46,7 @@ describe('an ambush on a phone (#710)', () => {
 		let springs = 0;
 		let tried = 0;
 		let hemmed = 0;
+		let hidden = 0;
 		let turn = 0;
 		for (const { room, s } of places) {
 			const floor = floorSpots(room, room.states[s]!);
@@ -65,13 +68,20 @@ describe('an ambush on a phone (#710)', () => {
 						landed += landing.length;
 						const out = landing.filter((e) => !later(e));
 						// An heir who ran on to a last corner by the water may leave them no clear floor at all.
-						if (free < CROWDED) hemmed += out.length;
+						if (free < CROWDED) {
+							hemmed += out.length;
+							// Then the picture moves aside for them (#842).
+							const lean = leanFor([near, ...landing], (p, by) => (later({ x: p.x - by.x, z: p.z - by.z }) ? 2 : 0));
+							const aside = viewOf(size, room, near, lean).body;
+							hidden += landing.filter((e) => !aside(e)).length;
+						}
 						else for (const e of out) covered.push(`${room.id}/${s} level ${level} wave ${wave + 1}: ${e.kind} at ${e.x},${e.z}, heir ${near.x},${near.z}, ${free} free`);
 					}),
 				);
 		}
 		expect(landed).toBeGreaterThan(5000);
 		expect(hemmed / landed).toBeLessThan(0.01);
+		expect(hidden).toBe(0);
 		// It still springs nearly anywhere.
 		expect(springs / tried).toBeGreaterThan(0.9);
 		expect(covered).toEqual([]);

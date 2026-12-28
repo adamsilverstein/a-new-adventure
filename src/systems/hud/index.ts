@@ -440,8 +440,9 @@ export function createHudSystem(): GameSystem {
 	 * Keep `el` off the heir and the enemies: it goes to the other end of the screen when one of them is
 	 * under it, and out of sight, its time running, while both ends are taken.
 	 */
-	function placeClear(el: HTMLElement, was: LetterPlace, dt: number): LetterPlace {
-		const bodies = bodyBoxes(ctx.overlay.getBoundingClientRect());
+	function placeClear(el: HTMLElement, was: LetterPlace, dt: number, offWarnings = false): LetterPlace {
+		const rect = ctx.overlay.getBoundingClientRect();
+		const bodies = [...bodyBoxes(rect), ...(offWarnings ? warningBoxes(rect) : [])];
 		const place = placeLetter(was, dt, (at) => {
 			if ((el.dataset.at ?? 'foot') !== at || (at === 'head' && headStale.has(el))) stand(el, at);
 			const box = laidOut(el);
@@ -521,7 +522,8 @@ export function createHudSystem(): GameSystem {
 	/** A fighting lesson, which is up while the fight is on (#664). The panel's other lines stay at the foot. */
 	function placeLesson(dt: number): void {
 		if (isLesson(teach.mode)) {
-			if (!teach.root.hidden) lessonPlace = placeClear(teach.root, lessonPlace, dt);
+			// Old Tollan's keeps off his warnings too, as what is said in his fight does (#711).
+			if (!teach.root.hidden) lessonPlace = placeClear(teach.root, lessonPlace, dt, teach.mode === 'club');
 		} else if (lessonPlace !== AT_FOOT) {
 			lessonPlace = AT_FOOT;
 			stand(teach.root, 'foot');

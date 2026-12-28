@@ -27,7 +27,7 @@ const mats = createMaterials();
 function build(roomId: string, stateId = 'base', opts: { changed?: Record<string, string>; causes?: ('died' | 'banked')[]; env?: Partial<BuildEnv> } = {}): { room: BuiltRoom; ctx: GameContext } {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'build-test', 1);
-	const ctx = { scene: new Scene(), camera: new PerspectiveCamera(), physics, bus, kingdom, entities: new Entities(), overlay: { querySelector: () => null, querySelectorAll: () => [] } } as unknown as GameContext;
+	const ctx = { scene: new Scene(), camera: new PerspectiveCamera(), physics, bus, kingdom, entities: new Entities(), settings: { get: () => ({ textScale: 1 }) }, overlay: { querySelector: () => null, querySelectorAll: () => [] } } as unknown as GameContext;
 	for (const [id, state] of Object.entries(opts.changed ?? {})) kingdom.room(id).stateId = state;
 	for (const [i, cause] of (opts.causes ?? []).entries()) kingdom.update((s) => void s.history.push({ generation: i + 1, heirName: 'Aldric', cause, roomId: null, coinsBanked: 0, coinsLost: 0 }));
 	const def = ROOMS[roomId]!;

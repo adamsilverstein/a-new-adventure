@@ -387,9 +387,15 @@ export function captionSprite(text: string): Sprite | null {
 	return sprite;
 }
 
-/** Draw a door's caption large enough to read on this screen, before it is placed clear of the heir. */
+/** How much larger than life a caption drawn at `scale` of its own size has to be to be read on this screen. */
+export function captionScale(caption: Sprite, scale: number, camera: Camera, height: number, textScale: number): number {
+	const { w, h } = caption.userData.size as { w: number; h: number };
+	return signScale(caption, { w: w * scale, h: h * scale }, CAPTION.letter * scale, camera, height, textScale);
+}
+
+/** Draw a door's caption large enough to read, before it is placed clear of the heir. */
 export function sizeCaption(caption: Sprite, camera: Camera, height: number, textScale: number): void {
-	const size = caption.userData.size as { w: number; h: number };
-	const k = signScale(caption, size, CAPTION.letter, camera, height, textScale);
-	caption.scale.set(size.w * k, size.h * k, 1);
+	const { w, h } = caption.userData.size as { w: number; h: number };
+	const k = captionScale(caption, 1, camera, height, textScale);
+	caption.scale.set(w * k, h * k, 1);
 }

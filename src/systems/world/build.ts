@@ -1816,7 +1816,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				const name = nameplateBox(ctx.camera);
 				if (name) for (let i = 0; i < pins.length; i++) if (aims[i] && covers(aims[i]!, name)) aims[i] = null;
 				clearArrows(player);
-				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera, pinFrame.height);
+				const { textScale } = ctx.settings.get();
+				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera, pinFrame.height, textScale);
+				const said: ScreenBox[] = [];
+				for (const pin of pins) pin.yieldTo?.(said);
 			}
 			goal?.pin.animate(t);
 			const bottom = pins.length ? pinBottom : PIN_EDGE.bottom;

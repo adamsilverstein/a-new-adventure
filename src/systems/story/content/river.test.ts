@@ -115,4 +115,23 @@ describe('river lines', () => {
 			for (const id of said) expect(STORY_STRINGS[`story.${id}`], id).toContain('{lastPlace}');
 		}
 	});
+
+	it("tells the family of Minnow's boat before anything else (#724)", () => {
+		const hut = { stateId: 'base' as const, changedInGeneration: 0, visited: true, firstVisitedIn: 1, cleared: [], scuffs: [] };
+		const next = buildFacts(fellIn('mill-race', (s) => void (s.rooms['fishers-hut'] = hut)), ROOMS);
+		// Even where the river has just changed the bank.
+		for (const hereState of ['base', 'overgrown', 'flooded'])
+			for (const changed of [{}, { hereChangedNow: true }]) expect(picks('place', { ...next, here: 'willow-gate', hereState, ...changed }), hereState).toEqual(['place.boat']);
+
+		// The first heir at the hut hears of it from Minnow, not first of the chest.
+		const first = threeGenerations();
+		first.generation = 1;
+		first.history = [];
+		first.relics = [];
+		first.rooms = { 'willow-gate': { ...hut }, 'fishers-hut': hut };
+		expect(picks('bark', { ...buildFacts(first, ROOMS), here: 'fishers-hut', npc: 'fisher-child' })).toEqual(['fisher-child.boat']);
+		// Nor of who fell on the way, where it took the family a few lives to get here.
+		const late = fellIn('fishers-hut', (s) => void (s.rooms['fishers-hut'] = { ...hut, firstVisitedIn: 3 }));
+		expect(picks('bark', { ...buildFacts(late, ROOMS), here: 'fishers-hut', npc: 'fisher-child' })).toEqual(['fisher-child.boat']);
+	});
 });

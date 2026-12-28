@@ -6,6 +6,7 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { MemoryStorage } from '@core/storage';
 import { kit } from '@art/kit/index';
+import { MAX_GLOWS } from '@art/look/atmosphere';
 import { finish } from '@art/kit/living/field';
 import { WOODS_REACH } from '@art/kit/nature';
 import * as RiverKit from '@art/kit/river/index';
@@ -14,6 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type BuiltRoom, buildRoom, type BuildEnv } from './build';
 import { floorPlan, groundInput } from './floor-plan';
 import { prepareGround } from './living';
+import { lightRoom } from './lamps';
 import { createMaterials } from './materials';
 import { ROOMS } from './rooms';
 import { LANDMARKS } from './wildness';
@@ -321,5 +323,12 @@ describe('buildRoom', () => {
 			expect(icon(room).visible).toBe(true);
 			room.dispose();
 		});
+	});
+});
+
+describe('room lights in the rooms as built', () => {
+	it('leaves the shader room for the lit river windows beside every lamp the coins bought', () => {
+		for (const def of Object.values(ROOMS).filter((r) => r.area === 'river'))
+			for (const [id, state] of Object.entries(def.states)) for (const given of [0, 750]) expect(lightRoom(def, state, build(def.id, id).room.group, given).glows.length, `${def.id} ${id} ${given}`).toBeLessThanOrEqual(MAX_GLOWS);
 	});
 });

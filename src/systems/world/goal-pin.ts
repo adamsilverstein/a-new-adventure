@@ -103,24 +103,55 @@ function arrowShape(grow: number): Shape {
 	return shape.closePath() as Shape;
 }
 
-/** What a pin that leads somewhere shows: the goal's star, or the head of a guardian that is out of the picture. */
-export type PinMark = 'star' | 'horns';
+/** The family's chest with its lid down: a box under an arched lid. `grow` makes its rim. */
+function chestShape(grow: number): Shape {
+	const [w, foot, top] = [0.52 + grow, -0.4 - grow, 0.14];
+	const shape = new Shape();
+	shape.moveTo(-w, foot);
+	shape.lineTo(w, foot);
+	shape.lineTo(w, top);
+	shape.bezierCurveTo(w, 0.46 + grow, -w, 0.46 + grow, -w, top);
+	return shape.closePath() as Shape;
+}
+
+function box(x: number, y: number, w: number, h: number): Shape {
+	const shape = new Shape();
+	shape.moveTo(x - w / 2, y - h / 2);
+	shape.lineTo(x + w / 2, y - h / 2);
+	shape.lineTo(x + w / 2, y + h / 2);
+	shape.lineTo(x - w / 2, y + h / 2);
+	return shape.closePath() as Shape;
+}
+
+/** Its brass: two straps, the lid's edge and the lock. */
+const chestBrass = (): Shape[] => [box(-0.33, -0.05, 0.1, 0.66), box(0.33, -0.05, 0.1, 0.66), box(0, 0.06, 1, 0.08), box(0, 0, 0.2, 0.24)];
+
+/** What a pin that leads somewhere shows: the goal's star, the head of a guardian that is out of the picture, or the family's chest left shut. */
+export type PinMark = 'star' | 'horns' | 'chest';
 
 /**
  * The goal's star (#571): the map's own mark, shown in play once the player seems lost. It stands over the
  * door or prop that leads on, or rides the screen's edge with an arrow towards it, as a door tell's pin does.
  * A star, where exits have a plain arrow and changed rooms their icon, so it reads by shape.
+ * With `chest` it is the family's chest, left shut, over the door back to it (#726).
  * With `horns` it is the mark of a guardian out of the picture (#651), in the colour of a fighting one's outline.
  */
 export function buildGoalPin(mats: WorldMaterials, target: { x: number; y: number; z: number }, mark: PinMark = 'star'): GoalPin {
 	const group = new Group();
-	group.name = mark === 'star' ? 'goal-pin' : 'foe-pin';
+	group.name = { star: 'goal-pin', horns: 'foe-pin', chest: 'chest-pin' }[mark];
 	group.visible = false;
 	const flat = { depth: 0.02, bevelEnabled: false };
 	const star = new Group();
-	const colour = mark === 'star' ? mats.goalStar : mats.foePin;
-	const face = new Mesh(new ExtrudeGeometry(mark === 'star' ? starShape(0.42) : hornsShape(0), flat), colour);
-	const rim = new Mesh(new ExtrudeGeometry(mark === 'star' ? starShape(0.6) : hornsShape(0.11), flat), mats.goalRim);
+	const colour = { star: mats.goalStar, horns: mats.foePin, chest: mats.chestPin }[mark];
+	const drawn = { star: () => [starShape(0.42), starShape(0.6)], horns: () => [hornsShape(0), hornsShape(0.11)], chest: () => [chestShape(0), chestShape(0.1)] }[mark]();
+	const face = new Mesh(new ExtrudeGeometry(drawn[0], flat), colour);
+	const rim = new Mesh(new ExtrudeGeometry(drawn[1], flat), mats.goalRim);
+	if (mark === 'chest') {
+		const brass = new Mesh(new ExtrudeGeometry(chestBrass(), flat), mats.chestPinBrass);
+		brass.position.z = 0.03;
+		brass.renderOrder = 12;
+		star.add(brass);
+	}
 	rim.position.z = -0.03;
 	star.add(rim, face);
 	const holder = new Group();

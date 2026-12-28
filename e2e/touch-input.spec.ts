@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { addFinePointer, bootGame, expect, gotoGame, smallWindow, test } from './game';
+import { addFinePointer, bootGame, expect, gotoGame, noPixels, smallWindow, test } from './game';
 
 /** #423: touch as a third input device. Nothing here is visible; the on-screen controls (#424) call `ctx.input.touch`. */
 
@@ -25,7 +25,10 @@ const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toStrin
 
 test.use({ hasTouch: true });
 // Boots the game; slow on a busy machine.
-test.beforeEach(() => test.slow());
+test.beforeEach(async ({ page }) => {
+	test.slow();
+	await noPixels(page);
+});
 
 const device = (page: Page) => game(page, (g) => g.ctx.input.device);
 const swings = (page: Page) => game(page, (g) => g.bus.log.filter((e) => e.type === 'player:attack').length);

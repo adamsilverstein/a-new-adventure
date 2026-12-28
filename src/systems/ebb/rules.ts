@@ -1,3 +1,4 @@
+import { BOAT } from '../world/rooms/boats';
 import type { RoomId, RoomStateId } from '@core/types';
 import { arrival, ROOMS } from '../world/rooms';
 
@@ -162,6 +163,7 @@ export function washedTo(from: Spot, roomId: RoomId, stateId: RoomStateId): Spot
 	const body = 0.65;
 	const inTheWay = [
 		...state.blocks.filter((b) => b.kind !== 'water' || b.z + b.d / 2 > r.z1 + 0.1),
+		...(BOAT[roomId] ? [BOAT[roomId].block] : []),
 		...state.props.map((p) => ({ x: p.x, z: p.z, w: 1.1, d: 1.1 })),
 	];
 	const clear = (p: Spot) =>

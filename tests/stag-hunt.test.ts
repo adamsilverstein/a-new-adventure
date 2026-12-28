@@ -1,7 +1,8 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { clearOf, type Box } from '../src/systems/camera/clear';
-import { FOE_SIZE, frameDuel, holdHeir } from '../src/systems/camera/duel';
+import { FOE_SIZE } from '../src/core/foes';
+import { frameDuel, holdHeir } from '../src/systems/camera/duel';
 import { clampToRoom, groundHalfExtents, RIG, rigOffset } from '../src/systems/camera/framing';
 import { buildArena } from '../src/systems/guardian/arena';
 import { lurkFor } from '../src/systems/guardian/hunt';

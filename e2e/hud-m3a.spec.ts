@@ -304,6 +304,14 @@ test.describe('hud M3a', () => {
 	});
 
 	// #393: the showing was counted at the caster's spawn, so a hint held under a note could be spent without being seen.
+	test('the deflect hint goes with the caster when the heir leaves the room (#709)', async ({ page }) => {
+		await bootGame(page, 'hud-deflect-leave', 'renderer=none');
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect.poll(async () => (await hud(page)).teach.mode).toBe('deflect');
+		await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+		await expect.poll(async () => (await hud(page)).teach.mode).not.toBe('deflect');
+	});
+
 	test('a deflect hint that arrives under a note is counted when it is first seen, not at the spawn', async ({ page }) => {
 		await bootGame(page, 'hud-deflect-unseen', 'renderer=none');
 		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
@@ -358,7 +366,7 @@ test.describe('hud M3a', () => {
 			g.do('clearEnemies');
 			g.ctx.entities.player.teleport({ x: -3, y: 0, z: 0 });
 			g.step(200);
-			g.emit('bark:show', { text: 'Mind the casters on the stones.', speaker: 'Old Maren', position: { x: -3, y: 1.5, z: 0 }, durationMs: 6000, channel: 'bark' });
+			g.emit('bark:show', { id: 'casters', text: 'Mind the casters on the stones.', speaker: 'Old Maren', position: { x: -3, y: 1.5, z: 0 }, durationMs: 6000, channel: 'bark' });
 		});
 		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
 		expect(await deflectOne(page)).toBe(true);
@@ -377,7 +385,7 @@ test.describe('hud M3a', () => {
 		await expect.poll(async () => (await lessons(page)).shown).toBe(1);
 		const teach = await page.evaluate(() => {
 			const g = window.__game as Hook;
-			g.emit('bark:show', { text: 'Mind the casters on the stones.', speaker: 'Old Maren', position: { ...g.playerPosition!, y: 1.5 }, durationMs: 6000, channel: 'bark' });
+			g.emit('bark:show', { id: 'casters', text: 'Mind the casters on the stones.', speaker: 'Old Maren', position: { ...g.playerPosition!, y: 1.5 }, durationMs: 6000, channel: 'bark' });
 			g.emit('projectile:deflected', { id: 'bolt', position: { x: 0, y: 0, z: 0 } });
 			return g.hud.teach;
 		});

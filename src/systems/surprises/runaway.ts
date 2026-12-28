@@ -80,7 +80,7 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 		const { seed, heir: who } = ctx.kingdom.get();
 		if (!room) return false;
 		const { x, z } = heir();
-		search ??= searchRoute(room, stateId, { x, z }, seed + generation(), stage()?.sees, (px, pz) => dry(px, pz) && foes.every((f) => Math.hypot(f.x - px, f.z - pz) >= SURPRISE.clear));
+		search ??= searchRoute(room, stateId, { x, z }, seed + generation(), stage()?.view().eyes, (px, pz) => dry(px, pz) && foes.every((f) => Math.hypot(f.x - px, f.z - pz) >= SURPRISE.clear));
 		const { done, value: route } = search.next();
 		if (!done) return null;
 		search = null;

@@ -68,3 +68,19 @@ test('the scripted heir walks on from the spot of a pot that is gone', async ({ 
 	const result = await visit(page, stroll(1, (room) => room.states.base.props.push({ id: 'gone', kind: 'pot', x: at.x, z: at.z })));
 	expect(result).toMatchObject({ stuck: false, exited: true });
 });
+
+test('a visit fails loudly when the scripted heir stands idle in front of an enemy', async ({ page }) => {
+	const args = stroll(1);
+	// Nowhere to walk to at all, under a caster across the water.
+	args.field.next.fill(-1);
+	args.field.hole.fill(1);
+	await gotoGame(page, '/?seed=1&skipIntro=1&fresh=1&renderer=none&kingdom=bot-idle');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	await page.evaluate((room) => {
+		const g = window.__game as unknown as { do(name: string, ...args: unknown[]): unknown; ctx: { bus: { on(type: string, fn: (e: { roomId: string }) => void): void } } };
+		g.ctx.bus.on('room:entered', (e) => {
+			if (e.roomId === room) g.do('spawnPerched', 0, 0);
+		});
+	}, args.room);
+	await expect(page.evaluate(playRoom, args)).rejects.toThrow(/stood idle/);
+});

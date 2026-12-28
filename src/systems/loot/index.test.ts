@@ -236,6 +236,17 @@ describe('loot', () => {
 		expect([again.kingdom.get().bank, again.kingdom.get().given]).toEqual([20, 150]);
 	});
 
+	it('takes no savings while the ancestor’s letter hides the sign (#726)', async () => {
+		const { ctx, bus, kingdom, enter } = await setup();
+		enter('village');
+		kingdom.update((s) => (s.bank = 170));
+		const house = ctx.entities.interactables.get('village:give-house')!;
+		bus.emit('doorstep:stage', { stage: 'letter' });
+		expect([house.enabled(), ctx.entities.interactables.get('village:bank')!.enabled()]).toEqual([false, true]);
+		bus.emit('doorstep:stage', { stage: 'line' });
+		expect(house.enabled()).toBe(true);
+	});
+
 	it('has no bank outside the village', async () => {
 		const { ctx, enter } = await setup();
 		enter('village');

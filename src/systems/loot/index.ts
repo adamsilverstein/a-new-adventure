@@ -62,6 +62,8 @@ export function createLootSystem(): GameSystem {
 	let fallen: { generation: number; position: Vec3; roomId: RoomId; relicId: string | null } | null = null;
 	let roomId: RoomId | null = null;
 	let bankSpot: Vec3 | null = null;
+	/** The ancestor's letter is being read: nothing is said beside it, and no savings are taken while their sign is hidden (#726). */
+	let letterUp = false;
 	let offBank: (() => void) | null = null;
 	let offGive: (() => void) | null = null;
 	let slice: LootSlice;
@@ -83,6 +85,8 @@ export function createLootSystem(): GameSystem {
 
 	/** A fight with a guardian is on. */
 	let bossFight = false;
+	/** The line over the heir about coins knocked out. */
+	let spillLine: HTMLElement | null = null;
 
 	function drop(sourceId: string, value: number, position: Vec3, opts?: SpawnOptions): string | null {
 		const amount = Math.floor(value);
@@ -115,7 +119,8 @@ export function createLootSystem(): GameSystem {
 		const to = bankSpot ?? from;
 		if (from && to) {
 			bankFx.stream(from, { x: to.x, y: 0.9, z: to.z }, Math.min(amount, BANK_STREAM_MAX));
-			floats.show(t('loot.banked', { amount }), { x: to.x, y: 2, z: to.z }, true);
+			// Beside the ancestor's letter the coins' flight and the count say it without words (#726).
+			if (!letterUp) floats.show(t('loot.banked', { amount }), { x: to.x, y: 2, z: to.z }, true);
 		}
 		ctx.bus.emit('fx:rumble', { strong: 0.15, weak: 0.5, durationMs: 220 });
 	}
@@ -173,7 +178,7 @@ export function createLootSystem(): GameSystem {
 				},
 				labelled: true,
 				position: () => at,
-				enabled: () => nextProject(ctx.kingdom.get().given ?? 0)?.id === project && !besideAnother(),
+				enabled: () => nextProject(ctx.kingdom.get().given ?? 0)?.id === project && !letterUp && !besideAnother(),
 				interact: giveToVillage,
 			});
 		});
@@ -425,6 +430,7 @@ export function createLootSystem(): GameSystem {
 					trackCarried();
 				}),
 				c.bus.on('bank:request', bankAll),
+				c.bus.on('doorstep:stage', ({ stage }) => void (letterUp = stage === 'letter')),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));
 					// surprises/ says what was in a runaway's chest, with `loot:give`.
@@ -464,8 +470,11 @@ export function createLootSystem(): GameSystem {
 					// Say so, so a stranger knows the coins on the floor are theirs to pick back up (#215).
 					// The river's wave throws them up beside the heir: no time to read, and nothing to look for.
 					if (sourceId.startsWith('ebb:')) return;
-					// In a boss fight the line lay over its next move, so hud/ says it beside the pouch.
-					if (!bossFight) floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
+					// In a fight the line lay over the next blow, so hud/ says it beside the pouch (#709).
+					if (bossFight || ctx.entities.foeUp()) return;
+					// One line at a time: a second hit's takes the place of the first's.
+					floats.drop(spillLine);
+					spillLine = floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
 				}),
 				c.bus.on('player:died', ({ position, roomId: room }) => {
 					heirDown = true;

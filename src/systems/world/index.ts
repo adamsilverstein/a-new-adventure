@@ -13,6 +13,7 @@ import { registerNoArticle, registerPrepositions, registerStrings, t } from '@co
 import { groups, Layer } from '@core/physics';
 import type { RoomId, RoomStateId, Vec2 } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
+import { BOAT_STRINGS, boatIn, createBoat } from './boat';
 import { buildRoom, type BuiltRoom } from './build';
 import { createReveal, revealSpots } from './glint';
 import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway, stopAtDoor } from './geometry';
@@ -27,6 +28,7 @@ import { lightRoom, type RoomLights } from './lamps';
 import { nextProject, projectStep } from '@core/village';
 import { KEY_LIGHTS, wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
+import { BOAT_ID } from './rooms/boats';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
@@ -55,8 +57,13 @@ export function createWorldSystem(): GameSystem {
 	const pits = new PitTracker();
 	const smashedThisRun = new Set<string>();
 	let inheritedOpenedThisRun = false;
+	/** This life has been shown the chest it left shut. */
+	let chestPassed = false;
+	/** The ancestor's letter is up. */
+	let reading = false;
 	let room: RoomDef | null = null;
 	let built: BuiltRoom | null = null;
+	let boat: ReturnType<typeof createBoat> | null = null;
 	let lights: RoomLights | null = null;
 	/** What the coins just given still have to change, and when, on `clock`. */
 	let works: { at: number; show(): void }[] = [];
@@ -170,6 +177,7 @@ export function createWorldSystem(): GameSystem {
 			drain(room.id, false);
 		}
 		built?.dispose();
+		boat?.leave();
 		works = [];
 		clippings?.clear();
 		const record = ctx.kingdom.room(roomId);
@@ -190,6 +198,7 @@ export function createWorldSystem(): GameSystem {
 				viaDoor,
 				river,
 				clippings,
+				reading: () => reading,
 				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on || !!ctx.camera.userData.viewing,
 				choosing: () => choosing,
 				hunted: () => hunted,
@@ -208,6 +217,7 @@ export function createWorldSystem(): GameSystem {
 			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)) },
 			newRun,
 		);
+		boat?.enter(roomId, built.group.getObjectByName(`block:${BOAT_ID}`) ?? null);
 		built.living?.setLevel(quality);
 		heirWas = null;
 		cleared = false;
@@ -228,6 +238,12 @@ export function createWorldSystem(): GameSystem {
 		});
 		if (transition) fade = 1;
 		ctx.bus.emit('room:entered', { roomId, stateId: record.stateId, fromRoomId, doorId: viaDoor, spawn });
+		// Walked out past the family's chest: its picture, once a life, over the way back (#726).
+		if (door?.to === START_ROOM && fromRoomId === START_ROOM && !chestPassed && !inheritedOpenedThisRun && !ctx.kingdom.get().inheritedChest.opened) {
+			chestPassed = true;
+			built.remind(door.id);
+			ctx.bus.emit('chest:passed', { roomId, doorId: door.id });
+		}
 		// Doors whose seal broke on an earlier visit, or in an earlier generation, are open now.
 		for (const d of built.doors) if (d.seal && !d.sealed && !d.blocked) ctx.bus.emit('door:unsealed', { roomId, doorId: d.def.id, sealId: d.seal });
 		ctx.kingdom.save();
@@ -235,8 +251,8 @@ export function createWorldSystem(): GameSystem {
 
 	function stateOf(def: RoomDef, stateId: RoomStateId): RoomStateDef {
 		const authored = def.states[stateId] ?? def.states.base;
-		const extra = devPlanks.get(def.id);
-		return extra ? { ...authored, blocks: [...authored.blocks, ...extra] } : authored;
+		const extra = [...(devPlanks.get(def.id) ?? []), ...(RIVER_OPEN ? [boatIn(ctx, def.id)?.block ?? []].flat() : [])];
+		return extra.length ? { ...authored, blocks: [...authored.blocks, ...extra] } : authored;
 	}
 
 	/** Work out the ground behind every door, so walking through one doesn't wait for it. */
@@ -530,6 +546,7 @@ export function createWorldSystem(): GameSystem {
 				'door.barred.bridge': 'Barred shut. The bridge has fallen into the river.',
 				'door.barred.ford': 'Barred shut. The ford runs too deep to cross.',
 				'door.held': 'Held fast. Not until they are beaten.',
+				...BOAT_STRINGS,
 				'waystone.held': 'The stone stays dark. Not until they are beaten.',
 				'door.sealed': 'Sealed with the old rune. It will open when the seal breaks.',
 				'prompt.barred': 'Try the door',
@@ -543,6 +560,7 @@ export function createWorldSystem(): GameSystem {
 			registerNoArticle(NO_ARTICLE_NAMES);
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.scene.add(reveal.group);
+			boat = createBoat(c, (to, at) => enterRoom(to, null, false, at), () => held, () => reducedMotion, (x, z, strength) => built?.stream?.touch(x, z, strength));
 			clippings = new Clippings(c.rng.fork('world:clippings'));
 			c.scene.add(clippings.mesh);
 			const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -568,6 +586,7 @@ export function createWorldSystem(): GameSystem {
 			// Door-tell edge pins are play UI: they hide while any cinematic runs.
 			// The village changes while the coins land.
 			c.bus.on('village:given', mend);
+			c.bus.on('doorstep:stage', ({ stage }) => void (reading = stage === 'letter'));
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			c.bus.on('seal:broken', ({ sealId, generation }) => {
@@ -623,7 +642,7 @@ export function createWorldSystem(): GameSystem {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.
 				cinematics.clear();
 				smashedThisRun.clear();
-				inheritedOpenedThisRun = false;
+				inheritedOpenedThisRun = chestPassed = false;
 				// A seal broken before the waystones existed (or before the river opened) lights them now.
 				const seal = c.kingdom.get().seals[WAYSTONES['seal-stone']!.sealId];
 				lightWaystones(seal?.generation ?? c.kingdom.get().generation);
@@ -674,11 +693,13 @@ export function createWorldSystem(): GameSystem {
 					: null,
 			);
 		},
-		update() {
+		update(dt) {
 			attackOrigin = null;
+			boat?.step(dt);
 			checkDoors();
 			checkGate();
-			checkPits();
+			// Whoever rows is over deep water, and isn't falling in.
+			if (!boat?.rowing()) checkPits();
 		},
 		frame(_alpha, realDt) {
 			clock += realDt;
@@ -691,7 +712,7 @@ export function createWorldSystem(): GameSystem {
 			while (works[0] && works[0].at <= clock) works.shift()!.show();
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
 			if (fade > 0) fade = clearFade(fade, realDt);
-			if (fadeEl) fadeEl.style.opacity = fade.toFixed(3);
+			if (fadeEl) fadeEl.style.opacity = Math.max(fade, boat?.dark() ?? 0).toFixed(3);
 		},
 		dispose() {
 			built?.dispose();

@@ -516,6 +516,8 @@ export function playRoom(a: BotArgs): BotResult {
 	/** Per enemy: the nearest the bot has got to it, and when it last got nearer. */
 	const chase = new Map<string, { best: number; at: number }>();
 	const ignored = new Set<string>();
+	/** Tanks an heir who has had enough of them leaves for good, however near they come. */
+	const left = new Set<string>();
 	const stops = [...a.stops];
 	let stop: (typeof stops)[number] | null = null;
 	let stopSwings = 0;
@@ -565,7 +567,8 @@ export function playRoom(a: BotArgs): BotResult {
 
 		if (h.leavesAfter !== undefined && out.hits >= h.leavesAfter)
 			for (const e of g.enemies as { id: string; kind: string }[])
-				if (e.kind === 'tank' && !ignored.has(e.id)) {
+				if (e.kind === 'tank' && !left.has(e.id)) {
+					left.add(e.id);
 					ignored.add(e.id);
 					// Straight for the door: no more pots.
 					stops.length = 0;
@@ -577,6 +580,11 @@ export function playRoom(a: BotArgs): BotResult {
 		let foeDist = Infinity;
 		const consider = (id: string, x: number, z: number) => {
 			const d = Math.hypot(x - pos.x, z - pos.z);
+			// One it couldn't get at counts again once it is in reach, or nearer than it ever was.
+			if (ignored.has(id) && !left.has(id) && (d < 2.6 || d < (chase.get(id)?.best ?? 0) - 0.5)) {
+				ignored.delete(id);
+				chase.set(id, { best: d, at: steps });
+			}
 			if (d < foeDist && !ignored.has(id)) [foe, foeDist] = [{ id, x, z }, d];
 		};
 		for (const e of g.enemies as { id: string; x: number; z: number; health: number; perch: boolean }[]) if (e.health > 0 && !e.perch) consider(e.id, e.x, e.z);

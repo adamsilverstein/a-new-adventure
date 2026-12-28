@@ -91,7 +91,7 @@ export function underHour(mood: Mood, hour: Hour, lean = 1): Mood {
 			const to = own.lerp(hue, hour.share ?? 1).multiplyScalar(hour.gain?.[i] ?? 1);
 			return c.clone().lerp(to, lean);
 		});
-		// The last quality step lays one colour over everything, warnings too: half the change of hue, and none of brightness.
+		// The last quality step lays one flat colour over the ground, and a strong one dulls the red rings on it: half the change of hue, and none of brightness.
 		const [was, now] = [mood.ramp, m.ramp].map((r) => r[2]!.clone().lerp(r[3]!, 0.35)) as [Color, Color];
 		const open = new Color(mood.open.r * Math.sqrt(now.r / was.r), mood.open.g * Math.sqrt(now.g / was.g), mood.open.b * Math.sqrt(now.b / was.b));
 		m.open = open.multiplyScalar(brightness(mood.open) / brightness(open));

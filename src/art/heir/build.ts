@@ -1,4 +1,4 @@
-import { type AnimationClip, AnimationMixer, Group, LoopOnce, type MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three';
+import { type AnimationClip, AnimationMixer, type BufferGeometry, Group, LoopOnce, type MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three';
 import type { HeirLook } from '@core/types';
 import { materials } from '../materials';
 import { withRim } from '../rim';
@@ -36,6 +36,8 @@ export interface HeirModel {
 	 * change the shared one. Freed with the heir.
 	 */
 	ownMaterial(): MeshStandardMaterial;
+	/** The same heir with no sword in hand, for `mesh`: made the first time it is asked for. */
+	emptyHanded(): BufferGeometry;
 	/** Stop the mixer and free the geometry, the bones and any own material. The shared material stays. */
 	dispose(): void;
 }
@@ -61,6 +63,7 @@ export function buildHeir(look: HeirLook, { sword = true }: { sword?: boolean } 
 	addClothes(skin, p, m);
 	addHead(skin, p);
 	addArms(skin, p);
+	const body = skin.count;
 	if (sword) addSword(skin);
 
 	const geometry = skin.build();
@@ -92,13 +95,16 @@ export function buildHeir(look: HeirLook, { sword = true }: { sword?: boolean } 
 		mesh.material = own;
 		return own;
 	};
+	let bare: BufferGeometry | null = null;
+	const emptyHanded = () => (bare ??= skin.without(geometry, body, skin.count));
 	const dispose = () => {
 		mixer.stopAllAction();
 		mixer.uncacheRoot(group);
 		geometry.dispose();
+		bare?.dispose();
 		// Frees the bone texture the renderer made for it.
 		rig.skeleton.dispose();
 		own?.dispose();
 	};
-	return { group, clips, mixer, pose, mesh, rig, body: p, triangles, height, ownMaterial, dispose };
+	return { group, clips, mixer, pose, mesh, rig, body: p, triangles, height, ownMaterial, emptyHanded, dispose };
 }

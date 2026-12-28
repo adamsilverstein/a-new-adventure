@@ -1,6 +1,7 @@
 import { AnimationClip, Euler, type KeyframeTrack, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
 import type { Gait } from './body';
 import type { BoneName, Rig } from './rig';
+import { STROKE_SECONDS, rowPose } from './stroke';
 
 /**
  * The shared clips, authored once. Each is a function of normalised time
@@ -9,7 +10,7 @@ import type { BoneName, Rig } from './rig';
  * hunch survives the walk. A gait scales the walk per age: the young bounce,
  * the old plod. `retarget()` bakes them onto one rig.
  */
-export type ClipName = 'idle' | 'walk' | 'dash' | 'attack' | 'backhand' | 'slam' | 'thrust' | 'hurt' | 'guard' | 'kneel';
+export type ClipName = 'idle' | 'walk' | 'dash' | 'attack' | 'backhand' | 'slam' | 'thrust' | 'hurt' | 'guard' | 'kneel' | 'row';
 
 type Pose = { rot: Partial<Record<BoneName, [number, number, number]>>; hips?: [number, number, number] };
 
@@ -36,7 +37,9 @@ export const GAITS: Record<Gait, GaitStyle> = {
 
 interface ClipDef {
 	duration(g: GaitStyle): number;
-	sample(u: number, g: GaitStyle): Pose;
+	sample(u: number, g: GaitStyle, rig: Rig): Pose;
+	/** Its hips are in this heir's own metres, not the reference's. */
+	exact?: true;
 }
 
 const TAU = Math.PI * 2;
@@ -237,6 +240,8 @@ export const CLIP_DEFS: Record<ClipName, ClipDef> = {
 			};
 		},
 	},
+	// One pull of the oars, over and over.
+	row: { duration: () => STROKE_SECONDS, sample: (u, _, rig) => rowPose(u, rig), exact: true },
 };
 
 export const CLIP_NAMES = Object.keys(CLIP_DEFS) as ClipName[];
@@ -254,7 +259,7 @@ export function retarget(name: ClipName, rig: Rig, gait: Gait = 'steady'): Anima
 	const duration = def.duration(g);
 	const frames = Math.round(duration * FPS) + 1;
 	const times = Float32Array.from({ length: frames }, (_, i) => (i / (frames - 1)) * duration);
-	const samples = Array.from(times, (t) => def.sample(t / duration, g));
+	const samples = Array.from(times, (t) => def.sample(t / duration, g, rig));
 	const bonesUsed = new Set<BoneName>();
 	for (const s of samples) for (const b of Object.keys(s.rot) as BoneName[]) bonesUsed.add(b);
 
@@ -271,7 +276,7 @@ export function retarget(name: ClipName, rig: Rig, gait: Gait = 'steady'): Anima
 		});
 		tracks.push(new QuaternionKeyframeTrack(`${bone}.quaternion`, times, values));
 	}
-	const scale = rig.hipH / REF_HIP_H;
+	const scale = def.exact ? 1 : rig.hipH / REF_HIP_H;
 	const hips = new Float32Array(frames * 3);
 	const v = new Vector3();
 	samples.forEach((s, i) => {

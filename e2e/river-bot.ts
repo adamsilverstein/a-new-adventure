@@ -508,6 +508,8 @@ export function playRoom(a: BotArgs): BotResult {
 	let openSince: number | null = null;
 	let strikeAt = -1;
 	let leaving = false;
+	/** Steps it has stood about for no reason. */
+	let idle = 0;
 	let mark = { x: NaN, z: NaN, at: 0, strikes: 0 };
 	/** Per bolt: the time before impact at which the bot will swing (game seconds), or null to leave it. */
 	const bolts = new Map<string, number | null>();
@@ -744,6 +746,12 @@ export function playRoom(a: BotArgs): BotResult {
 			swing = true;
 			nextSwing = steps + swingEvery;
 		}
+
+		// Standing about with no reason to, in reach of an enemy that is up, says something about the bot and not the room (#734).
+		const waits = steps < idleUntil || dashing > 0 || (target !== null && foeDist < 9 && !ignored.has(target.id));
+		const awake = (g.enemies as { health: number; state: string }[]).some((e) => e.health > 0 && e.state !== 'idle' && e.state !== 'spawning');
+		idle = awake && !waits && !swing && move[0] === 0 && move[1] === 0 ? idle + 1 : 0;
+		if (idle * dt > 2 * a.gameSpeed) throw new Error(`the scripted heir stood idle in ${a.room} at ${pos.x.toFixed(1)}, ${pos.z.toFixed(1)} (seed ${a.seed}, ${h.id})`);
 
 		g.move(move[0], move[1]);
 		if (swing) {

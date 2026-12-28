@@ -1232,7 +1232,7 @@
 	font-weight: 700;
 }
 
-/* No height for the mark beside the chronicle line: hud/ measures (fitTurn). The name alone, then neither, but for a screen reader. */
+/* No height for the mark beside the chronicle line: hud/ measures (fitCard). The name alone, then neither, but for a screen reader. */
 .hud-turn:is([data-fit='name'], [data-fit='heard']) .hud-turn-icon {
 	display: none;
 }
@@ -1434,6 +1434,11 @@
 	.hud-chronicle {
 		font-size: 0.9em;
 		line-height: 1.3;
+	}
+
+	/* What changed can wait for the map: who fell, and where, can't (#800). */
+	.hud-chronicle-spare {
+		display: none;
 	}
 
 	.hud-card-heir {

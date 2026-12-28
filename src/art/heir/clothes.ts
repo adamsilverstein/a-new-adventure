@@ -27,8 +27,8 @@ function torso(p: Body, m: Measure): Ring[] {
 		{ y: top * 0.45, rx: (wr + cr) * 0.555, rz: Math.max(deep, (wr + cr) * 0.38), k: folds(0.015) },
 		{ y: top * 0.68, rx: cr * 1.1, rz: cr * 0.77 },
 		{ y: shoulder - slope * 0.5, rx: across, rz: cr * 0.68 },
-		{ y: shoulder + slope * 0.3, rx: across * 0.9, rz: cr * 0.58 },
-		{ y: shoulder + slope * 0.75, rx: across * 0.6, rz: cr * 0.48 },
+		{ y: shoulder + slope * 0.3, rx: across * 0.84, rz: cr * 0.58 },
+		{ y: shoulder + slope * 0.75, rx: across * 0.52, rz: cr * 0.48 },
 		{ y: shoulder + slope * 1.1, rx: 0.05, rz: 0.05 },
 	];
 }

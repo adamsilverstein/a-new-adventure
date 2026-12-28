@@ -30,6 +30,9 @@ import { createWorldSystem } from './world';
  * (generation drives the run, world builds rooms, player, enemies, combat
  * resolves, loot reacts), then presentation (juice, camera, hud).
  *
+ * world leaves the old room in its `run:started` handler, and player forgets the last heir's rooms in its own
+ * (#752): in the other order that room would count as one the new heir has been through.
+ *
  * M2: magic sits before world, player and combat so the `magic:changed` it
  * emits in its `run:started` handler reaches combat before combat refills
  * hearts. guardian sits with the enemies, story after loot (it reacts to

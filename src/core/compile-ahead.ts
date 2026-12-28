@@ -1,4 +1,4 @@
-import type { Camera, Object3D, Scene, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { type Camera, Group, type Object3D, type Scene, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 
 type Renderer = Pick<WebGLRenderer, 'compile' | 'info' | 'getRenderTarget' | 'setRenderTarget'>;
 
@@ -16,12 +16,16 @@ const SETTLE = 60;
  * down to the fog, the lights and the buffer it is drawn into, so those come from the scene as it was last drawn.
  *
  * Browsers with KHR_parallel_shader_compile link on another thread while play goes on. The others link when the
- * shader is asked for, or sooner if they can.
+ * shader is asked for, or sooner if they can. Graphics drivers leave the last of the work to the first draw, so each
+ * new one is also drawn once, too small to see.
  */
 export class CompileAhead {
 	private readonly queue: Piece[] = [];
 	/** Everything prepared, never disposed: a shader goes with the last material that uses it, and then the next room to need it waits again. */
 	private readonly kept: Object3D[] = [];
+	/** Shaders built but not drawn yet, each with a mesh that uses it. */
+	private readonly undrawn: { mesh: Object3D; ready: () => boolean }[] = [];
+	private readonly speck = new Group();
 	private readonly twins: ((piece: Object3D) => Object3D)[] = [];
 	/** Where the scene was last drawn, or undefined before the first frame. */
 	private target: WebGLRenderTarget | null | undefined;
@@ -33,10 +37,13 @@ export class CompileAhead {
 		private settle = SETTLE,
 	) {
 		scene.onBeforeRender = (_renderer, _scene, _camera, target) => void (this.target = target as unknown as WebGLRenderTarget | null);
+		this.speck.name = 'shaders-ahead';
+		this.speck.scale.setScalar(1e-5);
+		this.speck.userData.noCutaway = true;
 	}
 
 	get waiting(): number {
-		return this.queue.length;
+		return this.queue.length + this.undrawn.length + this.speck.children.length;
 	}
 
 	/** Queue every mesh in `pieces`. They are kept for good, so don't dispose of their materials. */
@@ -52,9 +59,19 @@ export class CompileAhead {
 		this.twins.push(twin);
 	}
 
-	/** Build one shader, or one piece. Call it on a frame with time to spare. */
+	/** Build or draw one shader, or build one piece. Call it before drawing a frame with time to spare. */
 	step(): void {
 		if (this.target === undefined || this.settle-- > 0) return;
+		this.speck.clear();
+		this.speck.removeFromParent();
+		if (this.undrawn[0]?.ready()) {
+			const { mesh } = this.undrawn.shift()!;
+			mesh.visible = true;
+			mesh.frustumCulled = false;
+			this.speck.add(mesh);
+			this.scene.add(this.speck);
+			return;
+		}
 		const until = performance.now() + STEP_MS;
 		const programs = this.renderer.info.programs;
 		const had = programs?.length;
@@ -68,7 +85,12 @@ export class CompileAhead {
 			this.renderer.setRenderTarget(this.target);
 			this.renderer.compile(next, this.camera, this.scene);
 			this.renderer.setRenderTarget(was);
-			if (programs?.length !== had || performance.now() > until) return;
+			if (programs && programs.length !== had) {
+				const program = programs[programs.length - 1] as unknown as { isReady?(): boolean };
+				this.undrawn.push({ mesh: next, ready: () => program.isReady?.() ?? true });
+				return;
+			}
+			if (performance.now() > until) return;
 		}
 	}
 
@@ -78,7 +100,7 @@ export class CompileAhead {
 		for (const root of [piece, ...this.twins.map((twin) => twin(piece))]) {
 			root.traverse((o) => {
 				if (!('material' in o)) return;
-				const bare = o.children.length ? o.clone(false) : o;
+				const bare = o.clone(false);
 				this.kept.push(bare);
 				this.queue.push(bare);
 			});

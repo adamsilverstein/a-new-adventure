@@ -266,7 +266,7 @@ for (const [room, guardian] of [
 						return { up: c.y, across: Math.abs(c.x - p.x - f.x * 0.8), back: c.z - p.z - f.z * 0.8, shown: heir.object.visible, shot: g.cinematic, title: title() };
 					};
 					g.do('enterRoom', room);
-					// Left longer than this, the stag knocks a heir who stands there back out of the door.
+					// Left longer than this, the stag charges a heir who stands there.
 					window.__run(apart === null ? 90 : 240);
 					const before = { shot: g.cinematic, title: title() };
 					if (apart !== null) {

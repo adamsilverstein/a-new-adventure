@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { expect, gotoGame, test, type GameHook } from './game';
+import { expect, gotoGame, noPixels, test, type GameHook } from './game';
 
 /**
  * The large-text fixes from M3a integration (#289): the painted generation card and the Map and Family panel.
@@ -26,6 +26,7 @@ test.beforeEach(async ({ page }) => {
 
 test('on the painted card the chronicle line sits under the heir name at 100% and 200% text', async ({ page }) => {
 	// Where the words stand on the painted card is measured, not the picture, so it is drawn at the lowest quality unless it is shot.
+	if (!process.env.PR_MEDIA) await noPixels(page);
 	await gotoGame(page, `/?seed=1&fresh=1&kingdom=m3a-fixes-card${process.env.PR_MEDIA ? '' : '&quality=5'}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));

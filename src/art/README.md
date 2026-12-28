@@ -61,15 +61,21 @@ heir.mixer.clipAction(heir.clips.walk).play();
 
 | Key | Effect |
 |---|---|
-| `height` | 0.96x to 1.04x of the age's height |
-| `build` | 0.92x to 1.08x girth, waist and chest |
-| `hairTone` | Auburn to chestnut (white for the old, with a trace of the family colour) |
-| `skinTone` | Within the family's range |
+| `height` | 0.955x to 1.045x of the age's height |
+| `build` | 0.85x to 1.15x girth, waist and chest |
+| `hairTone` | Sandy, copper, auburn, chestnut to near black (white for the old, with a trace of it) |
+| `skinTone` | Light to brown |
 | `tunicShade` | Within the age's tunic colour: green young, blue adult, earthy old |
-| `hairStyle` | Young: mop or crop. Adult: tied back or crop. Old: always the bald crown with a white ring |
-| `beard` | Young: none. Adult: none, short or full. Old: short or long |
+| `cut` | Young: mop, crop, curls, loose or braid. Adult: tied back, crop, loose, braid or curls. Old: half have the bald crown with a white ring, the rest tied back or loose |
+| `beard` | Young: none. Adult: none, moustache, short or full. Old: none, moustache, short or long |
+| `eyes`, `gaze` | Eye colour; wide-eyed under thin brows, or narrow under heavy ones |
+| `nose`, `broad`, `droop` | The nose's length and width, and how far its tip hangs |
+| `jaw`, `oval`, `brow` | Square to pointed chin; long to round head; how the brows slant |
+| `hairStyle` | Only for looks saved before #800, which have no `cut`: those heirs keep the hair, beard and colours they had |
 
-Family markers never vary: the crimson cape with a gold hem, collar, sash and gold brooch, the family nose and brow, and the heirloom sword. Faces do not read at game distance; costume carries the family, and the head-to-body ratio, cape length, tunic colour and gait carry the age (see [art-spike/REPORT.md](../../art-spike/REPORT.md)).
+**Likeness** (#800): `lookFor` works down the line from the first heir. Each heir takes about four in ten of the features from their parent, a little changed, and always the hair colour or the nose. Skin is always handed down.
+
+Family markers never vary: the crimson cape with a gold hem, collar, sash and gold brooch, and the heirloom sword. Faces do not read at game distance; costume carries the family, and the head-to-body ratio, cape length, tunic colour and gait carry the age (see [art-spike/REPORT.md](../../art-spike/REPORT.md)).
 
 ### Lighting
 

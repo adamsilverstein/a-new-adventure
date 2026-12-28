@@ -5,6 +5,7 @@ import { bootGame, expect, test, type GameHook } from './game';
 type Hook = GameHook & {
 	do(action: string, ...args: unknown[]): unknown;
 	currentRoom: string;
+	surprise: { ambush: object | null };
 	hud: { interact: string | null };
 	ctx: { scene: { traverse(fn: (o: { name: string }) => void): void }; entities: { player: { teleport(p: object): void }; damageables: { get(id: string): { health: number; maxHealth: number } } } };
 };
@@ -41,4 +42,20 @@ test('a hurt heir lights the fire at the bridge foot for one heart, once, and th
 	await game(page, (g) => g.do('nextGeneration'));
 	await game(page, (g) => g.do('enterRoom', 'bridge-foot', 'west'));
 	expect(await flames(page)).toBe(0);
+});
+
+test('an ambush that was due leaves an heir who has rested at the fire in peace', async ({ page }) => {
+	test.slow();
+	await bootGame(page, 'bridge-rest-peace', 'renderer=none');
+	await game(page, (g) => g.do('enterRoom', 'bridge-foot', 'west'));
+	await game(page, (g) => void (g.ctx.entities.damageables.get('player').health = 1));
+	await game(page, (g) => g.do('armSurprise'));
+	await toTheFire(page);
+	await expect.poll(() => game(page, (g) => g.hud.interact)).toBe('E Rest');
+	await page.keyboard.press('KeyE');
+	await expect.poll(() => health(page)).toBe(2);
+	// It used to spring 0.3 seconds later, and shut the doors 1.5 after that.
+	await page.waitForTimeout(3500);
+	expect(await game(page, (g) => g.surprise.ambush)).toBeNull();
+	expect(await health(page)).toBe(2);
 });

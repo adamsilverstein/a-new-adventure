@@ -732,6 +732,45 @@ describe('those an heir ran past (#747)', () => {
 		expect(caught(run(WAY.slice(0, 3), { storage }))).toBe(true);
 	});
 
+	it('leave the bridge foot free of any ambush for an heir they let go, or who has rested at its fire (#806)', () => {
+		/** An heir due an ambush, in the bridge foot. The family met a runaway last, so none comes instead. */
+		const due = (health = 3) => {
+			const g = setup();
+			g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 1, rooms: 9, done: false, last: { event: 'runaway', roomId: 'weir' } }));
+			g.heir.health = health;
+			g.enter('bridge-foot');
+			g.run(3);
+			return g;
+		};
+		const back = (g: ReturnType<typeof setup>) => (g.bus.emit('room:exited', { roomId: 'bridge-foot' }), g.enter('bridge-foot'), g.run(20), g.log);
+		/** As magic/ does it. */
+		const rest = (g: ReturnType<typeof setup>, generation = 1) => {
+			g.kingdom.slice<{ rested: Record<string, number> }>('magic', () => ({ rested: {} })).rested['bridge-foot'] = generation;
+			g.heir.health = 2;
+		};
+		expect(due().log[0], 'anyone else').toBe('warned');
+
+		const g = due(1);
+		expect(g.log, 'hurt, and not rested yet').toEqual([]);
+		rest(g);
+		g.run(20);
+		expect(g.log, 'rested').toEqual([]);
+		expect(back(g), 'back again').toEqual([]);
+		g.enter('mushroom-ring');
+		g.run(3);
+		expect(g.log[0], 'still due elsewhere').toBe('warned');
+
+		const free = due(1);
+		own(free).letGo = true;
+		free.heir.health = 3;
+		expect(back(free), 'let go, and healed').toEqual([]);
+
+		const next = due(1);
+		rest(next, 0);
+		next.run(3);
+		expect(next.log[0], 'an ancestor rested there').toBe('warned');
+	});
+
 	it('let anyone go whose family has met Old Tollan', () => {
 		const met = { met: [1], fought: 0, spared: 0, slain: 0, paid: 0, gifted: false, lastOutcome: null, disposition: 'hostile' as const };
 		expect(caught(run(WAY, { before: (g) => g.kingdom.update((k) => void (k.guardians.troll = met)) }))).toBe(false);

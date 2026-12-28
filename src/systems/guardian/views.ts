@@ -80,6 +80,10 @@ const lidsOf: Partial<Record<StagForm, BufferGeometry>> = {};
 
 export interface GuardianView {
 	group: Group;
+	/** The flat rings that warn of its next blow, showing or not. */
+	rings: readonly Object3D[];
+	/** The strip a charge out of the trees will cross, showing or not. */
+	lane?: Object3D;
 	/** Per rendered frame: pose follows the brain's state; `tell` is 0..1 through a wind-up. */
 	animate(realDt: number, state: BrainState | TrollState, tell: number | null, speed: number): void;
 	flash(): void;
@@ -248,6 +252,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 
 	return {
 		group,
+		rings: [ring],
+		lane: marks.lane,
 		animate(realDt, state, tell, speed) {
 			clock += realDt;
 			if (flashLeft > 0) flashLeft -= realDt;

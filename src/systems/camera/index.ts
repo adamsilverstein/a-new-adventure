@@ -190,6 +190,8 @@ export function createCameraSystem(): GameSystem {
 			if (cinematic.skippable && SKIP_ACTIONS.some((a) => input.pressed(a))) {
 				cinematic.skip();
 				ctx.bus.emit('cinematic:skipped', { id: cinematic.request.id });
+				// Skipping can take the heir to another room, which ends the scene here: no press is left over for them there.
+				if (!cinematic) return input.endStep(SKIP_ACTIONS);
 			}
 			cinematic.advance(dt * 1000);
 			if (cinematic.done) {

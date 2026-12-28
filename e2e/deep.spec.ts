@@ -19,6 +19,8 @@ for (const [room, x] of [['ferry-landing', 1], ['stepping-stones', -7]] as const
 			g.do('clearEnemies');
 			g.ctx.entities.player.teleport({ x, y: 0, z: 0 });
 		}, x);
+		// What later rooms need is being got ready meanwhile, and would be counted too.
+		await page.waitForFunction(() => (window as unknown as { __game: { shadersWaiting: number } }).__game.shadersWaiting === 0);
 		const programs = await page.evaluate(() => (window as unknown as { __game: Hook }).__game.ctx.renderer.info.programs.length);
 		await page.waitForFunction(() => ((window as unknown as { __game: Hook }).__game.deep.t ?? 0) > 1);
 		expect(await page.evaluate(() => (window as unknown as { __game: Hook }).__game.ctx.renderer.info.programs.length)).toBeLessThanOrEqual(programs);

@@ -55,7 +55,7 @@ const SUNK = 2.9;
 export function ebbFirsts(art: typeof EbbArt): Object3D[] {
 	const reach: Reach = { x0: -1, x1: 1, z0: -1, z1: 1 };
 	const rng = new Rng(1);
-	return [art.riverBed({ w: 2, d: 2, water: [], banks: [], posts: [], stones: [] }, reach, 1).mesh, art.riverWave(reach).mesh, art.createSpray(rng).group, art.createShoal(rng).mesh];
+	return [art.riverBed({ w: 2, d: 2, water: [{ x: 0, z: 0, w: 2, d: 2, along: 'x' }], banks: [], posts: [], stones: [] }, reach, 1).mesh, art.riverWave(reach).mesh, art.createSpray(rng).group, art.createShoal(rng).mesh];
 }
 
 export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom, reach: Reach, planks: readonly BlockDef[], seed: number): Stage | null {

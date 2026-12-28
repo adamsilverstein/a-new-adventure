@@ -486,6 +486,8 @@ export function createEbbSystem(): GameSystem {
 				'ebb.back': 'The river has come back.',
 			});
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
+				// Its shaders are large, and the troll's wave has them too (#778): have them ready long before the river.
+				if (c.renderer && ROOMS[roomId]?.area !== 'village') void load();
 				if (!EBB_ROOMS[roomId]) return;
 				const s = slice();
 				const { generation } = c.kingdom.get();
@@ -493,8 +495,6 @@ export function createEbbSystem(): GameSystem {
 				s.seen[roomId] = (s.seen[roomId] ?? 0) + 1;
 				if (now) prepare(roomId, stateId);
 				else if (s.last === generation) prepare(roomId, stateId, true);
-				// The next visit may be the one.
-				else if (c.renderer) void load();
 			});
 			c.bus.on('room:exited', () => {
 				visit++;
@@ -521,8 +521,6 @@ export function createEbbSystem(): GameSystem {
 			// One cut short by a death never sends its end.
 			c.bus.on('run:started', () => {
 				cinematics.clear();
-				// A family that has seen this river run can meet it: have it ready long before the heir is there.
-				if (ctx.renderer && Object.values(slice().seen).some((n) => n >= 1)) void load();
 			});
 			c.bus.on('generation:started', () => (card = !c.options?.skipIntro));
 			c.bus.on('intro:finished', () => (card = false));

@@ -1,9 +1,14 @@
-import { type Camera, Group, type Object3D, type Scene, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { type Camera, Group, InstancedMesh, type Material, type Object3D, type Scene, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 
 type Renderer = Pick<WebGLRenderer, 'compile' | 'info' | 'getRenderTarget' | 'setRenderTarget'>;
 
 /** A piece to prepare, or what builds it when its turn comes. */
 export type Piece = Object3D | (() => Object3D | Object3D[]);
+
+interface Undrawn {
+	mesh: Object3D;
+	ready: () => boolean;
+}
 
 /** Frames may take this long over pieces whose shaders are there already, ms. */
 const STEP_MS = 3;
@@ -17,14 +22,16 @@ const SETTLE = 60;
  *
  * Browsers with KHR_parallel_shader_compile link on another thread while play goes on. The others link when the
  * shader is asked for, or sooner if they can. Graphics drivers leave the last of the work to the first draw, so each
- * new one is also drawn once, too small to see.
+ * new one is also drawn once, too small to see. For three's lit materials, the largest, that alone can hold a frame
+ * for a sixth of a second and can't be split, so those wait for `drawUnseen`, while the screen is black.
  */
 export class CompileAhead {
 	private readonly queue: Piece[] = [];
 	/** Everything prepared, never disposed: a shader goes with the last material that uses it, and then the next room to need it waits again. */
 	private readonly kept: Object3D[] = [];
-	/** Shaders built but not drawn yet, each with a mesh that uses it. */
-	private readonly undrawn: { mesh: Object3D; ready: () => boolean }[] = [];
+	/** Shaders built but not drawn yet, each with a mesh that uses it: those any frame has time for, and the large ones. */
+	private readonly small: Undrawn[] = [];
+	private readonly large: Undrawn[] = [];
 	private readonly speck = new Group();
 	private readonly twins: ((piece: Object3D) => Object3D)[] = [];
 	/** Where the scene was last drawn, or undefined before the first frame. */
@@ -42,8 +49,14 @@ export class CompileAhead {
 		this.speck.userData.noCutaway = true;
 	}
 
+	/** What `step` has left to do. */
 	get waiting(): number {
-		return this.queue.length + this.undrawn.length + this.speck.children.length;
+		return this.queue.length + this.small.length;
+	}
+
+	/** Whether `drawUnseen` has one to draw. */
+	get largeReady(): boolean {
+		return this.large[0]?.ready() ?? false;
 	}
 
 	/** Queue every mesh in `pieces`. They are kept for good, so don't dispose of their materials. */
@@ -62,16 +75,7 @@ export class CompileAhead {
 	/** Build or draw one shader, or build one piece. Call it before drawing a frame with time to spare. */
 	step(): void {
 		if (this.target === undefined || this.settle-- > 0) return;
-		this.speck.clear();
-		this.speck.removeFromParent();
-		if (this.undrawn[0]?.ready()) {
-			const { mesh } = this.undrawn.shift()!;
-			mesh.visible = true;
-			mesh.frustumCulled = false;
-			this.speck.add(mesh);
-			this.scene.add(this.speck);
-			return;
-		}
+		if (this.small[0]?.ready()) return this.draw(this.small.shift()!);
 		const until = performance.now() + STEP_MS;
 		const programs = this.renderer.info.programs;
 		const had = programs?.length;
@@ -87,11 +91,34 @@ export class CompileAhead {
 			this.renderer.setRenderTarget(was);
 			if (programs && programs.length !== had) {
 				const program = programs[programs.length - 1] as unknown as { isReady?(): boolean };
-				this.undrawn.push({ mesh: next, ready: () => program.isReady?.() ?? true });
+				const { material } = next as Object3D & { material: Material | Material[] };
+				const large = [material].flat().some((m) => 'isMeshStandardMaterial' in m || 'isMeshLambertMaterial' in m);
+				(large ? this.large : this.small).push({ mesh: next, ready: () => program.isReady?.() ?? true });
 				return;
 			}
 			if (performance.now() > until) return;
 		}
+	}
+
+	/** Draw a large one with this frame, which may then take long: only while the screen is black. */
+	drawUnseen(): void {
+		if (this.largeReady) this.draw(this.large.shift()!);
+	}
+
+	/** Take away what the last frame drew. Call it every frame, before the others. */
+	sweep(): void {
+		if (!this.speck.children.length) return;
+		this.speck.clear();
+		this.speck.removeFromParent();
+	}
+
+	private draw({ mesh }: Undrawn): void {
+		mesh.visible = true;
+		mesh.frustumCulled = false;
+		// Drops and fish start with none, and nothing would be drawn.
+		if (mesh instanceof InstancedMesh) mesh.count = Math.max(1, mesh.count);
+		this.speck.add(mesh);
+		this.scene.add(this.speck);
 	}
 
 	/** Queue the meshes of `piece` and its twins one by one, bare: `compile` goes through children too. */

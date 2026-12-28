@@ -71,6 +71,7 @@ export function createDeepSystem(): GameSystem {
 		id: 'deep',
 		init(c) {
 			ctx = c;
+			c.shaders?.add(() => createDeepView(1, 1).mesh);
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
 				clear();
 				const deep = DEEPS[roomId];

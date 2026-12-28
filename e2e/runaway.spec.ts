@@ -94,7 +94,8 @@ test('an heir at full stride drops back to the ordinary run as it breaks out', a
 		};
 		for (let i = 0; i < 150; i++) run();
 		g.do('armSurprise', 'runaway');
-		for (let i = 0; i < 600 && !g.surprise.runaway.run; i++) run();
+		// Nothing starts while their round points at a door (#746), so it may take a few of them.
+		for (let i = 0; i < 3600 && !g.surprise.runaway.run; i++) run();
 		const first = heir.stride;
 		for (let i = 0; i < 8; i++) run();
 		return [first, g.surprise.runaway.run && heir.stride];

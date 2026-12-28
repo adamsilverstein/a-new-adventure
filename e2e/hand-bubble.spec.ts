@@ -76,6 +76,48 @@ test('the key over a door or a chest is never on the heir, and goes while anyone
 	}
 });
 
+test('the key never hops as the heir walks by, and keeps off them and the minimap (#741)', async ({ page }) => {
+	await bootGame(page, 'hand-bubble-walk', 'renderer=none');
+	await page.setViewportSize({ width: 1280, height: 720 });
+	const out = await page.evaluate(async () => {
+		const g = window.__game as unknown as Hook;
+		const frame = () => new Promise(requestAnimationFrame);
+		const seen = { shown: 0, hops: [] as string[], on: [] as string[] };
+		g.do('setSettings', { minimap: true });
+		for (const [room, id] of [['ferry-landing', 'ferry-landing:door:ferry'], ['forest-edge', 'forest-edge:door:shortcut']] as const) {
+			g.do('enterRoom', room);
+			g.do('clearEnemies');
+			g.ctx.time.speed = 0;
+			const door = g.ctx.entities.interactables.all().find((i) => i.id === id)!.position();
+			for (const dz of [-0.7, 0, 0.7]) {
+				let was: { x: number; y: number } | null = null;
+				for (let i = 0; i <= 48; i++) {
+					// Fifteen centimetres a frame would be a dash: the heir walks seven.
+					g.ctx.entities.player.teleport({ x: door.x - 1.7 + i * 0.07, y: 0, z: door.z + dz });
+					g.step(1);
+					await frame();
+					const c = document.querySelector('#hud-interact')!.getBoundingClientRect();
+					if (!g.hud.interact || !c.width) {
+						was = null;
+						continue;
+					}
+					seen.shown++;
+					const at = { x: (c.left + c.right) / 2, y: c.bottom };
+					const hop: number = was ? Math.hypot(at.x - was.x, at.y - was.y) : 0;
+					if (hop > 25) seen.hops.push(`${room} ${dz} ${i}: ${Math.round(hop)}`);
+					was = at;
+					const map = document.querySelector('#minimap')!.getBoundingClientRect();
+					for (const [name, b] of [['heir', g.hud.bodies[0]!], ['minimap', map]] as const) if (c.left < b.right && b.left < c.right && c.top < b.bottom && b.top < c.bottom) seen.on.push(`${room} ${dz} ${i}: ${name}`);
+				}
+			}
+			g.ctx.time.speed = 1;
+		}
+		return { ...seen, map: document.querySelector<HTMLElement>('#minimap')!.dataset.visible };
+	});
+	expect(out).toEqual({ shown: expect.any(Number), hops: [], on: [], map: 'true' });
+	expect(out.shown).toBeGreaterThan(60);
+});
+
 test('the key stays while the river ebbs, when the wreck can be opened, and goes for an ambush (#703)', async ({ page }) => {
 	await bootGame(page, 'hand-bubble-ebb', 'renderer=none');
 	const out = await page.evaluate(async () => {

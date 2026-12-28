@@ -787,7 +787,7 @@ export function createHudSystem(): GameSystem {
 			interactEl.dataset.waits = String(!!waiting);
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
-			const say = t('hud.interact', { key: capName(cap, action), verb: line.toLowerCase() });
+			const say = 'statement' in target && target.statement ? line : t('hud.interact', { key: capName(cap, action), verb: line.toLowerCase() });
 			announce(waiting ? t('hud.announce.waits', { verb: line }) : short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		// The line for screen readers has gone out either way.
@@ -989,6 +989,7 @@ export function createHudSystem(): GameSystem {
 		if (laterLine && now === 'line' && !barks.speaking) {
 			barks.show(laterLine.text, null, null, laterLine.durationMs, laterLine.id);
 			announce(laterLine.text);
+			ctx.bus.emit('bark:held', { id: laterLine.id, waits: false });
 			laterLine = null;
 		}
 		stageOver ||= now === null;
@@ -1223,6 +1224,7 @@ export function createHudSystem(): GameSystem {
 					else pendingChronicle = text;
 				} else if (isPlaceLine(id) && ['chest', 'letter'].includes(readStage() ?? '')) {
 					laterLine = { id, text, durationMs };
+					c.bus.emit('bark:held', { id, waits: true });
 					return;
 				} else {
 					// Whoever the heir turns to has the floor: the letter is in the Family tab.

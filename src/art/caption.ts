@@ -1,34 +1,37 @@
-import { CanvasTexture, SRGBColorSpace, Sprite, SpriteMaterial } from 'three';
+import { CanvasTexture, SRGBColorSpace, Sprite, SpriteMaterial, Vector3, type Camera } from 'three';
 
 const NAMES = "'Family Names', Georgia, serif";
-const TEXT = "'Family Text', system-ui, sans-serif";
+export const TEXT = "'Family Text', system-ui, sans-serif";
 
-/** Text on a canvas sprite. Null outside a DOM (unit tests). */
-export function labelSprite(lines: string[]): Sprite | null {
-	if (typeof document === 'undefined') return null;
-	const canvas = document.createElement('canvas');
-	canvas.width = 512;
-	canvas.height = 160;
-	const g = canvas.getContext('2d');
-	if (!g) return null;
-	g.fillStyle = 'rgba(20, 14, 6, 0.72)';
-	g.beginPath();
-	g.roundRect(8, 8, 496, 144, 24);
-	g.fill();
-	g.textAlign = 'center';
-	g.textBaseline = 'middle';
-	g.fillStyle = '#fff3cf';
-	g.font = 'bold 52px system-ui, sans-serif';
-	g.fillText(lines[0] ?? '', 256, 56);
-	g.font = '40px system-ui, sans-serif';
-	g.fillText(lines[1] ?? '', 256, 112);
-	const sprite = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), depthTest: false, transparent: true }));
-	sprite.scale.set(2.4, 0.75, 1);
-	sprite.renderOrder = 10;
-	// A caption, not geometry: keep it out of others' raycasts.
-	sprite.raycast = () => {};
-	return sprite;
+/** Letters on a sign are at least this tall on screen, in CSS pixels at 100% text (#801). */
+const LETTER_PX = 13;
+/** However large the text, a sign keeps to this share of the picture's width and height. */
+const SHARE = { x: 0.6, y: 0.3 };
+
+const at = new Vector3();
+
+/**
+ * How much larger than life a sign is drawn so its letters can be read: 1 on a large screen, more on a phone or with
+ * large text. `size` and `letter` are its size and the height of its smallest letters in metres, `height` the picture's in pixels.
+ */
+export function signScale(sign: Sprite, size: { w: number; h: number }, letter: number, camera: Camera, height: number, textScale: number): number {
+	const p = camera.projectionMatrix.elements;
+	const depth = -sign.getWorldPosition(at).applyMatrix4(camera.matrixWorldInverse).z;
+	if (depth <= 0 || height <= 0) return 1;
+	const px = (letter * p[5]! * height) / (2 * depth);
+	const most = Math.min((SHARE.x * 2 * depth) / (size.w * p[0]!), (SHARE.y * 2 * depth) / (size.h * p[5]!));
+	return Math.max(1, Math.min((LETTER_PX * textScale) / px, most));
 }
+
+/** Draw a sign now, and again once the game's own letters are in: a canvas doesn't redraw itself when a font arrives. */
+export function lettered(draw: () => void): void {
+	draw();
+	const fonts = ["400 1em 'Family Names'", "700 1em 'Family Text'"];
+	if (document.fonts && !fonts.every((f) => document.fonts.check(f))) void Promise.all(fonts.map((f) => document.fonts.load(f))).then(draw, () => {});
+}
+
+/** `nameSprite`'s size in metres, and its line's letters. */
+export const NAME_SIGN = { w: 3.6, h: 0.99, letter: 0.26 } as const;
 
 /**
  * A name over someone's head with a line under it, lettered as the HUD letters a guardian: the name in gold
@@ -62,12 +65,9 @@ export function nameSprite(name: string, line: string): Sprite | null {
 		write(line, (px) => `700 ${px}px ${TEXT}`, 46, 136, '#ffeedd');
 		map.needsUpdate = true;
 	};
-	draw();
-	// A canvas doesn't redraw itself when a font arrives.
-	const fonts = ["400 1em 'Family Names'", "700 1em 'Family Text'"];
-	if (document.fonts && !fonts.every((f) => document.fonts.check(f))) void Promise.all(fonts.map((f) => document.fonts.load(f))).then(draw, () => {});
+	lettered(draw);
 	const sprite = new Sprite(new SpriteMaterial({ map, depthTest: false, transparent: true, toneMapped: false, fog: false }));
-	sprite.scale.set(3.6, 0.99, 1);
+	sprite.scale.set(NAME_SIGN.w, NAME_SIGN.h, 1);
 	sprite.renderOrder = 10;
 	sprite.raycast = () => {};
 	return sprite;

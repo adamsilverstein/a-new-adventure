@@ -21,23 +21,34 @@ describe('barredLine: why a barred door is shut', () => {
 		}
 	});
 
-	it('keeps the general line where something behind the door does have to change', () => {
-		expect(line('willow-gate', 'ferry')).toBe('door.barred');
-		expect(line('forest-edge', 'shortcut')).toBe('door.barred');
+	it('says what may clear the shortcut and bring the ferry back, from both sides of each door', () => {
+		expect(line('forest-edge', 'shortcut')).toBe('door.barred.camp');
+		expect(line('woodcutter-camp', 'shortcut')).toBe('door.barred.camp');
+		expect(line('willow-gate', 'ferry')).toBe('door.barred.ferry');
+		expect(line('ferry-landing', 'ferry')).toBe('door.barred.ferry');
 	});
 
-	it("points at the heir's own room where only it opens the door (#338 review)", () => {
-		// The ferryman comes back to the landing, and the woodcutters clear their own camp.
-		for (const stateId of ['base', 'flooded']) expect(line('ferry-landing', 'ferry', { 'ferry-landing': stateId }), stateId).toBe('door.barred.here');
-		expect(line('woodcutter-camp', 'shortcut')).toBe('door.barred.here');
+	it('promises no ferry once the landing has flooded, which nothing undoes', () => {
+		const states = { 'ferry-landing': 'flooded' };
+		// No state follows it.
+		expect(Object.values(ROOMS['ferry-landing']!.states).some((s) => s?.from?.includes('flooded'))).toBe(false);
+		for (const roomId of ['willow-gate', 'ferry-landing']) expect(line(roomId, 'ferry', states), roomId).toBe('door.barred.ferry.flooded');
+	});
+
+	it('has a reason for every door a state bars', () => {
+		for (const room of Object.values(ROOMS)) {
+			for (const [stateId, state] of Object.entries(room.states)) {
+				for (const doorId of state?.blockedDoors ?? []) expect(line(room.id, doorId, { [room.id]: stateId }), `${room.id}/${stateId}/${doorId}`).not.toBe('door.barred');
+			}
+		}
 	});
 
 	it('names only doors a state can bar', () => {
 		for (const key of Object.keys(BARRED_LINES)) {
-			const [roomId, doorId] = key.split('/') as [string, string];
+			const [roomId, doorId, stateId] = key.split(/[/@]/) as [string, string, string?];
 			const room = ROOMS[roomId];
 			expect(room?.doors.some((d) => d.id === doorId), key).toBe(true);
-			expect(Object.values(room!.states).some((s) => s?.blockedDoors?.includes(doorId)), key).toBe(true);
+			expect(Object.entries(room!.states).some(([id, s]) => (!stateId || id === stateId) && s?.blockedDoors?.includes(doorId)), key).toBe(true);
 		}
 	});
 });

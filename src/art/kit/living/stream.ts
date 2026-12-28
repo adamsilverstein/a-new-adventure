@@ -1,4 +1,4 @@
-import { atmosphereKey, joinAtmosphere, withAir } from '../../look/atmosphere';
+import { atmosphereKey, joinAtmosphere, MAX_GLOWS, withAir } from '../../look/atmosphere';
 import { type Color, DataTexture, LinearFilter, MeshLambertMaterial, RGBAFormat, Vector3, Vector4, type Texture } from 'three';
 import { WIND, WIND_GLSL } from '../../wind';
 
@@ -64,7 +64,20 @@ function shoreCells({ w, d, banks, posts, stones }: StreamLayout, nx: number, nz
 			}
 		}
 	};
-	for (const b of banks) mark((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, Math.abs(b.x1 - b.x0) / 2, Math.abs(b.z1 - b.z0) / 2);
+	for (const b of banks) {
+		const [dx, dz] = [b.x1 - b.x0, b.z1 - b.z0];
+		const l2 = dx * dx + dz * dz || 1;
+		const [i0, i1] = [first(Math.min(b.x0, b.x1), w), last(Math.max(b.x0, b.x1), w, nx)];
+		const j1 = last(Math.max(b.z0, b.z1), d, nz);
+		for (let j = first(Math.min(b.z0, b.z1), d); j <= j1; j++) {
+			for (let i = i0; i <= i1; i++) {
+				const [x, z] = [cellAt(i, w) - b.x0, cellAt(j, d) - b.z0];
+				const t = Math.min(1, Math.max(0, (x * dx + z * dz) / l2));
+				const off = Math.hypot(x - dx * t, z - dz * t);
+				if (off < near[j * nx + i]!) near[j * nx + i] = off;
+			}
+		}
+	}
 	for (const p of posts) mark(p.x, p.z, p.w / 2, p.d / 2);
 	for (const s of stones) mark(s.x, s.z, 0, 0, s.r);
 	return near;
@@ -258,8 +271,13 @@ const PAINT = /* glsl */ `
 	// A gust darkens open water as it crosses.
 	float gust = windGust(waterAt) * windStrength;
 	water *= 1.0 - 0.14 * gust * (1.0 - slope);
+	float lane = 0.0;
+	#ifdef ATM_AIR
+		if (atmOn > 0.5) lane = atmLaneAt(vec3(waterAt.x, 0.0, waterAt.y));
+	#endif
 	float ripple = mix(crisp(ripplesAlong(waterAt.xy, t)), crisp(ripplesAlong(waterAt.yx, t)), turnZ);
-	water = mix(water, rimColour * 1.45, ripple * (0.42 + 0.25 * gust));
+	// Where the light lies across a current its strokes would cross the ripples like a weave.
+	water = mix(water, rimColour * 1.45, ripple * (0.42 + 0.25 * gust) * (1.0 - 0.75 * lane * turnZ));
 	// Foam: a broken line against every edge, and a thinner one just off it, both carried along.
 	// Measured across both axes, so it breaks up along a bank whichever way that runs.
 	vec2 q = waterAt * mat2(0.8, 0.6, -0.6, 0.8);
@@ -283,6 +301,33 @@ const PAINT = /* glsl */ `
 	float wink = pow(max(0.0, sin(windTime * (1.1 + lit) + lit * 40.0)), 14.0) * windStrength * step(0.62, lit) * (0.45 + gust);
 	float glint = crisp(0.1 * wink - g.x - g.y * 4.0) + crisp(0.1 * wink - g.x * 4.0 - g.y);
 	diffuseColor.rgb = water;
+	vec3 shine = vec3(0.0);
+	#ifdef ATM_AIR
+	if (atmOn > 0.5) {
+		// The strong light lies on the water as a path of short bright strokes, closest together down its middle.
+		vec2 cells = waterAt / atmCell;
+		// In loose patches that come and go, and few where the water is deep or runs away from the camera: a row of strokes across a channel looks like a way over.
+		float patchy = smoothstep(0.42, 0.62, texture2D(atmNoise, (waterAt * vec2(0.6, 1.0) + vec2(t * 0.25, 0.0)) / 15.0).r);
+		float wide = lane * lane * patchy * (0.6 + 0.4 * gust) * (1.0 - 0.45 * turnZ) * mix(0.35, 1.0, seeThrough);
+		float strokes = max(
+			crisp(ripplesAlong(vec2(waterAt.x * 1.1, waterAt.y * 1.15), t * 1.3) + 0.024 * wide - 0.026),
+			0.7 * crisp(ripplesAlong(vec2(waterAt.x * 1.5 + 4.0, waterAt.y * 1.6 + 9.0), t * 1.7) + 0.016 * wide - 0.027));
+		shine += atmLaneColor * lane * (0.05 + 0.5 * strokes);
+		float chop = texture2D(atmNoise, vec2(waterAt.x * 0.55, waterAt.y * 2.6 + t * 0.3) / 5.0).r;
+		// Lamps and lit windows stand on it as broken streaks reaching towards the eye.
+		for (int i = 0; i < ${MAX_GLOWS}; i++) {
+			vec4 g = atmGlowPos[i];
+			if (g.w <= 0.0) break;
+			vec2 way = normalize(cameraPosition.xz - g.xz);
+			vec2 to = waterAt - vec2(g.x, g.z);
+			float down = dot(to, way) / g.w;
+			float side = abs(dot(to, vec2(-way.y, way.x)));
+			if (down < 0.0 || down > 1.3) continue;
+			float streak = (1.0 - down / 1.3) * smoothstep(0.75, 0.1, side + (chop - 0.5) * 0.9) * smoothstep(0.36, 0.6, chop + 0.12);
+			shine += atmGlowColor[i] * 0.55 * atmBand(streak, 3.0, cells, fwidth(cells));
+		}
+	}
+	#endif
 	diffuseColor.a = mix(1.0, clamp(0.68 + off * 0.3 + foam + ripple * 0.3, 0.0, 0.94), seeThrough);
 `;
 
@@ -307,7 +352,7 @@ export function streamMaterial({ deep, rim, clear = false }: { deep: Color; rim:
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', `#include <common>\n${FRAGMENT}`)
 			.replace('#include <color_fragment>', PAINT)
-			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(2.4, 2.2, 1.8) * min(1.0, glint);');
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(2.4, 2.2, 1.8) * min(1.0, glint) + shine;');
 	};
 	m.customProgramCacheKey = () => `ana-water:${atmosphereKey(m)}`;
 	return m;

@@ -1,6 +1,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Page } from '@playwright/test';
-import { bootGame, expect, test, type GameHook } from './game';
+import { bootGame, expect, noPixels, test, type GameHook } from './game';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 interface Logged {
 	type: string;

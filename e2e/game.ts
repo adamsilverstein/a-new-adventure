@@ -82,6 +82,17 @@ export async function passTitle(page: Page): Promise<void> {
  */
 export const smallWindow = (page: Page): Promise<void> => page.setViewportSize({ width: 640, height: 360 });
 
+/**
+ * For tests that need a real renderer but never look at the picture. It does all its work but the last step: shaders
+ * and models are built and every frame is prepared, but no pixels are filled, which is most of what drawing in software
+ * costs on CI. Call before the page loads. A test that needs no renderer at all is faster still with `renderer=none`.
+ */
+export async function noPixels(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		for (const draw of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced'] as const) WebGL2RenderingContext.prototype[draw] = () => {};
+	});
+}
+
 /** Open the game with a fresh, test-unique kingdom and wait until the first room is built. */
 export async function bootGame(page: Page, kingdom: string, query = ''): Promise<void> {
 	await gotoGame(page, `/?seed=1&skipIntro=1&fresh=1&kingdom=${encodeURIComponent(kingdom)}${query ? `&${query}` : ''}`);

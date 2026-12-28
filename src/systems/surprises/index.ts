@@ -2,9 +2,8 @@ import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
-import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, stayedSpot, type Ambusher } from '../world/rooms';
+import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, landInSight, type Ambusher } from '../world/rooms';
 import { SURPRISE, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
-import { seatFor } from './seat';
 import { createStage, type Stage } from './stage';
 import { RUNAWAY_STRINGS, createRunaway } from './runaway';
 import { TRAVELLER_STRINGS, createTraveller } from './traveller';
@@ -38,6 +37,8 @@ export function createSurprisesSystem(): GameSystem {
 	/** What springs in it. */
 	let kind: 'ambush' | 'runaway' = 'ambush';
 	let quiet = 0;
+	/** Seconds it has waited in this room for clear floor round the heir. */
+	let cramped = 0;
 	/** Seconds in this room. */
 	let stayed = 0;
 	let ambush: Ambush | null = null;
@@ -85,7 +86,8 @@ export function createSurprisesSystem(): GameSystem {
 	function lurk(a: Ambush, wait: number): void {
 		const { seed, generation } = ctx.kingdom.get();
 		a.wait = wait;
-		a.next = ambushWave(ROOMS[a.roomId]!, stateOf(a.roomId), a.level, a.wave, here(), seed + generation, stage?.sees, a.from);
+		const view = stage?.view();
+		a.next = ambushWave(ROOMS[a.roomId]!, stateOf(a.roomId), a.level, a.wave, here(), seed + generation, view?.eyes, a.from, view?.body);
 		stage?.eyes(a.next.map((s) => s.from));
 	}
 
@@ -124,6 +126,11 @@ export function createSurprisesSystem(): GameSystem {
 	function sprang(roomId: RoomId): boolean | null {
 		if (due() === 'runaway') return runaway ? runaway.start(roomId, stateOf(roomId), foes(roomId).map((d) => d.position())) : false;
 		if (!quietEnough(roomId) || !fitsAmbush(ROOMS[roomId]!, stateOf(roomId), here())) return false;
+		// It waits for them to leave a corner where the HUD hides most of the floor, but no heir holds it off by standing there.
+		if (cramped < SURPRISE.patience && !fitsAmbush(ROOMS[roomId]!, stateOf(roomId), here(), stage?.view().body)) {
+			cramped += SURPRISE.again;
+			return false;
+		}
 		spring(roomId);
 		return true;
 	}
@@ -226,6 +233,7 @@ export function createSurprisesSystem(): GameSystem {
 		if (!fit()) return end(false);
 		if (strayed(a)) return lurk(a, SURPRISE.between);
 		a.wait = null;
+		if (stage) a.next = landInSight(ROOMS[a.roomId]!, stateOf(a.roomId), a.next, here(), stage.view().body);
 		const n = a.next.length || 1;
 		a.from = { x: a.next.reduce((sum, s) => sum + s.from.x, 0) / n, z: a.next.reduce((sum, s) => sum + s.from.z, 0) / n };
 		stage?.eyes([]);
@@ -257,7 +265,7 @@ export function createSurprisesSystem(): GameSystem {
 				traveller.enter(roomId, stateId);
 				thief.enter(roomId, stateId);
 				armed = null;
-				quiet = stayed = 0;
+				quiet = stayed = cramped = 0;
 				// Whoever walks on has read it.
 				reading = 0;
 				if (!mayAmbush(roomId, stateId)) return;
@@ -270,13 +278,7 @@ export function createSurprisesSystem(): GameSystem {
 				const last = s.last?.event;
 				if (next === 'ambush' && save.generation > 1 && !fit() && !owed && (last === 'runaway' || (last !== 'traveller' && isTight(roomId, stateId)))) next = 'traveller';
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
-				if (next === 'traveller') {
-					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry, stayedSpot(ROOMS[roomId]!, stateId, save, save.seed));
-					// Nothing to lean on here: they are in the next room that has something.
-					if (!seat) return;
-					traveller.meet(roomId, seat);
-					return traveller.enter(roomId, stateId);
-				}
+				if (next === 'traveller') return traveller.seek(roomId, stateId);
 				arm(roomId, next === 'runaway' ? 'runaway' : 'ambush');
 			});
 			c.bus.on('kingdom:reset', () => {
@@ -318,10 +320,7 @@ export function createSurprisesSystem(): GameSystem {
 			/** Sit a traveller down in this room now, for specs. */
 			c.debug.action('seatTraveller', (() => {
 				const roomId = c.entities.currentRoomId;
-				const seat = roomId && ROOMS[roomId] && seatFor(ROOMS[roomId], stateOf(roomId), c.kingdom.get().seed, dry);
-				if (!roomId || !seat) return;
-				traveller.meet(roomId, seat);
-				traveller.enter(roomId, stateOf(roomId));
+				if (roomId) traveller.seek(roomId, stateOf(roomId), true);
 			}) as never);
 			/** Arm it in this room now, for specs. */
 			c.debug.action('armSurprise', ((what: 'ambush' | 'runaway' = 'ambush') => {

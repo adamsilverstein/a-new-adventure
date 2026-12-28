@@ -7,9 +7,9 @@ import { charred, Parts } from '../parts';
  */
 export const RIVER = {
 	/** Open water: dark, so a gap over it reads as a drop by value, not hue. */
-	deep: 0x13303c,
-	shallow: 0x2e6674,
-	ford: 0x4f8a8c,
+	deep: 0x10404c,
+	shallow: 0x2f7c86,
+	ford: 0x6fb4a8,
 	streak: 0x6fa6ae,
 	foam: 0xd8f0f0,
 	silt: 0xc8b88a,

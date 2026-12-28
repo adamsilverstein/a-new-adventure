@@ -439,6 +439,7 @@ describe('a runaway due where it can hardly run', () => {
 		const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: null, met: { ambush: 1, traveller: 8, runaway: 8 } }));
 		g.heir.health = 1;
 		g.enter('mossy-bridge');
+		g.run(0.5);
 		expect(slice.last).toEqual({ event: 'traveller', roomId: 'mossy-bridge' });
 	});
 
@@ -451,6 +452,7 @@ describe('a runaway due where it can hardly run', () => {
 		while (pickSurprise(seed, 1, null) !== 'ambush') seed++;
 		g.kingdom.update((s) => void (s.seed = seed));
 		g.enter('mossy-bridge');
+		g.run(0.5);
 		expect(slice.traveller).toBeUndefined();
 		expect(slice).toMatchObject({ last: null, done: false });
 	});

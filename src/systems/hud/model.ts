@@ -109,21 +109,25 @@ export function actionCap(bindings: Bindings, device: InputDevice, action: 'inte
 export const LEAN_SECONDS = 0.5;
 /** Past the bramble's own radius: the heir's, and a little for the gap between the two. */
 const LEAN_REACH = 0.5;
+/** How much nearer, in metres, another bramble must be to take over from the one the heir leans on. */
+const LEAN_KEEP = 0.3;
 
 /**
  * The bramble the heir stands against, or null: the nearest in touch, unless they are walking off or along it.
- * `move` is the way they are pressing, (0, 0) for standing still.
+ * `move` is the way they are pressing, (0, 0) for standing still. `was` is the last frame's: between two hedges as
+ * near, the nearest changed on every frame and the key with it (#741).
  */
-export function leanedOn<T extends { radius: number; position(): { x: number; z: number } }>(brambles: readonly T[], heir: { x: number; z: number }, move: { x: number; y: number }): T | null {
+export function leanedOn<T extends { radius: number; position(): { x: number; z: number } }>(brambles: readonly T[], heir: { x: number; z: number }, move: { x: number; y: number }, was: T | null = null): T | null {
 	let best: T | null = null;
 	let bestD = Infinity;
 	for (const b of brambles) {
 		const p = b.position();
 		const [dx, dz] = [p.x - heir.x, p.z - heir.z];
-		const d = Math.hypot(dx, dz);
-		if (d > b.radius + LEAN_REACH || d >= bestD) continue;
+		const off = Math.hypot(dx, dz);
+		const d = off - (b === was ? LEAN_KEEP : 0);
+		if (off > b.radius + LEAN_REACH || d >= bestD) continue;
 		const speed = Math.hypot(move.x, move.y);
-		if (speed > 0 && d > 0 && (move.x * dx + move.y * dz) / (speed * d) < 0.5) continue;
+		if (speed > 0 && off > 0 && (move.x * dx + move.y * dz) / (speed * off) < 0.5) continue;
 		best = b;
 		bestD = d;
 	}
@@ -445,7 +449,7 @@ export function capBeside(cap: ScreenRect, by: ScreenRect[], avoid: ScreenRect[]
 	const bottom = Math.max(...hit.map((r) => r.bottom));
 	const w = cap.right - cap.left;
 	const h = cap.bottom - cap.top;
-	const y = Math.max(h, (top + bottom + h) / 2);
+	const y = Math.max(edge + h, (top + bottom + h) / 2);
 	for (const x of [Math.max(...hit.map((r) => r.right)) + gap + w / 2, Math.min(...hit.map((r) => r.left)) - gap - w / 2]) {
 		const box = { left: x - w / 2, right: x + w / 2, top: y - h, bottom: y };
 		if (box.left >= edge && box.right <= width - edge && ![...by, ...avoid].some((r) => crosses(box, r))) return { x, y };
@@ -475,6 +479,94 @@ export function capOffHeir(cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[
 	};
 	const far = (at: { x: number; y: number }) => Math.hypot(at.x - x, at.y - cap.bottom);
 	return spots.filter(fits).sort((a, b) => far(a) - far(b))[0] ?? null;
+}
+
+interface Point {
+	x: number;
+	y: number;
+}
+
+/** The way from `a` to `b` round the box `m`: the points to go by, `b` last, or null when no way by corners that are `free` is open. */
+function wayRound(a: Point, b: Point, m: ScreenRect, free: (p: Point) => boolean): Point[] | null {
+	const crossed = (from: Point, to: Point) => {
+		let [enter, leave] = [0, 1];
+		for (const [start, run, low, high] of [[from.x, to.x - from.x, m.left, m.right], [from.y, to.y - from.y, m.top, m.bottom]] as const) {
+			// Along an edge is not across.
+			const ends = [low + 0.01 - start, high - 0.01 - start] as const;
+			if (Math.abs(run) < 1e-6) {
+				if (ends[0] >= 0 || ends[1] <= 0) return false;
+				continue;
+			}
+			enter = Math.max(enter, Math.min(ends[0] / run, ends[1] / run));
+			leave = Math.min(leave, Math.max(ends[0] / run, ends[1] / run));
+		}
+		return enter < leave;
+	};
+	const long = (way: Point[]) => way.reduce((sum, p, i) => sum + Math.hypot(p.x - (way[i - 1] ?? a).x, p.y - (way[i - 1] ?? a).y), 0);
+	const ways = (from: Point, corners: Point[]): Point[][] =>
+		crossed(from, b) ? corners.filter((c) => !crossed(from, c)).flatMap((c) => ways(c, corners.filter((o) => o !== c)).map((way) => [c, ...way])) : [[b]];
+	const corners = [m.left, m.right].flatMap((x) => [m.top, m.bottom].map((y) => ({ x, y }))).filter(free);
+	return ways(a, corners).sort((p, q) => long(p) - long(q))[0] ?? null;
+}
+
+/** How far off, in px, an heir coming at the key cap makes it move when it has no room beside it. */
+const CAP_NOTICE = 100;
+/** Room in px the key cap wants above it while it is over the heir. */
+const CAP_HEADROOM = 40;
+
+/**
+ * Where the key cap goes this frame (#741): its foot centre was at `was`, and it would hang at `cap`. While the heir is
+ * there it stays put, pushed along if they walk into it. Once they are gone it slides back round them, `step` px at
+ * most (Infinity for reduced motion: one jump). It starts at `capOffHeir`'s nearest free place, and goes there at once
+ * when its own is no longer free of `avoid` and `screen`'s edge.
+ */
+export function steadyCap(was: Point | null, cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[], screen: { width: number; height: number }, gap: number, edge: number, step: number): Point {
+	const [w, h] = [cap.right - cap.left, cap.bottom - cap.top];
+	const place = { x: (cap.left + cap.right) / 2, y: cap.bottom };
+	const start = capOffHeir(cap, heir, avoid, screen, gap, edge) ?? place;
+	if (!was) return start;
+	// Its foot is off the heir anywhere outside this.
+	const m = { left: heir.left - gap - w / 2, right: heir.right + gap + w / 2, top: heir.top - gap, bottom: heir.bottom + gap + h };
+	const inside = (p: Point, r: ScreenRect) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom;
+	const on = (p: Point) => inside(p, m);
+	const free = (p: Point) => {
+		const box = { left: p.x - w / 2, right: p.x + w / 2, top: p.y - h, bottom: p.y };
+		return box.left >= edge && box.right <= screen.width - edge && box.top >= edge && box.bottom <= screen.height - edge && !avoid.some((r) => crosses(box, r));
+	};
+	const far = (p: Point) => Math.hypot(p.x - was.x, p.y - was.y);
+	// Out of the heir, and of any HUD box the scrolling room has carried it into, by the shortest way.
+	const taken = [m, ...avoid.map((r) => ({ left: r.left - w / 2 - 0.01, right: r.right + w / 2 + 0.01, top: r.top - 0.01, bottom: r.bottom + h + 0.01 }))].filter((r) => inside(was, r));
+	const out = taken.flatMap((r) => [{ ...was, x: r.left }, { ...was, x: r.right }, { ...was, y: r.top }, { ...was, y: r.bottom }]);
+	const pushed = (taken.length ? out : [was]).filter((p) => !on(p) && free(p)).sort((a, b) => far(a) - far(b))[0];
+	if (!pushed) return start;
+	// By a wall or the HUD there is no room to be pushed aside, so it makes way over or under them while they come.
+	const aside = place.x + Math.sign(place.x - (m.left + m.right) / 2) * (m.right - m.left);
+	const near = place.x > m.left - CAP_NOTICE && place.x < m.right + CAP_NOTICE && place.y > m.top && place.y < m.bottom;
+	const over = near && !free({ x: aside, y: place.y }) ? [m.top, m.bottom].map((y) => ({ x: place.x, y })).filter(free).sort((a, b) => far(a) - far(b))[0] : null;
+	// Over an heir on their way up to the top of the screen, it makes way beside them.
+	const above = on(place) ? pushed : place;
+	const squeezed = above.x > m.left && above.x < m.right && above.y <= m.top + 1 && above.y > m.top - CAP_HEADROOM && !free({ x: above.x, y: above.y - CAP_HEADROOM });
+	const beside = squeezed ? [m.left, m.right].map((x) => ({ x, y: above.y })).filter(free).sort((a, b) => far(a) - far(b))[0] : null;
+	const goal = beside ?? over ?? (on(place) ? null : place);
+	if (!goal) return pushed;
+	let at = pushed;
+	const room = Math.max(step * 0.6, step - far(pushed));
+	let left = room;
+	const way = wayRound(at, goal, m, free) ?? [goal];
+	for (const next of way) {
+		const length = Math.hypot(next.x - at.x, next.y - at.y);
+		if (length > left) {
+			at = { x: at.x + ((next.x - at.x) * left) / length, y: at.y + ((next.y - at.y) * left) / length };
+			break;
+		}
+		at = next;
+		left -= length;
+	}
+	// Past a corner of the HUD one way at a time.
+	const along = (from: number, to: number) => from + Math.max(-room, Math.min(room, to - from));
+	const { x, y } = pushed;
+	const steps = [at, { x, y: along(y, way[0]!.y) }, { x: along(x, way[0]!.x), y }].filter((p, i) => i === 0 || p.x !== x || p.y !== y);
+	return steps.find((p) => !on(p) && free(p)) ?? start;
 }
 
 /** How much of the river's turn the card has room for: the mark with its name, the name alone, or neither on screen. */

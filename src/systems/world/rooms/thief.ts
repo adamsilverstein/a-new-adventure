@@ -3,7 +3,7 @@ import type { Grudge, KingdomSave } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import type { RoomId, RoomStateId } from '@core/types';
 import { arrival } from '.';
-import { MARGIN, clearanceOf, dangerSpawns, floorSpots, inSight, type Spot } from './danger';
+import { MARGIN, clearanceOf, dangerSpawns, floorSpots, inSight, isFirstLook, type Spot } from './danger';
 import type { RoomDef, SpawnDef } from './types';
 
 /** An enemy this near to floor the heir can walk to can be got at, metres. */
@@ -82,7 +82,10 @@ function openSpot(room: RoomDef, stateId: RoomStateId, held: Held, kind: Grudge[
 
 /** Everyone who will stand in a room in `stateId`, at a danger level. With `held`, also one that stayed with an heir's cape (#715), where nobody of its kind that can be walked up to lives to wear it. */
 export function spawnsIn(room: RoomDef, stateId: RoomStateId, danger: number, seed: number, held?: Held): SpawnDef[] {
-	const own = [...(room.states[stateId] ?? room.states.base).spawns, ...dangerSpawns(room, stateId, danger, seed)];
+	const added = dangerSpawns(room, stateId, danger, seed);
+	// On a first look at the river nobody added shoots; the caster comes to the same spot from the next level on.
+	if (isFirstLook(room.area, danger)) for (const s of added) if (s.kind === 'caster') s.kind = 'rusher';
+	const own = [...(room.states[stateId] ?? room.states.base).spawns, ...added];
 	const grudge = held?.grudge;
 	if (!grudge || grudge.roomId !== room.id) return own;
 	const reach = canReach(room, stateId);

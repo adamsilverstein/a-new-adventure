@@ -18,6 +18,11 @@ type Hook = GameHook & {
 		entities: { player: { teleport(to: Vec): void }; damageables: Map<string, { position(): Vec }> };
 	};
 };
+type KneelHook = Omit<Hook, 'guardian'> & {
+	guardian: { state: string; x: number; z: number } | null;
+	camera: { focus: Vec };
+	emit(type: string, payload: unknown): void;
+};
 declare global {
 	interface Window {
 		__run(frames: number, ms?: number): void;
@@ -165,6 +170,25 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 	}
 }
 
+/** Brings the guardian of `room` to its knees. */
+async function bringDown(page: Page, room: string): Promise<void> {
+	await fight(page, room, false);
+	await page.evaluate((troll) => {
+		const g = window.__game as unknown as KneelHook;
+		const { player } = g.ctx.entities;
+		const open = troll ? ['stuck', 'lob-recover'] : ['recover', 'dazed'];
+		g.do('setSettings', { damageTaken: 0 });
+		// Baited from where its slam falls short, and struck in its openings.
+		for (let i = 0, telling = 0; i < 9000 && g.guardian!.state !== 'kneel'; i++) {
+			const { state, x, z } = g.guardian!;
+			telling = state === 'slam-tell' ? telling + 1 : 0;
+			if (open.includes(state)) g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			player.teleport({ x: 0, y: 0, z: troll ? z - (telling > 40 || state === 'slam' ? 8.5 : 4.4) : 0 });
+			g.step(1);
+		}
+	}, room === 'ruined-bridge');
+}
+
 for (const [width, height] of [[844, 390], [568, 320]] as const) {
 	for (const { room, name, height: tall } of ROOMS) {
 		test.describe(`on a ${width}x${height} phone, with ${name} on its knees`, () => {
@@ -172,26 +196,11 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 
 			test('both are clear of the HUD from every side, and stay so until the choice (#750)', async ({ page }) => {
 				test.setTimeout(150_000);
-				await fight(page, room, false);
+				await bringDown(page, room);
 				const seen = await page.evaluate(
-					({ room, tall, width, height }) => {
-						const g = window.__game as unknown as Hook & {
-							guardian: { state: string; x: number; z: number } | null;
-							emit(type: string, payload: unknown): void;
-							step(n: number): void;
-						};
+					({ tall, width, height }) => {
+						const g = window.__game as unknown as KneelHook;
 						const { player } = g.ctx.entities;
-						const troll = room === 'ruined-bridge';
-						const open = troll ? ['stuck', 'lob-recover'] : ['recover', 'dazed'];
-						g.do('setSettings', { damageTaken: 0 });
-						// Baited from where its slam falls short, and struck in its openings.
-						for (let i = 0, telling = 0; i < 9000 && g.guardian!.state !== 'kneel'; i++) {
-							const { state, x, z } = g.guardian!;
-							telling = state === 'slam-tell' ? telling + 1 : 0;
-							if (open.includes(state)) g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
-							player.teleport({ x: 0, y: 0, z: troll ? z - (telling > 40 || state === 'slam' ? 8.5 : 4.4) : 0 });
-							g.step(1);
-						}
 						const { state, x, z } = g.guardian!;
 						// The hints run out in time: here they stay, since the least room is what is measured.
 						const hints = document.querySelector('.hud-teach')!;
@@ -220,7 +229,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 						});
 						return { state, looks };
 					},
-					{ room, tall, width, height },
+					{ tall, width, height },
 				);
 				expect(seen.state).toBe('kneel');
 				for (const look of seen.looks) {
@@ -229,6 +238,58 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 					// On the smallest phone the edge of Tollan's seat may touch the hints.
 					expect.soft(look.body, `of ten points on the guardian, from ${look.from}`).toBeLessThanOrEqual(width < 600 ? 1 : 0);
 				}
+			});
+
+			test('an heir who walks away to spare it stays in the clear all the way, and the picture never jumps (#750)', async ({ page }) => {
+				test.setTimeout(150_000);
+				await bringDown(page, room);
+				const seen = await page.evaluate(
+					({ width, height }) => {
+						const g = window.__game as unknown as KneelHook;
+						const { x, z } = g.guardian!;
+						g.ctx.entities.player.teleport({ x, y: 0, z: z + 2.5 });
+						window.__run(200);
+						const boxes = () =>
+							[...document.querySelectorAll<HTMLElement>('.hud-hearts, .hud-coins, .hud-tr, .hud-guardian > *, .hud-teach, .touch-button, .touch-rest, .touch-menu-button')]
+								.filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+								.map((e) => ({ name: e.className, b: e.getBoundingClientRect() }))
+								.filter(({ b }) => b.width > 0 && b.height > 0);
+						const hidden: string[] = [];
+						let [furthest, fastest, frames] = [0, 0, 0];
+						let was = { ...g.camera.focus };
+						// By the stick to the south door, as far as the choice.
+						for (; frames < 600 && g.guardian?.state === 'kneel'; frames++) {
+							const p = g.playerPosition!;
+							const d = Math.hypot(p.x, 14 - p.z);
+							const from = p.z;
+							g.move(-p.x / d, (14 - p.z) / d);
+							window.__run(1);
+							// Tollan's slam may have broken the planks between: over those they dash.
+							g.press('dash', frames % 2 === 1 && g.playerPosition!.z - from < 0.01);
+							const at = g.playerPosition!;
+							if (g.guardian?.state !== 'kneel') break;
+							const apart = Math.hypot(at.x - x, at.z - z);
+							furthest = Math.max(furthest, apart);
+							const taken = boxes();
+							const under = [0, 1, 1.8].flatMap((y) => {
+								const q = g.ctx.camera.position.clone().set(at.x, y, at.z).project(g.ctx.camera);
+								const [px, py] = [((q.x + 1) * width) / 2, ((1 - q.y) * height) / 2];
+								if (px < 0 || px > width || py < 0 || py > height) return ['off the screen'];
+								return taken.filter(({ b }) => px > b.left && px < b.right && py > b.top && py < b.bottom).map(({ name }) => name).slice(0, 1);
+							});
+							if (under.length > 1) hidden.push(`${apart.toFixed(1)} m: ${under[0]}`);
+							const now = g.camera.focus;
+							fastest = Math.max(fastest, Math.hypot(now.x - was.x, now.z - was.z));
+							was = { ...now };
+						}
+						g.move(0, 0);
+						return { hidden, furthest, fastest, frames };
+					},
+					{ width, height },
+				);
+				expect(seen.furthest, "it does walk out of the guardian's reach").toBeGreaterThan(9);
+				expect.soft(seen.hidden, `metres away with the heir hidden, of ${seen.frames} frames`).toEqual([]);
+				expect.soft(seen.fastest, 'metres in one frame').toBeLessThan(0.6);
 			});
 		});
 	}

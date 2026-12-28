@@ -267,7 +267,7 @@ describe('buildRoom', () => {
 	});
 
 	it('carves a rune on the front of every waystone', () => {
-		for (const roomId of ['village', 'seal-stone']) {
+		for (const roomId of ['village', 'seal-stone', 'mushroom-ring']) {
 			const { room } = build(roomId);
 			expect(room.waystones).toHaveLength(1);
 			const rune = room.group.getObjectByName('waystone-rune')!;

@@ -60,6 +60,19 @@ describe('the lanterns by the river seal', () => {
 		expect(onLit).toHaveBeenCalledTimes(1);
 	});
 
+	it("lights the heir's own as they stand at the seal, however many came before, if they walk straight there from the west", () => {
+		for (const state of Object.values(room.states)) {
+			for (let before = 0; before <= MOST; before++) {
+				const onLit = vi.fn();
+				const l = sealLanterns(riverKit, state, past(before), before + 1, onLit);
+				for (let k = 0; k <= 1; k += 0.02) l.animate(0.05, { x: -7.2 * (1 - k), z: -0.6 * k }, false);
+				expect(onLit, `${before} before`).toHaveBeenCalledTimes(1);
+				for (let i = 0; i < 20; i++) l.animate(0.05, { x: 0, z: -0.6 }, false);
+				expect(l.flames().at(-1)).toBe(1);
+			}
+		}
+	});
+
 	it('burns one for each who came before, with the living heir among eight at most', () => {
 		expect(sealLanterns(riverKit, base, past(3), 4, () => {}).flames()).toEqual([1, 1, 1, 0]);
 		expect(sealLanterns(riverKit, base, past(20), 21, () => {}).flames()).toEqual([1, 1, 1, 1, 1, 1, 1, 0]);

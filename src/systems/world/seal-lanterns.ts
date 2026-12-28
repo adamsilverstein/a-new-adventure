@@ -2,7 +2,7 @@ import { materials } from '@art/materials';
 import type { riverKit } from '@art/kit/river/index';
 import { type Glow, LAMP } from '@art/look/air';
 import type { KingdomSave } from '@core/kingdom';
-import { BoxGeometry, type BufferAttribute, type BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { BoxGeometry, type BufferAttribute, type BufferGeometry, Color, Group, Mesh, MeshBasicMaterial } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RoomStateDef } from './rooms/types';
 
@@ -43,7 +43,7 @@ export function lanternSpots(state: RoomStateDef): { x: number; y: number; z: nu
 	return [flooded ? 5.75 : 4, 2.6, 1.2, -0.2].flatMap((z) => [-2, 2].map((x) => ({ x, y: state.blocks.find((b) => b.kind === 'rubble' && b.x === x && b.z === z)?.h ?? 0, z })));
 }
 
-/** Metres from their own lantern at which the heir lights it: less than the way past it up the middle of the path. */
+/** Metres from their own lantern, or from the seal, at which the heir lights it: less than the way past it up the middle of the path. */
 const NEAR = 2.5;
 /** Seconds a flame takes to catch. */
 const CATCH_S = 0.7;
@@ -80,13 +80,15 @@ export interface SealLanterns {
 
 /**
  * A lantern for every heir who came to the river seal, and one more for the heir now here, which lights as they walk
- * by it. `onLit` is called once, when it does. Only to look at, with no colliders.
+ * by it, or as they stand at the seal: the way in from the west passes few of them. `onLit` is called once, when it does. Only to look at, with no colliders.
  */
 export function sealLanterns(kit: typeof riverKit, state: RoomStateDef, heirs: readonly number[], generation: number, onLit: () => void): SealLanterns {
 	const before = Math.min(MOST - 1, heirs.filter((g) => g !== generation).length);
 	const spots = lanternSpots(state).slice(0, before + 1);
 	let own = heirs.includes(generation) ? 1 : 0;
 	let caught = own === 1;
+	const stone = state.props.find((p) => p.kind === 'seal-stone');
+	const near = (heir: { x: number; z: number }, to: { x: number; z: number } | undefined) => !!to && Math.hypot(heir.x - to.x, heir.z - to.z) < NEAR;
 	let breaking: number | null = null;
 	const levels = spots.map((_, i) => (i < before ? 1 : own));
 
@@ -132,14 +134,12 @@ export function sealLanterns(kit: typeof riverKit, state: RoomStateDef, heirs: r
 	};
 	paint();
 
-	const at = new Vector3();
 	return {
 		group,
 		glows,
 		flames: () => [...levels],
 		animate(dt, heir, still) {
-			const mine = spots[before]!;
-			if (!caught && (breaking !== null || (heir && at.set(heir.x - mine.x, 0, heir.z - mine.z).length() < NEAR))) {
+			if (!caught && (breaking !== null || (heir && (near(heir, spots[before]) || near(heir, stone))))) {
 				caught = true;
 				onLit();
 			}

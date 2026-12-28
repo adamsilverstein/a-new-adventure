@@ -30,9 +30,8 @@ const base: RoomStateDef = {
 		{ id: 'reeds-sw', kind: 'rubble', x: -6.5, z: 5, w: 1.2, d: 0.8, h: 0.5 },
 		{ id: 'reeds-se', kind: 'rubble', x: 7, z: 3.5, w: 1.2, d: 0.8, h: 0.5 },
 		{ id: 'willow-sw', kind: 'tree', x: -10.5, z: 7.5, w: 1.4, d: 1.4 },
-		// These two stop the island's bolts short of the pots and the barrel behind them: a place to breathe on the way, from either door (#628).
+		// Stops the island's bolts short of the pots behind it: a place to breathe on the south lane (#628).
 		{ id: 'willow-s', kind: 'tree', x: -4, z: 5, w: 1.4, d: 1.4 },
-		{ id: 'willow-se', kind: 'tree', x: 6.4, z: 4.9, w: 1.4, d: 1.4 },
 		{ id: 'willow-ne', kind: 'tree', x: 10.3, z: -7.2, w: 1.6, d: 1.6 },
 		{ id: 'willow-n', kind: 'tree', x: 8, z: -6, w: 1.4, d: 1.4 },
 	],
@@ -98,8 +97,6 @@ export const reedShallows: RoomDef = {
 	name: 'room.reed-shallows',
 	area: 'river',
 	size: { width: 24, depth: 18 },
-	// At level 1 the extra enemy met the heir at the door together with the room's own rusher, and killed every slow heir (#628).
-	dangerDelay: 1,
 	map: { x: 0, y: -10 },
 	spawn: { x: 7, z: 1 },
 	doors: [

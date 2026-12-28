@@ -142,10 +142,10 @@ describe('dangerSpawns', () => {
 		expect(dangerSpawns(bridge, 'base', bridge.dangerDelay! + 1, 1)).toEqual(dangerSpawns({ ...bridge, dangerDelay: 0 }, 'base', 1, 1));
 	});
 
-	it.each(['mill-race', 'reed-shallows'])('adds nobody to a first fight on the river until the kingdom is past its first seal (#611, #628): %s', (id) => {
-		const room = ROOMS[id]!;
-		for (const stateId of Object.keys(room.states)) for (const seed of SEEDS) expect(dangerSpawns(room, stateId, 1, seed), stateId).toEqual([]);
-		expect(dangerSpawns(room, 'base', 2, 1)).not.toEqual([]);
+	it('adds nobody to the river\'s first fight until the kingdom is past its first seal (#611)', () => {
+		const mill = ROOMS['mill-race']!;
+		for (const stateId of Object.keys(mill.states)) for (const seed of SEEDS) expect(dangerSpawns(mill, stateId, 1, seed), stateId).toEqual([]);
+		expect(dangerSpawns(mill, 'base', 2, 1)).not.toEqual([]);
 	});
 
 	it('mixes: a slot takes the kind the room has fewest of', () => {

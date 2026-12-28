@@ -1,6 +1,11 @@
 import type { Page } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
-import { bootGame, expect, test } from './game';
+import { bootGame, expect, noPixels, test } from './game';
+
+// The media tests below shoot the picture.
+test.beforeEach(async ({ page }) => {
+	if (!process.env.PR_MEDIA) await noPixels(page);
+});
 
 const TRUNK = ['forest-edge', 'bramble-path', 'ember-hollow', 'mossy-bridge', 'woodcutter-camp'];
 const BRANCH_A = ['fallen-oak', 'swarm-hive', 'mushroom-ring'];

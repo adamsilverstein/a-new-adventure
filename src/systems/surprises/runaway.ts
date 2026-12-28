@@ -1,7 +1,7 @@
 import type { GameContext } from '@core/context';
 import { t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
-import { ROOMS } from '../world/rooms';
+import { ROOMS, leaving } from '../world/rooms';
 import type { Spot } from '../world/rooms/danger';
 import { chestSpots, nearest, searchRoute, type Route } from './route';
 import { SURPRISE, type Hoard, type SurprisesSlice } from './rules';
@@ -84,8 +84,8 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 		const { done, value: route } = search.next();
 		if (!done) return null;
 		search = null;
-		// They may have walked off meanwhile.
-		if (!route || nearest(route.path, heir()) > RUNAWAY.near) return false;
+		// They may have walked off meanwhile, or set out for a door.
+		if (!route || nearest(route.path, heir()) > RUNAWAY.near || leaving(room, heir(), ctx.entities.player!.velocity)) return false;
 		const s = slice();
 		const end = route.path.at(-1)!;
 		s.done = true;

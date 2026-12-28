@@ -257,11 +257,11 @@ describe('Cutaway through a shot of a fall (#637)', () => {
 
 describe('scenery over the heir\'s shins or one side (#631)', () => {
 	/** A stone 0.9 m wide with the heir behind it, seen from the game's camera `aside` metres off to the right. */
-	function behind({ tall, back, off = 0, aside = 0 }: { tall: number; back: number; off?: number; aside?: number }) {
+	function behind({ tall, back, off = 0, aside = 0, wide = 0.9 }: { tall: number; back: number; off?: number; aside?: number; wide?: number }) {
 		const scene = new Scene();
 		const camera = new PerspectiveCamera(RIG.fovDeg, 16 / 9, 0.1, 200);
 		const { y, z } = rigOffset(RIG);
-		const stone = new Mesh(new BoxGeometry(0.9, tall, 0.5), new MeshStandardMaterial());
+		const stone = new Mesh(new BoxGeometry(wide, tall, 0.5), new MeshStandardMaterial());
 		stone.position.set(0, tall / 2, 0);
 		const heir = new Group();
 		scene.add(stone, heir);
@@ -302,10 +302,31 @@ describe('scenery over the heir\'s shins or one side (#631)', () => {
 	});
 
 	it('leaves at most a small part of the heir behind a solid stone, wherever they stand', () => {
-		for (const tall of [1.2, 1.7, 2.2, 2.8, 3.4]) for (const aside of [-2, 0, 2]) for (let back = 0.4; back < 2.6; back += 0.2) for (let off = -1; off <= 1.001; off += 0.1) {
+		for (const tall of [1.4, 1.7, 2.2, 2.8, 3.4]) for (const aside of [-2, 0, 2]) for (let back = 0.4; back < 2.6; back += 0.2) for (let off = -1; off <= 1.001; off += 0.1) {
 			const { look, hidden } = behind({ tall, back, off, aside });
 			if (!look()) expect(hidden(), JSON.stringify({ tall, aside, back, off })).toBeLessThan(0.25);
 		}
+	});
+
+	it('leaves a chest or a crate solid, which hides no more than the legs', () => {
+		expect(behind({ tall: 0.95, back: 0.45, wide: 1.4 }).look()).toBe(0);
+	});
+
+	it('fades what stands on a roof by itself, and with the roof', () => {
+		const { look, stone, at } = behind({ tall: 2.8, back: 0.55 });
+		const nest = new Mesh(new BoxGeometry(0.9, 0.9, 0.9), new MeshStandardMaterial());
+		nest.position.set(0, 3, 0);
+		nest.userData.cutawayWithParent = true;
+		stone.add(nest);
+		look();
+		expect((stone.material as MeshStandardMaterial).transparent).toBe(true);
+		expect((nest.material as MeshStandardMaterial).transparent).toBe(true);
+		// Behind the nest and clear of the stone.
+		at.z = -3.4;
+		look(1);
+		look(1);
+		expect((stone.material as MeshStandardMaterial).transparent).toBe(false);
+		expect((nest.material as MeshStandardMaterial).transparent).toBe(true);
 	});
 
 	it('does not fade an enemy that only stands beside the heir', () => {

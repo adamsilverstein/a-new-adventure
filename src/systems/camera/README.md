@@ -17,7 +17,7 @@ Notes
 
 ## Cutaway
 
-Every frame, rays from the camera to the heir's waist and head find meshes in the way, and rays to the shins and both sides find scenery in the way (`sight.ts`, #631). Enemies fade only for the first two, as they stand beside the heir all the time. Faded scenery stays so until it is clear of two more points 0.5 m to either side, so it never blinks at an edge. Shots and falls use the first two alone. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.5 s after it stops occluding (a figure's after 0.2 s). Shared world materials are never mutated.
+Every frame, rays from the camera to the heir's waist and head find meshes in the way, and rays to the shins and both sides find scenery in the way (`sight.ts`, #631). Scenery up to 1.25 m, like a chest, stays solid for those, and enemies too, as they stand beside the heir all the time. Faded scenery stays so until it is clear of two more points 0.5 m to either side, so it never blinks at an edge. Shots and falls use the first two alone. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.5 s after it stops occluding (a figure's after 0.2 s). Shared world materials are never mutated.
 
 - `blocks.ts` answers whether a mesh is on a line as three's raycast does, but skips most of a large mesh's triangles: boxes round every 32 of them rule out the rest. Tested whole, the family's house took half of a frame's time on the processor (#740).
 - On a room's first frames every copy it could need is drawn once at no size, so the first wall to fade builds no shader (#604).
@@ -25,6 +25,7 @@ Every frame, rays from the camera to the heir's waist and head find meshes in th
 - **Figures.** `userData.cutawayWhole = true` on the root of a figure made of several meshes (guardian/'s) fades every visible mesh under it, small ones too, when any one is hit. A cut figure stays more solid than a wall (60% against 22%) and writes depth, so its pose reads as one shape. It can, because the heir is drawn over it: camera/ sets `PlayerHandle.behindFigure`, and player/ draws `heir-over` and `shield-over` as if 6 m nearer, which moves nothing on screen. An outline with `userData.cutawayRim = true` keeps its full strength (#610). Its glow is raised by as much as the fade takes away, so a red tell or a hit flash still reads.
 - A cut copy follows its original's emissive, so a tell or a hit flash still shows.
 - **A kneeling guardian** (`guardian:yielded` until `guardian:resolved`) is kept in sight like the heir: scenery in front of it nearly vanishes (6%). It stays solid itself, and thins only if it hides the heir head to foot.
+- `userData.cutawayWithParent = true` on a mesh that stands on another (the stork's nest) fades it with the one below, or by itself when only it is in the way.
 - **Opt out** with `mesh.userData.noCutaway = true` (e.g. a floor, a ceiling you want solid).
 - If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
 - Debug: `__game.camera` gives `position`, `focus`, `cutaway` (count) and `cut` (mesh names).

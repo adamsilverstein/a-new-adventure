@@ -20,7 +20,10 @@ export function neighbour({ kind, ...f }: Footprint & { kind: Neighbour }): Grou
 	const p = new Parts(f.seed ?? 1);
 	const apart = { inn, cottage, smithy }[kind](p, f);
 	const g = wrap(`kit:${kind}`, p);
-	if (apart) g.add(apart);
+	if (apart) {
+		apart.userData.cutawayWithParent = true;
+		g.children[0]!.add(apart);
+	}
 	return g;
 }
 

@@ -42,7 +42,7 @@ describe('a light for every heir (#780)', () => {
 		const lights = heirLights(def, def.states.base, family(40));
 		expect(lights).toHaveLength(40);
 		const drift = lights.slice(8);
-		expect(Math.max(...drift.map((l) => l.z))).toBeLessThan(-5);
+		expect(Math.max(...drift.map((l) => l.z))).toBeLessThan(-3);
 		expect(apart(drift)).toBeGreaterThan(0.2);
 	});
 

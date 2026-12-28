@@ -21,9 +21,11 @@ const NEAR = 8;
 /** Lights nobody remembers the names of. */
 const OLD = 3;
 /** Metres between two lights, in the open and in the drift, and to anything they would float into. */
-const APART = 1.35;
+const APART = 1.6;
 const DRIFT_APART = 0.42;
 const CLEAR = 0.45;
+/** Metres off the north bank the drift lies, where the picture still shows it from the path. */
+const SEEN = 2;
 /** Standing this near one shows its name. */
 const READS = 1.25;
 /** Just over the shallows. */
@@ -36,13 +38,9 @@ export interface HeirLight {
 	name: string | null;
 }
 
-/** Metres from the way through the orchard, south door to east door. */
-function fromPath(x: number, z: number, def: RoomDef): number {
-	const [a, b] = [{ x: 0, z: def.size.depth / 2 }, { x: def.size.width / 2, z: 0 }];
-	const [dx, dz] = [b.x - a.x, b.z - a.z];
-	const k = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
-	return Math.hypot(x - a.x - dx * k, z - a.z - dz * k);
-}
+/** Where the way through the orchard runs along the water: the newest light floats by here, the rest further and further out. */
+const PASSES = { x: 1.2, z: 4.4 };
+const fromPath = (x: number, z: number) => Math.hypot(x - PASSES.x, z - PASSES.z);
 
 /** Where every light floats, newest heir first. The same for the same family and room, so a light keeps to its part of the water. */
 export function heirLights(def: RoomDef, state: RoomStateDef, history: readonly Pick<GenerationRecord, 'cause' | 'heirName'>[]): HeirLight[] {
@@ -58,18 +56,19 @@ export function heirLights(def: RoomDef, state: RoomStateDef, history: readonly 
 			for (let j = 0; j * apart < def.size.depth; j++) {
 				const x = -def.size.width / 2 + (i + 0.5 + (j % 2) * 0.5) * apart + rng.range(-wander, wander);
 				const z = -def.size.depth / 2 + (j + 0.5) * apart + rng.range(-wander, wander);
-				if (floats(x, z, clear)) out.push({ x, z, d: from(x, z) });
+				// Not in rows: a light may be a little further out than a newer one.
+				const d = from(x, z) + rng.range(0, wander * 5);
+				if (floats(x, z, clear)) out.push({ x, z, d });
 			}
 		}
 		return out.sort((a, b) => a.d - b.d);
 	};
-	const open = spots(APART, CLEAR, 0.3, (x, z) => fromPath(x, z, def));
+	const open = spots(APART, CLEAR, 0.4, (x, z) => fromPath(x, z));
 	const sized = (i: number, k: number) => k * (0.88 + 0.24 * ((i * 0.618) % 1));
 	if (!names.length) {
 		// Well off the path and from each other: whoever they were for, it was long ago.
 		const old: HeirLight[] = [];
-		const gap = Math.min(3, Math.max(...open.map((o) => o.d)) / 4);
-		for (const { x, z } of open.filter((o) => o.d > 3 && o.d < 9).reverse().concat(open)) {
+		for (const [gap, { x, z }] of [...open.filter((o) => o.d > 3 && o.d < 10).reverse().map((o) => [3, o] as const), ...open.map((o) => [1.2, o] as const)]) {
 			if (old.length < OLD && old.every((o) => Math.hypot(o.x - x, o.z - z) > gap)) old.push({ x, z, size: 0.62, name: null });
 		}
 		return old;
@@ -80,9 +79,9 @@ export function heirLights(def: RoomDef, state: RoomStateDef, history: readonly 
 	const out: HeirLight[] = near.map(({ x, z }, i) => ({ x, z, size: sized(i, 1), name: names[i]! }));
 	const rest = names.slice(near.length);
 	// Packed as the current leaves them, along the north bank from its middle outwards.
-	const top = Math.min(...water.map((b) => b.z - b.d / 2));
+	const line = Math.min(...water.map((b) => b.z - b.d / 2)) + SEEN;
 	const middle = water.reduce((a, b) => (b.w > a.w ? b : a), water[0]!).x;
-	const drift = rest.length ? spots(DRIFT_APART, 0.2, 0.1, (x, z) => (z - top) * 2.6 + Math.abs(x - middle) * 0.45).filter((s) => near.every((n) => Math.hypot(n.x - s.x, n.z - s.z) > 0.8)) : [];
+	const drift = rest.length ? spots(DRIFT_APART, 0.2, 0.1, (x, z) => Math.abs(z - line) * 2.6 + Math.abs(x - middle) * 0.45).filter((s) => near.every((n) => Math.hypot(n.x - s.x, n.z - s.z) > 0.8)) : [];
 	rest.forEach((name, i) => drift[i] && out.push({ x: drift[i].x, z: drift[i].z, size: sized(i, 0.72), name }));
 	return out;
 }
@@ -116,7 +115,7 @@ export function createHeirLights(lights: readonly HeirLight[]): HeirLightsView {
 	const raft = new InstancedMesh(RAFT, RAFT_WOOD, lights.length);
 	const colour = new Color();
 	// The newest burns brightest, and a light without a name is nearly out.
-	lights.forEach((l, i) => paper.setColorAt(i, colour.setHex(0xffa040).multiplyScalar(l.name === null ? 1.15 : 1.7 + 1.1 / (1 + i * 0.35))));
+	lights.forEach((l, i) => paper.setColorAt(i, colour.setHex(0xff8428).multiplyScalar(l.name === null ? 1.15 : 1.7 + 1.1 / (1 + i * 0.35))));
 	for (const o of [raft, paper]) {
 		o.frustumCulled = false;
 		o.userData.noCutaway = true;

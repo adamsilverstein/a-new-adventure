@@ -103,7 +103,7 @@ export function edgedName(name: string): Sprite | null {
 	const font = "700 1em 'Family Text'";
 	if (document.fonts && !document.fonts.check(font)) void document.fonts.load(font).then(draw, () => {});
 	const sprite = new Sprite(new SpriteMaterial({ map, depthTest: false, transparent: true, toneMapped: false, fog: false }));
-	sprite.scale.set(1.9, 0.356, 1);
+	sprite.scale.set(3.1, 0.581, 1);
 	sprite.renderOrder = 10;
 	sprite.raycast = () => {};
 	return sprite;

@@ -44,6 +44,7 @@ import {
 import { framesDoor, namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, signSpot, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { BOAT_ID } from './rooms/boats';
 import { buildGlint } from './glint';
 import { floorPlan, groundInput, pitDepth, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
@@ -1369,7 +1370,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				return riverKit.sandbar(f);
 			case 'boat':
 			case 'capsized-boat': {
-				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', seed: f.seed });
+				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', loose: block.id === BOAT_ID, seed: f.seed });
 				if (f.w > f.d) boat.rotation.y = Math.PI / 2;
 				return boat;
 			}
@@ -1579,8 +1580,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			return ns ? { x0: r.x + b.from, x1: r.x + b.to, z0: r.z + edge, z1: r.z + edge } : { x0: r.x + edge, x1: r.x + edge, z0: r.z + b.from, z1: r.z + b.to };
 		}),
 	);
-	// Reeds and willows stand in it on stems too thin to part it.
-	const standing = state.blocks.filter((b) => !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
+	// Reeds and willows stand in it on stems too thin to part it, and Minnow's boat leaves.
+	const standing = state.blocks.filter((b) => b.id !== BOAT_ID && !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
 	const water = currents.length ? stream({ w: width, d: depth, water: currents, banks, posts: [...inWater.posts, ...standing], stones: inWater.stones }) : null;
 	let goal: { pin: GoalPin; doorId: string | null; spawn: boolean } | null = null;
 	let goalAt: { x: number; y: number; edge: boolean } | null = null;

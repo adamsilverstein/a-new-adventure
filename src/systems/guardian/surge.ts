@@ -67,7 +67,8 @@ export interface Surge {
 	frame(dt: number): void;
 	/** Thin the spray for a slower machine: a `quality:changed` level. */
 	setLevel(level: number): void;
-	stats(): { warm: boolean; t: number | null; great: boolean; crest: number };
+	/** `share`: of its spray, 1 for all of it. */
+	stats(): { share: number; warm: boolean; t: number | null; great: boolean; crest: number };
 	dispose(): void;
 }
 
@@ -101,6 +102,7 @@ export function createSurge(art: Pick<typeof RiverArt, 'riverWave' | 'createSpra
 	let from = 0;
 	let crest = 0;
 	let due = 0;
+	let share = 1;
 	// Drawn a few times as the room opens, too small to see, so no shader is built in the fight.
 	let warming = 3;
 	const at = new Vector3();
@@ -175,8 +177,8 @@ export function createSurge(art: Pick<typeof RiverArt, 'riverWave' | 'createSpra
 			if (!still) throwSpray(dt, now.rise);
 			spray.update(dt, () => surface);
 		},
-		setLevel: (level) => spray.setShare([1, 0.75, 0.45, 0.25][Math.min(3, level)]!),
-		stats: () => ({ warm: warming === 0, t, great, crest }),
+		setLevel: (level) => spray.setShare((share = [1, 0.75, 0.45, 0.25][Math.min(3, level)]!)),
+		stats: () => ({ share, warm: warming === 0, t, great, crest }),
 		dispose() {
 			for (const { wave } of sides) wave.dispose();
 			spray.dispose();

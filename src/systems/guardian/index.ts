@@ -1135,7 +1135,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			// A new kingdom mid-gift: the gift belonged to the old one, so it is dropped, never granted into the new.
 			c.bus.on('kingdom:reset', () => (gift = null));
 			c.bus.on('player:died', () => (heirDown = true));
-			c.bus.on('quality:changed', (q) => surge?.setLevel((level = q.level)));
+			// Kept for a wave made later: most machines have settled on a step long before the bridge.
+			c.bus.on('quality:changed', (q) => {
+				level = q.level;
+				surge?.setLevel(level);
+			});
 			c.bus.on('run:started', () => {
 				// The troll's body is in the river kit's chunk: have it in before a heir reaches the bridge.
 				prepareGuardianModels();

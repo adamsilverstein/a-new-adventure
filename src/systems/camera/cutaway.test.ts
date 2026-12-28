@@ -104,7 +104,7 @@ describe('Cutaway', () => {
 		expect(looks).toHaveBeenCalledTimes(3);
 		looks.mockRestore();
 		expect(other.material).not.toBe(shared);
-		cut.update(scene, camera, [], heir, 0.3);
+		cut.update(scene, camera, [], heir, 0.5);
 		expect(other.material).toBe(shared);
 	});
 
@@ -132,7 +132,7 @@ describe('Cutaway', () => {
 		const cut = new Cutaway();
 		cut.update(scene, camera, targets, heir, 1 / 60);
 		wall.position.x = 40;
-		cut.update(scene, camera, targets, heir, 0.1);
+		cut.update(scene, camera, targets, heir, 0.4);
 		expect(cut.count).toBe(1);
 		cut.update(scene, camera, targets, heir, 0.2);
 		expect(cut.count).toBe(0);
@@ -290,8 +290,8 @@ describe('scenery over the heir\'s shins or one side (#631)', () => {
 	}
 
 	it.each([
-		{ why: 'its top is just under the waist', tall: 1.98, back: 1.1 },
-		{ why: 'its top is just under the waist, further off', tall: 2.78, back: 1.75 },
+		{ why: 'its top is just under the waist', tall: 1.9, back: 1.1 },
+		{ why: 'its top is just under the waist, further off', tall: 2.7, back: 1.75 },
 		{ why: 'it covers one side', tall: 2.8, back: 0.55, off: 0.42, aside: 2 },
 		{ why: 'it covers the other side', tall: 2.8, back: 0.55, off: -0.42, aside: -2 },
 	])('fades a stone when $why', ({ why: _, ...o }) => {

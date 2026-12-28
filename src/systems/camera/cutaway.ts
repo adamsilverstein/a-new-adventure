@@ -7,8 +7,9 @@ const CUT_OPACITY = 0.22;
 const FIGURE_OPACITY = 0.6;
 /** Scenery over a kneeling guardian nearly goes: a tree's ghost still fogs a brown body on brown earth. */
 const BEHELD_OPACITY = 0.06;
-/** Keep a mesh cut this long after it stops occluding, so walls don't flicker at edges. */
-const HOLD_SECONDS = 0.2;
+/** Keep scenery cut this long after it stops occluding, so walls don't flicker at edges, and figures, which move by themselves. */
+const HOLD_SECONDS = 0.5;
+const FIGURE_HOLD_SECONDS = 0.2;
 /** How far the camera moves before a beheld point is looked at again. */
 const RECAST_METRES = 0.25;
 /** Ignore small things (debris, coins, pots): they never hide the heir for long. */
@@ -25,6 +26,7 @@ type Kind = 'scenery' | 'figure' | 'rim' | 'beheld';
 
 /** Part of a figure, body or outline: the heir is drawn over it. */
 const ofFigure = (kind: Kind): boolean => kind === 'figure' || kind === 'rim';
+const holdOf = (kind: Kind): number => (ofFigure(kind) ? FIGURE_HOLD_SECONDS : HOLD_SECONDS);
 
 const isTransparent = ({ material }: Mesh): boolean => (Array.isArray(material) ? material.some((m) => m.transparent) : material.transparent);
 
@@ -130,10 +132,10 @@ export class Cutaway {
 			const entry = this.cut.get(mesh);
 			// Already cut for the heir, and now in front of the guardian too: start again, fainter.
 			if (entry && over.has(mesh) && entry.kind !== 'beheld') this.restore(mesh);
-			else if (entry) entry.hold = HOLD_SECONDS;
+			else if (entry) entry.hold = holdOf(entry.kind);
 			if (!this.cut.has(mesh)) {
 				const kind: Kind = over.has(mesh) ? 'beheld' : figureOf(mesh) === null ? 'scenery' : mesh.userData.cutawayRim ? 'rim' : 'figure';
-				this.cut.set(mesh, { original: mesh.material as Material | Material[], hold: HOLD_SECONDS, kind });
+				this.cut.set(mesh, { original: mesh.material as Material | Material[], hold: holdOf(kind), kind });
 				mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => this.fade(m, kind)) : this.fade(mesh.material, kind);
 			}
 		}

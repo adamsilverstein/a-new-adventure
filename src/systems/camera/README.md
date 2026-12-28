@@ -17,7 +17,7 @@ Notes
 
 ## Cutaway
 
-Every frame, rays from the camera to the heir's waist and head find meshes in the way, and rays to the shins and both sides find scenery in the way (`sight.ts`, #631). Enemies fade only for the first two, as they stand beside the heir all the time. Faded scenery stays so until it is clear of two more points 0.5 m to either side, so it never blinks at an edge. Shots and falls use the first two alone. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.2 s after it stops occluding. Shared world materials are never mutated.
+Every frame, rays from the camera to the heir's waist and head find meshes in the way, and rays to the shins and both sides find scenery in the way (`sight.ts`, #631). Enemies fade only for the first two, as they stand beside the heir all the time. Faded scenery stays so until it is clear of two more points 0.5 m to either side, so it never blinks at an edge. Shots and falls use the first two alone. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.5 s after it stops occluding (a figure's after 0.2 s). Shared world materials are never mutated.
 
 - `blocks.ts` answers whether a mesh is on a line as three's raycast does, but skips most of a large mesh's triangles: boxes round every 32 of them rule out the rest. Tested whole, the family's house took half of a frame's time on the processor (#740).
 - On a room's first frames every copy it could need is drawn once at no size, so the first wall to fade builds no shader (#604).

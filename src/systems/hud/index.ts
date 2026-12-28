@@ -66,6 +66,8 @@ const GUARDIAN_YIELD_SHARE = 0.2;
 const SHORT_SECONDS = 3;
 /** As long as loot/'s own line over the heir. */
 const SPILLED_SECONDS = 2.4;
+/** Fights in which the family is told to grab the coins, not only how many fell. */
+const GRAB_TOLD = 2;
 
 /** The river's turn on the card: three waves for a flood, a low wave over banked ground for the silt. */
 const WAVE = 'c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1';
@@ -83,6 +85,8 @@ interface HudSlice {
 	dashedIn?: number;
 	/** An heir has cut a bramble (#665): the family knows. Optional: older saves lack it. */
 	cutBramble?: boolean;
+	/** Times it was told, beside the pouch, to grab the coins a blow knocked out. Optional: older saves lack it. */
+	toldToGrab?: number;
 }
 
 /**
@@ -190,6 +194,8 @@ export function createHudSystem(): GameSystem {
 	/** The heir has fallen this run: guardian/ closes its talk prompt then, which is no fight. */
 	let heirDown = false;
 	let shortLeft = 0;
+	/** The line under the pouch is about coins to grab. */
+	let shortGrab = false;
 	let spilledLeft = 0;
 	let bossFight = false;
 	/** From the first sign of one to its end. */
@@ -451,6 +457,25 @@ export function createHudSystem(): GameSystem {
 		return place;
 	}
 
+	function hideShort(): void {
+		shortLeft = 0;
+		shortGrab = false;
+		pouchShort.hidden = true;
+	}
+
+	/** The coins knocked out are off the ground, or said elsewhere. */
+	function hideSpilled(): void {
+		spilledLeft = 0;
+		spilledEl.hidden = true;
+		if (shortGrab) hideShort();
+	}
+
+	/** `el` lies over the heir or an enemy. */
+	function coversBody(el: HTMLElement): boolean {
+		const box = laidOut(el);
+		return bodyBoxes(ctx.overlay.getBoundingClientRect()).some((b) => crosses(box, b));
+	}
+
 	/** The ancestor's letter (#634). */
 	function placeNote(dt: number): void {
 		notePlace = placeClear(noteEl, notePlace, dt);
@@ -661,8 +686,7 @@ export function createHudSystem(): GameSystem {
 
 	/** Someone in the room is up, a guardian is fighting, or an ambush is on its way. */
 	function fight(): boolean {
-		const { currentRoomId, damageables } = ctx.entities;
-		return bossFight || surprise || damageables.all().some((d) => d.kind === 'enemy' && d.roomId === currentRoomId && d.health > 0 && (d.awake?.() ?? true));
+		return bossFight || surprise || ctx.entities.foeUp();
 	}
 
 	/**
@@ -1025,6 +1049,7 @@ export function createHudSystem(): GameSystem {
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
 				itemLeft = shortLeft = spilledLeft = 0;
+				shortGrab = false;
 				stageOver = false;
 				laterLine = null;
 				spilledEl.hidden = true;
@@ -1171,7 +1196,10 @@ export function createHudSystem(): GameSystem {
 				endSaid();
 				laterLine = null;
 				teach.dropLesson('armour');
+				teach.dropLesson('deflect');
 				closeNote();
+				// What was left on the ground is back in the pouch.
+				hideSpilled();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
 				if (guardian.state !== 'resolved') guardian.hide();
 			});
@@ -1259,14 +1287,33 @@ export function createHudSystem(): GameSystem {
 				announce(text, 'news');
 			});
 
-			// Coins knocked out of the pouch: in a boss fight said here, clear of the boss, and by loot/ over the heir otherwise.
+			// Coins knocked out of the pouch: in a fight said here, clear of the next blow (#709), and by loot/ over the heir otherwise.
 			c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on));
 			// The river's own surprise has a chest on its bare bed to open before the wave, so its prompt stays.
 			c.bus.on('surprise:warned', ({ event }) => void (surprise = event !== 'ebb'));
 			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => void (surprise = false));
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
-				if (sourceId !== 'pouch' || !bossFight) return;
+				if (sourceId !== 'pouch') return;
+				if (!bossFight && !ctx.entities.foeUp()) {
+					// loot/ says this one over the heir: the last one's words go, so there are never two.
+					hideSpilled();
+					return;
+				}
 				spilledEl.textContent = t('hud.spilled', { coins: value });
+				// A number alone doesn't tell a stranger that the coins on the ground are theirs to take back. One lesson at a
+				// time: with a fighting lesson up, it waits for another hit.
+				const told = slice().toldToGrab ?? 0;
+				const lesson = teach.mode === 'deflect' || teach.mode === 'armour';
+				if ((told < GRAB_TOLD && !lesson) || shortGrab) {
+					const again = shortGrab;
+					shortGrab = true;
+					pouchShort.textContent = t('hud.spilled.grab');
+					pouchShort.hidden = false;
+					shortLeft = SPILLED_SECONDS;
+					// Not seen for somebody standing under it, it waits for another hit.
+					if (coversBody(pouchShort)) hideShort();
+					else if (!again) slice().toldToGrab = told + 1;
+				}
 				// Off and on again, so a second hit while it is up plays the rise too.
 				spilledEl.hidden = true;
 				void spilledEl.offsetWidth;
@@ -1277,12 +1324,12 @@ export function createHudSystem(): GameSystem {
 
 			// Coins leaving the pouch (the troll's toll): the count pops; a refusal says what it needed.
 			c.bus.on('pouch:spent', ({ coins, pouch }) => {
-				shortLeft = 0;
-				pouchShort.hidden = true;
+				hideShort();
 				bump(pouchEl, 'hud-spend');
 				announce(t('hud.announce.spent', { coins, pouch }));
 			});
 			c.bus.on('pouch:refused', ({ coins, pouch }) => {
+				shortGrab = false;
 				pouchShort.textContent = t('hud.toll.needed', { coins });
 				pouchShort.hidden = false;
 				shortLeft = SHORT_SECONDS;
@@ -1443,7 +1490,7 @@ export function createHudSystem(): GameSystem {
 				drawCaptions();
 				holdTeach();
 			}
-			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
+			if (shortLeft > 0 && ((shortLeft -= realDt) <= 0 || (shortGrab && coversBody(pouchShort)))) hideShort();
 			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
 			placeSaid(realDt);
 			drawDoorstep();

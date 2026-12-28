@@ -23,7 +23,7 @@ function armed() {
 	const bus = new EventBus<GameEvents>();
 	const entities = new Entities();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'k', 2);
-	entities.player = { position: new Vector3(), controllable: true } as unknown as PlayerHandle;
+	entities.player = { position: new Vector3(), velocity: new Vector3(), controllable: true } as unknown as PlayerHandle;
 	entities.damageables.add({ id: 'player', team: 'player', kind: 'player', subkind: 'heir', roomId: '', radius: 0.45, maxHealth: 3, health: 3, position: () => ({ x: 0, y: 0, z: 0 }) });
 	const system = createSurprisesSystem();
 	system.init({ bus, entities, kingdom, time: { speed: 1 }, debug: new Debug(), overlay: {} } as unknown as GameContext);

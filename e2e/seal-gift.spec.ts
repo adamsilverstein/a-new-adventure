@@ -251,7 +251,7 @@ test('the heir kneels in front of the seal stone, not in its base', async ({ pag
 	expect(dist.out).toBeCloseTo(1.6, 1);
 });
 
-test('the river seal breaks and names what changed, then light runs to the portcullis and the caption points at the castle gate', async ({ page }) => {
+test('the river seal breaks and names what changed, light runs to the portcullis, and the family hears of it by the fire', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	await atRiverSeal(page, 'seal-gift-seal');
@@ -283,15 +283,12 @@ test('the river seal breaks and names what changed, then light runs to the portc
 	expect(mid.bars).toBeGreaterThan(4);
 	expect(mid.show).toBe(true);
 
-	// The shot ends: control back, the caption, and the gate still lit.
+	// The shot ends in the family's evening by the fire (#803), with nothing of the seal's left over it.
 	await game(page, (g) => g.step(300));
 	expect((await log(page, 'cinematic:ended')).at(-1)).toMatchObject({ id: 'seal-break:kneel' });
-	expect(await game(page, (g) => ({ player: g.player, way: g.seal!.way }))).toMatchObject({ player: { controllable: true, cinematic: null }, way: { run: 1, glow: 1 } });
-	await expect(page.locator('.hud-captions')).toContainText('The castle past the gate is still to come.');
+	await expect(page.locator('.home-fire-line')).toContainText('The river seal is broken.');
+	await expect(page.locator('.guardian-caption')).toBeHidden();
 	await expect(wayOpen).toBeHidden();
-	// It fades once the caption has gone.
-	await game(page, (g) => g.step(540));
-	expect(await game(page, (g) => g.seal!.way.glow)).toBe(0);
 	expect(errors).toEqual([]);
 });
 

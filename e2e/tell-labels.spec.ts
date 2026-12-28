@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { ROOMS } from '../src/systems/world/rooms';
 import { bootGame, expect, test } from './game';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -451,5 +452,67 @@ for (const textScale of [1, 2]) {
 			expect(s.inside, s.text).toBe(true);
 			expect(s.height, s.text).toBeGreaterThanOrEqual(12.5 * Math.min(textScale, 1.6));
 		}
+	});
+}
+
+for (const [w, h, textScale] of [
+	[568, 320, 1],
+	[568, 320, 2],
+	[844, 390, 2],
+] as const) {
+	test(`every changed door says what changed, once and whole, as the heir walks up to it, at ${w}x${h} and text ${textScale}x`, async ({ page }) => {
+		test.setTimeout(300_000);
+		await page.setViewportSize({ width: w, height: h });
+		await bootGame(page, `labels-doors-${w}-${textScale}`, 'renderer=none');
+		// Each room's first change that a door tells of.
+		const changes = Object.values(ROOMS).flatMap((r) => {
+			const change = Object.entries(r.states).find(([id, s]) => id !== 'base' && s.tell);
+			return change ? [[r.id, change[0]]] : [];
+		});
+		const doors = Object.values(ROOMS).flatMap((r) => r.doors.filter((d) => (d.side === 'east' || d.side === 'west') && changes.some(([id]) => id === d.to)).map((d) => ({ room: r.id, door: d.id, inward: d.side === 'east' ? -1 : 1 })));
+		const wrong = await page.evaluate(async ({ textScale, changes, doors }) => {
+			const g = window.__game as Any;
+			g.do('setSettings', { textScale, damageTaken: 0 });
+			const out: string[] = [];
+			const cam = g.ctx.camera;
+			for (const { room, door, inward } of doors) {
+				for (const [id, state] of changes) Object.assign(g.ctx.kingdom.room(id), { stateId: id === room ? 'base' : state, changedInGeneration: 1 });
+				g.do('enterRoom', room, door);
+				const { x, z } = g.ctx.entities.player.position;
+				for (const off of [0, 2, 3.5]) {
+					// Not by the door they came in by: that one stays quiet.
+					g.do('enterRoom', room);
+					g.ctx.entities.player.teleport({ x: x + inward * off, y: 0, z });
+					g.step(20);
+					for (let i = 0; i < 1800 && g.cinematic; i++) g.step(1);
+					for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+					cam.updateMatrixWorld();
+					g.ctx.scene.updateMatrixWorld(true);
+					const e = cam.projectionMatrix.elements;
+					const words: { mine: boolean; box: number[] }[] = [];
+					g.ctx.scene.traverse((o: Any) => {
+						if (!o.isSprite || !o.userData.caption) return;
+						let owner = '';
+						for (let n = o; n; n = n.parent) {
+							if (!n.visible) return;
+							owner ||= /^(?:door|tell-pin):(.*)/.exec(n.name)?.[1] ?? '';
+						}
+						const p = o.getWorldPosition(o.position.clone()).applyMatrix4(cam.matrixWorldInverse);
+						const size = o.getWorldScale(o.position.clone());
+						const [hw, hh] = [(size.x * e[0]) / -p.z / 2, (size.y * e[5]) / -p.z / 2];
+						const [cx, cy] = [(p.x * e[0]) / -p.z, (p.y * e[5]) / -p.z + hh * (1 - 2 * o.center.y)];
+						words.push({ mine: owner === door, box: [cx - hw, cy - hh, cx + hw, cy + hh] });
+					});
+					const at = `${room} ${door} at ${off} m`;
+					const mine = words.filter((s) => s.mine);
+					if (mine.length !== 1) out.push(`${at}: ${mine.length} labels, ${words.length} in all`);
+					if (words.some(({ box }) => box.some((v) => Math.abs(v) > 1.001))) out.push(`${at}: cut off`);
+					words.forEach(({ box: a }, i) => words.slice(i + 1).forEach(({ box: b }) => a[0]! < b[2]! && b[0]! < a[2]! && a[1]! < b[3]! && b[1]! < a[3]! && out.push(`${at}: one on another`)));
+				}
+			}
+			return out;
+		}, { textScale, changes, doors });
+		expect(doors.length).toBeGreaterThan(25);
+		expect(wrong).toEqual([]);
 	});
 }

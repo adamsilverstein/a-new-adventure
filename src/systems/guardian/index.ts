@@ -45,6 +45,7 @@ import { landing, LANDING_OPENS } from './troll';
 import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
 import { BEATS, backOff, SEAL_SHOT, SEAL_STAND, WAY, wayAt } from './cinematic';
+import { createSurge, besideBridge, greatSurge, newSurgeTurn, type Surge } from './surge';
 import { createSealView, STONE_LANDS_MS, type SealGate, type SealView } from './seal-view';
 import { type Bloom, createBloom } from './bloom';
 import { createGuardianView, prepareGuardianModels, type GuardianView } from './views';
@@ -174,6 +175,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** The guardian coming on, while its shot plays: `ms` into the full one. */
 	let entrance: { g: Guardian; plan: Entrance; ms: number; struck: boolean; nameless: boolean; scenery: Scenery | null } | null = null;
 	let title: Title | null = null;
+	/** The river beside the bridge, which breaks as the club sticks (#778), and which clubs of this fight have had the great wave. */
+	let surge: Surge | null = null;
+	let surgeTurn = newSurgeTurn();
+	let level = 0;
 	/** The dark bands over a fall or a breaking seal, which put the hearts and the key hints away too. `end`: ms until the camera leaves. */
 	let bands: { id: string; ms: number; end: number } | null = null;
 	let arena: Arena | null = null;
@@ -725,7 +730,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (seal && seal.breakMs !== null) seal.breakMs = SPENT;
 		if (!played) return;
 		if (seal) seal.afterMs = 0;
-		ctx.bus.emit('bark:show', { id: 'seal-after', text: t(sealCaption(seal?.sealId ?? '', RIVER_OPEN)), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
+		const next = sealCaption(seal?.sealId ?? '', RIVER_OPEN);
+		if (next) ctx.bus.emit('bark:show', { id: 'seal-after', text: t(next), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
 	}
 
 	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>, gate?: SealGate): Seal {
@@ -850,6 +856,25 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		removeToll();
 		removeGuardian();
 		removeSeal();
+		surge?.dispose();
+		surge = null;
+	}
+
+	/** Have the waves in while the heir is still on the bank: their code is a chunk of its own, and their shaders are built as they are first drawn. */
+	function prepareSurge(g: Guardian): void {
+		surgeTurn = newSurgeTurn();
+		const river = besideBridge(rooms[g.roomId]?.states.base?.blocks ?? []);
+		if (!isTroll(g.brain) || g.disposition === 'friendly' || river.length < 2) return;
+		void Promise.all([import('@art/kit/river/ebb/index'), import('@art/kit/river/bridge')]).then(
+			([art, { BRIDGE_WATER_DEPTH }]) => {
+				if (guardian !== g || surge) return;
+				surge = createSurge(art, rng.fork('surge'), river, -BRIDGE_WATER_DEPTH);
+				surge.setLevel(level);
+				ctx.scene.add(surge.group);
+			},
+			// Offline or a failed chunk: the club sticks without them.
+			() => {},
+		);
 	}
 
 	function target(): { x: number; z: number; r: number } | null {
@@ -973,6 +998,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				break;
 			}
 			case 'stuck':
+				surge?.start(g.brain.z, !MERCY_MOTION.still && greatSurge(surgeTurn, (g.body?.health ?? 0) / (g.body?.maxHealth ?? 1)), MERCY_MOTION.still);
 				ctx.bus.emit('fx:sound', { cue: 'troll-stuck', position: { x: action.x, y: 0.5, z: action.z } });
 				break;
 			case 'throw':
@@ -1014,7 +1040,6 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'guardian.troll': 'Old Tollan',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
 				'seal.after.forest': 'The seal is broken. The west door stands open to the river. The lit waystone leads home.',
-				'seal.after.river': 'The river seal is broken. The castle past the gate is still to come.',
 			});
 			if (typeof document !== 'undefined') {
 				title = createTitle(c.overlay);
@@ -1048,6 +1073,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					if (s.kind === 'guardian' && !guardian) guardian = spawnGuardian(roomId, s);
 				}
 				if (guardian) holdAtDeck(guardian, spawn);
+				if (guardian) prepareSurge(guardian);
 				for (const p of state?.props ?? []) {
 					if (p.kind === 'seal-stone' && !seal) seal = placeSeal(roomId, p, gateOf(p, room, state?.blocks ?? []));
 					// The post belongs to the guardian here, if it charges one; no guardian (slain), no toll.
@@ -1075,6 +1101,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			// A new kingdom mid-gift: the gift belonged to the old one, so it is dropped, never granted into the new.
 			c.bus.on('kingdom:reset', () => (gift = null));
 			c.bus.on('player:died', () => (heirDown = true));
+			// Kept for a wave made later: most machines have settled on a step long before the bridge.
+			c.bus.on('quality:changed', (q) => {
+				level = q.level;
+				surge?.setLevel(level);
+			});
 			c.bus.on('run:started', () => {
 				// The troll's body is in the river kit's chunk: have it in before a heir reaches the bridge.
 				prepareGuardianModels();
@@ -1121,6 +1152,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				guardian?.body?.onHit?.({ amount, direction: { x: 0, y: 0, z: -1 }, knockback: 0, attackerId: 'player' } as never);
 				return guardian?.body?.health ?? null;
 			}) as never);
+			c.debug.expose('surge', () => surge?.stats() ?? null);
 			c.debug.expose('toll', () => (toll ? { guardianId: toll.guardianId, coins: toll.coins, open: tollOpen(), pending: toll.pending, gifting: gift !== null } : null));
 			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), way: sealWay(seal) } : null));
 			c.debug.expose('sealShow', () => (show ? { ms: show.ms } : null));
@@ -1233,6 +1265,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				dressHunt(g, realDt * ctx.time.speed);
 				g.view.animate(bodyDt, b.state, tellProgress(b), speed);
 				growBed(g, bodyDt);
+				// Whatever ends the opening ends the waves: his yield above all.
+				if (surge) {
+					if (b.state !== 'stuck') surge.stop();
+					surge.frame(realDt * ctx.time.speed);
+				}
 			}
 			if (bands) title?.show('', 0, Math.min(1, bands.ms / 250, Math.max(0, 1 - (bands.ms - bands.end) / 350)));
 			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal), MERCY_MOTION.still);

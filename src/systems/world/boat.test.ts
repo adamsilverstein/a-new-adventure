@@ -151,8 +151,10 @@ describe('rowing', () => {
 		g.walkIn('willow-gate');
 		g.player.position.set(1.6, 0, -1.4);
 		expect(g.seat()!.enabled()).toBe(false);
+		expect(g.seat()!.waits!()).toBe(true);
 		rusher.health = 0;
 		expect(g.seat()!.enabled()).toBe(true);
+		expect(g.seat()!.waits!()).toBe(false);
 		// Nobody waits for those in another room, or across the water, who can't be got at.
 		g.entities.damageables.add(foe('weir', { x: 0, z: 0 }));
 		g.entities.damageables.add(foe('willow-gate', { x: 3, z: -7.6 }));

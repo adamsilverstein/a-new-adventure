@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROOMS } from '../index';
+import { ROOMS, spawnsIn } from '../index';
 import { arrival, CHEST_REACH, dashesFrom, grid } from './set-b-walk';
 
 /** What batch B1's states (#276) are for, on top of the checks every set B state gets in set-b.test.ts. */
@@ -27,6 +27,28 @@ describe('river states B1: stepping-stones, heron-island, fishers-hut (#276)', (
 				expect(dashesFrom(heron, stateId, door, shrine, {}, 1.3), `${stateId}: ${door}`).toBeLessThan(Infinity);
 			}
 		}
+	});
+
+	it('heron-island: no single dash leads past the island, so the way north is over it in every state', () => {
+		for (const stateId of Object.keys(heron.states)) expect(dashesFrom(heron, stateId, 'west', arrival(heron, 'north')), stateId).toBe(2);
+	});
+
+	it('heron-island: a caster danger puts on the north bank has reeds between it and the island at every level and in every state', () => {
+		let casters = 0;
+		for (const stateId of Object.keys(heron.states)) {
+			const reeds = heron.states[stateId]!.blocks.find((b) => b.id === 'reeds-n')!;
+			const [left, right, z] = [reeds.x - reeds.w / 2, reeds.x + reeds.w / 2, reeds.z];
+			for (const level of [2, 3])
+				for (let seed = 1; seed <= 8; seed++)
+					for (const c of spawnsIn(heron, stateId, level, seed).filter((s) => s.kind === 'caster')) {
+						casters++;
+						for (const e of heron.states[stateId]!.spawns) {
+							const x = c.x + ((e.x - c.x) * (z - c.z)) / (e.z - c.z);
+							expect(x > left && x < right, `${stateId} level ${level} seed ${seed}: ${c.x},${c.z} to ${e.id}`).toBe(true);
+						}
+					}
+		}
+		expect(casters).toBeGreaterThan(0);
 	});
 
 	it('heron-island: high water follows the reeds, and drowns the reed bed', () => {

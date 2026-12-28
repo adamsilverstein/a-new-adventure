@@ -2,7 +2,7 @@ import { t as tr } from '@core/strings';
 import { ConeGeometry, Group, Mesh, Plane, Raycaster, type Sprite, Vector2, Vector3, type Camera } from 'three';
 import type { WorldMaterials } from './materials';
 import type { DoorTell } from './rooms';
-import { captionSprite, captionScale, tellIcon, type Animator } from './tells';
+import { CAPTION_EDGE, captionSprite, captionScale, tellIcon, type Animator } from './tells';
 
 /**
  * How far from the centre a pin sits, in normalised screen units: clear of the frame and the HUD
@@ -214,16 +214,21 @@ export interface TellPin {
 	aim(camera: Camera, bottom?: number): PinAt | null;
 	/** Place the pin at a screen point from aim (after spreadPins), or hide it. `height` is the screen's, in pixels. */
 	place(at: PinAt | null, camera: Camera, height?: number, textScale?: number): void;
-	/** Once placed: its words go if they would lie on `said`, the words of the pins before it, else join them. */
-	yieldTo?(said: ScreenBox[]): void;
+	/** Once placed: its words go if they would lie on `said`, the words already up, else join them. Returns whether they are up. */
+	yieldTo?(said: ScreenBox[]): boolean;
 	animate: Animator;
 }
 
 /** A pin's caption beside the door's own: smaller, as the pin is larger. */
 const PIN_CAPTION = 0.8;
-/** The words stay this far inside the frame, in normalised screen units. */
-const CAPTION_EDGE = 0.98;
 const spot = new Vector3();
+
+/** Add words at `b` to those already up, unless they would lie on some of them. */
+export function joins(b: ScreenBox | null, said: ScreenBox[]): boolean {
+	if (!b || said.some((o) => o.x0 < b.x1 && b.x0 < o.x1 && o.y0 < b.y1 && b.y0 < o.y1)) return false;
+	said.push(b);
+	return true;
+}
 
 /** Draw a pin's words large enough to read, slid in from the frame's side, and over the icon where there is no room under it. Returns where they are. */
 function keepCaption(caption: Sprite, camera: Camera, height: number, textScale: number): ScreenBox {
@@ -293,10 +298,7 @@ export function buildTellPin(tell: DoorTell, mats: WorldMaterials, target: () =>
 		group,
 		animate: icon.animate,
 		yieldTo(said) {
-			if (!caption || !words || !group.visible) return;
-			const b = words;
-			caption.visible = !said.some((o) => o.x0 < b.x1 && b.x0 < o.x1 && o.y0 < b.y1 && b.y0 < o.y1);
-			if (caption.visible) said.push(b);
+			return !!caption && group.visible && (caption.visible = joins(words, said));
 		},
 		aim(camera, bottom) {
 			ndc.copy(target()).project(camera);

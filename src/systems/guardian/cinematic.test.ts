@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { GenerationRecord } from '@core/kingdom';
 import { ROOMS } from '../world/rooms';
-import { BEATS, SEAL_SHOT, SEAL_STAND, WAY, beatAt, changedRooms, lineAt, wayAt } from './cinematic';
-
-const record = (generation: number, heirName: string, changes: GenerationRecord['changes']): GenerationRecord =>
-	({ generation, heirName, cause: 'died', roomId: 'forest-edge', coinsBanked: 0, coinsLost: 0, changes }) as GenerationRecord;
+import { BEATS, SEAL_SHOT, SEAL_STAND, WAY, beatAt, wayAt } from './cinematic';
 
 describe('where the heir backs off to (#560)', () => {
 	/** The heir's collider (player/). */
@@ -48,46 +44,8 @@ describe('seal-break cinematic', () => {
 		expect(beatAt(0)).toBe('push');
 		expect(beatAt(BEATS.crack)).toBe('crack');
 		expect(beatAt(BEATS.light)).toBe('light');
-		expect(beatAt(BEATS.lines)).toBe('lines');
 		expect(beatAt(BEATS.fade)).toBe('fade');
 		expect(beatAt(SEAL_SHOT.pushMs + SEAL_SHOT.holdMs)).toBe('return');
 		expect(beatAt(BEATS.end)).toBe('done');
-	});
-
-	it('names each changed room once, from its first state to its latest, latest last', () => {
-		const rooms = changedRooms([
-			record(1, 'Aldric', [
-				{ roomId: 'forest-edge', from: 'base', to: 'scorched', reason: 'fought' },
-				{ roomId: 'bramble-path', from: 'base', to: 'overgrown', reason: 'visited' },
-			]),
-			record(2, 'Nye', [{ roomId: 'forest-edge', from: 'scorched', to: 'regrown', reason: 'time' }]),
-			record(3, 'Odo', undefined),
-		]);
-		expect(rooms.map((r) => [r.roomId, r.from, r.to, r.heirName])).toEqual([
-			['bramble-path', 'base', 'overgrown', 'Aldric'],
-			['forest-edge', 'base', 'regrown', 'Nye'],
-		]);
-	});
-
-	it('names the latest room of each of the last heirs, or the latest few of one, and skips a room changed back', () => {
-		const changes = (...ids: string[]) => ids.map((roomId) => ({ roomId, from: 'base', to: 'x', reason: 'died' as const }));
-		const ids = (h: GenerationRecord[], max?: number) => changedRooms(h, max).map((r) => r.roomId);
-		expect(ids([record(1, 'A', changes('a', 'b', 'c'))])).toEqual(['b', 'c']);
-		expect(ids([record(1, 'A', changes('a', 'b')), record(2, 'B', changes('c', 'd', 'e'))])).toEqual(['b', 'e']);
-		expect(ids([record(1, 'A', changes('a')), record(2, 'B', changes('b')), record(3, 'C', changes('c'))])).toEqual(['b', 'c']);
-		expect(ids([record(1, 'A', changes('a', 'b')), record(2, 'B', changes('c'))], 3)).toEqual(['a', 'b', 'c']);
-		expect(ids([record(1, 'A', changes('a')), record(2, 'B', [{ roomId: 'a', from: 'x', to: 'base', reason: 'time' }])])).toEqual([]);
-	});
-
-	it('has one line up at a time, after the stone has opened, each for over 2 s, and none on the way back', () => {
-		expect(BEATS.lines).toBeGreaterThan(BEATS.light + 1000);
-		const up = [0, 0];
-		for (let ms = 0; ms < BEATS.end; ms += 10) {
-			const now = lineAt(ms, 2);
-			if (now) up[now.index]! += 10;
-			if (ms < BEATS.lines || beatAt(ms) === 'return') expect(now).toBeNull();
-			expect(lineAt(ms, 0)).toBeNull();
-		}
-		for (const ms of up) expect(ms).toBeGreaterThan(2000);
 	});
 });

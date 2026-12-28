@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { wantsClubHint, actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, steadyCap, CARD_FITS, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeFightLine, placeLetter, type FightLinePlace, type LetterPlace, showsPrompt } from './model';
+import { wantsClubHint, actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, steadyCap, CARD_FITS, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeFightLine, placeLetter, type FightLinePlace, type LetterPlace, showsPrompt, THIN_HOLD_SECONDS, thinLeft } from './model';
 
 describe('wantsClubHint', () => {
 	it('is once a life, for an heir who has yet to strike Old Tollan while he lies open (#748)', () => {
@@ -774,5 +774,20 @@ describe('placeFightLine (#711)', () => {
 		const soon = place([], gone);
 		expect(soon.slot).toBeNull();
 		expect(place([], soon, LETTER_RETURN_SECONDS).slot).toBe(0);
+	});
+});
+
+describe('thinLeft', () => {
+	it('is thin over an enemy winding up, and a moment longer so two in turn do not flicker (#769)', () => {
+		let left = thinLeft(0, 0.016, true, false);
+		expect(left).toBe(THIN_HOLD_SECONDS);
+		left = thinLeft(left, 0.2, false, false);
+		expect(left).toBeGreaterThan(0);
+		expect(thinLeft(left, 0.016, true, false)).toBe(THIN_HOLD_SECONDS);
+		expect(thinLeft(left, 0.2, false, false)).toBe(0);
+	});
+
+	it('is solid at once while the part is needed', () => {
+		expect(thinLeft(0.2, 0.016, true, true)).toBe(0);
 	});
 });

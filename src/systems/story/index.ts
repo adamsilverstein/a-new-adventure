@@ -72,6 +72,8 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 	let clock = 0;
 	/** The line a kneeling guardian is asking its mercy with. */
 	let pleading: string | null = null;
+	/** The line told last, and its record from before it, for one hud/ puts by rather than shows. */
+	let latest: { id: string; before: FiredRecord | null } | null = null;
 
 	/** The fireside telling of the river seal is on screen (generation/, #803). */
 	let telling = false;
@@ -101,6 +103,14 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		if (shown.length > 20) shown.shift();
 	}
 
+	/** Count a line as said in this generation. */
+	function count(id: string): void {
+		const generation = ctx.kingdom.get().generation;
+		const rec = (slice.fired[id] ??= { count: 0, lastGeneration: generation });
+		rec.count++;
+		rec.lastGeneration = generation;
+	}
+
 	/** Fire the best storylet on `channel` for the current world plus `extra` facts, among those `only` allows. The caller saves. */
 	function tell(
 		channel: StoryChannel,
@@ -119,9 +129,8 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		const sayable = (x: Storylet) => only(x) && placeholders(t(x.line)).every((name) => name in vars);
 		const s = pick(storylets, channel, f, slice.fired, save.generation, rng, sayable);
 		if (!s) return null;
-		const rec = (slice.fired[s.id] ??= { count: 0, lastGeneration: save.generation });
-		rec.count++;
-		rec.lastGeneration = save.generation;
+		latest = { id: s.id, before: slice.fired[s.id] ? { ...slice.fired[s.id]! } : null };
+		count(s.id);
 		ctx.bus.emit('storylet:fired', { storyletId: s.id, channel, roomId });
 		show(s, f, position);
 		return s;
@@ -216,6 +225,16 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 
 			c.bus.on('generation:started', ({ generation }) => chronicle(generation));
 			c.bus.on('npc:talked', ({ npcId, roomId }) => answer(npcId, roomId));
+			// A line that waits isn't said yet, so a reload or a walk out of the room doesn't use it up (#801).
+			c.bus.on('bark:held', ({ id, waits }) => {
+				if (!waits) {
+					count(id);
+					c.kingdom.save();
+				} else if (latest?.id === id) {
+					if (latest.before) slice.fired[id] = latest.before;
+					else delete slice.fired[id];
+				}
+			});
 			c.bus.on('room:exited', () => {
 				clearWitnesses();
 				said.clear();
@@ -259,6 +278,12 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 					return;
 				}
 				// world/ saves right after room:entered, which keeps what fired here.
+				if (roomId === 'river-seal' && fromRoomId === 'ruined-bridge' && !save.seals['river-seal']?.broken) {
+					// Off his bridge he is out of sight, so his words are a caption. They have the room's line's place.
+					const called = Object.entries(slice.fired).some(([id, r]) => id.startsWith('troll.past') && r.lastGeneration === save.generation);
+					const past = !called && tell('bark', { ...extra, npc: 'troll', npcId: 'troll', moment: 'past' }, roomId, null, (s) => s.when.moment === 'past');
+					if (past) return;
+				}
 				tell('place', extra, roomId, spawn);
 			});
 

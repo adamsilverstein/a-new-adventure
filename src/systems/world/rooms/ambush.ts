@@ -138,6 +138,8 @@ export function fitsAmbush(room: RoomDef, stateId: RoomStateId, heir: Spot, show
 
 /** Whether everyone at `foes` is out of the heir's way: on an islet, say, where neither can walk to the other. */
 export function cutOff(room: RoomDef, stateId: RoomStateId, heir: Spot, foes: readonly Spot[]): boolean {
-	const ground = floorSpots(room, room.states[stateId] ?? room.states.base, heir);
-	return ground.length > 0 && foes.every((f) => ground.every((p) => Math.hypot(p.x - f.x, p.z - f.z) > ACROSS));
+	return outOfReach(floorSpots(room, room.states[stateId] ?? room.states.base, heir), foes);
 }
+
+/** The same, for ground already worked out: `floorSpots()` takes about a millisecond. */
+export const outOfReach = (ground: readonly Spot[], foes: readonly Spot[]): boolean => ground.length > 0 && foes.every((f) => ground.every((p) => Math.hypot(p.x - f.x, p.z - f.z) > ACROSS));

@@ -1,5 +1,9 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, test } from '../game';
+import { bootGame, expect, noPixels, test } from '../game';
+
+test.beforeEach(async ({ page }) => {
+	if (!process.env.SHOTS) await noPixels(page);
+});
 
 /** The traveller's two big moments on a phone (#588): the picture and the words leave both people in sight. */
 interface Hook {

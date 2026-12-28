@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, gotoGame, test, type GameHook } from './game';
+import { bootGame, expect, gotoGame, noPixels, test, type GameHook } from './game';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 interface LootState {
 	coins: number;

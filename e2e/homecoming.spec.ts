@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import type { KingdomSave } from '../src/core/kingdom';
-import { bootGame, expect, gotoGame, test, type GameHook } from './game';
+import { bootGame, expect, gotoGame, noPixels, test, type GameHook } from './game';
 
 /** An heir comes home, grows old, and leaves the next one a gift (#589). */
 type Hook = GameHook & {
@@ -297,6 +297,7 @@ test('the shield marks split only for a blow, and are read out', async ({ page }
 test('paints the fireside, as one still under reduced motion, and leaves it for the card', async ({ page }) => {
 	test.slow();
 	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await noPixels(page);
 	await bootGame(page, 'home-paint');
 	await page.waitForFunction(() => (window.__game as unknown as Hook).setPiece?.loaded);
 	await atTheDoor(page, 400);

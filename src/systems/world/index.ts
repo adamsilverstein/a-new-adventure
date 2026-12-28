@@ -168,7 +168,11 @@ export function createWorldSystem(): GameSystem {
 			const price = nextProject(0)!.needs;
 			const posts = VILLAGE_PROJECTS.find(({ id }) => id === 'lamps')!.steps.map((s) => price + s).filter((s) => s > before && s <= given);
 			posts.forEach((coins, i) => at(first + (pour * i) / posts.length, () => light(coins)));
-			at(first + pour, () => built?.mendHouse(3, HOUSE_LIGHTS, next));
+			at(first + pour, () => {
+				// Whatever a gift just before this one had still to light comes on with the last.
+				light(given);
+				built?.mendHouse(3, HOUSE_LIGHTS, next);
+			});
 		}
 		works.sort((a, b) => a.at - b.at);
 	}

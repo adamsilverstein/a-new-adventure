@@ -142,7 +142,8 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, g
 			// By the lantern and the door, and before the windows left of it.
 			glows.push({ x: p.x + 1.5, y: 0.8, z: p.z + 4.1, reach: 3.8, color: LAMP, strength: 2.8, flame: true });
 			glows.push({ x: p.x - 2.3, y: 1.6, z: p.z + 3.8, reach: 5, color: LAMP, strength: 1.3, flame: true });
-		} else if (p.kind === 'seal-stone') glows.push({ x: p.x, y: 1.5, z: p.z + 0.4, reach: 4.5, color: 0x58d8c0, strength: 0.9, flame: false });
+		} else if (p.kind === 'house' && night) glows.push({ x: p.x + 1.5, y: 0.8, z: p.z + 4.1, reach: 3.8, color: LAMP, strength: 2.4, flame: true });
+		else if (p.kind === 'seal-stone') glows.push({ x: p.x, y: 1.5, z: p.z + 0.4, reach: 4.5, color: 0x58d8c0, strength: 0.9, flame: false });
 	}
 
 	if (INDOOR_ROOMS.has(def.id)) {

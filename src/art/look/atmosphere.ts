@@ -391,10 +391,13 @@ if ( atmOn > 0.5 ) {
 	reflectedLight.indirectDiffuse = vec3( 0.0 );
 	#ifndef ATM_FIGURE
 		if ( atmWet > 0.0 && vAtmWorld.y < 0.1 && atmN.y > 0.7 ) {
-			// Bare earth and paving darken and give back the sky in puddles; grass only darkens a little.
+			// Bare earth and paving darken under a thin even shine; grass hardly changes. Here and there a small puddle, darker still, with the sky along its edge.
 			float atmBare = smoothstep( 0.02, 0.07, atmBase.r - atmBase.g );
-			float atmPool = smoothstep( 0.56, 0.7, texture2D( atmNoise, vAtmWorld.xz / 9.0 ).r );
-			reflectedLight.directDiffuse = reflectedLight.directDiffuse * mix( 0.96, 0.8, atmBare ) + atmMistHigh * atmBare * mix( 0.05, 0.22, atmPool );
+			float atmPool = texture2D( atmNoise, vAtmWorld.xz / 6.0 ).r;
+			float atmEdge = smoothstep( 0.665, 0.675, atmPool ) * ( 1.0 - smoothstep( 0.685, 0.695, atmPool ) );
+			vec3 atmSky = atmMistHigh * dot( atmLight, vec3( 0.3, 0.59, 0.11 ) );
+			reflectedLight.directDiffuse *= mix( 0.96, mix( 0.84, 0.55, smoothstep( 0.67, 0.68, atmPool ) ), atmBare );
+			reflectedLight.directDiffuse += atmSky * atmBare * ( 0.07 + 0.22 * atmEdge );
 		}
 	#endif
 	reflectedLight.directSpecular *= mix( 0.25, 0.8, atmOpen );

@@ -570,3 +570,170 @@ describe('a runaway due where it can hardly run', () => {
 		expect(g.ready).toEqual(['mossy-bridge']);
 	});
 });
+
+describe('those an heir ran past (#747)', () => {
+	const WAY = ['willow-gate', 'mill-race', 'ferry-landing', 'drowned-orchard'];
+
+	/** Through `rooms`, leaving someone standing where `at` says, or nobody, then into the bridge foot from the west and `on` metres in. */
+	function run(rooms: string[], { at = (_: string): { x: number; z: number } | null => ({ x: 0, z: 0 }), before = (_: ReturnType<typeof setup>) => {}, storage = new MemoryStorage() } = {}) {
+		const g = setup(storage);
+		// This heir's own surprise is some rooms off yet.
+		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 1, rooms: -20, done: false, last: null }));
+		before(g);
+		for (const id of rooms) {
+			g.enter(id);
+			const spot = at(id);
+			const door = arrival(ROOMS[id]!, ROOMS[id]!.doors[0]!);
+			g.entities.player!.position.set(door.x, 0, door.z);
+			const off = spot && g.entities.damageables.add({ ...g.heir, id: `${id}:a`, team: 'enemy', kind: 'enemy', subkind: 'rusher', roomId: id, position: () => ({ ...spot, y: 0 }) });
+			g.run(0.1);
+			// As enemies/ does, before this system hears of it.
+			if (off) off();
+			g.bus.emit('room:exited', { roomId: id });
+		}
+		const foot = arrival(ROOMS['bridge-foot']!, ROOMS['bridge-foot']!.doors.find((d) => d.id === 'west')!);
+		g.entities.player!.position.set(foot.x, 0, foot.z);
+		g.enter('bridge-foot');
+		return { ...g, on: (metres: number) => (g.entities.player!.position.set(foot.x + metres, 0, foot.z), g.run(0.1)) };
+	}
+	/** Whether the doors shut on an heir who walks on in. */
+	const caught = (g: ReturnType<typeof run>) => (g.on(3), g.log.includes('shut'));
+
+	it('catch up at the bridge foot: the doors shut behind the heir, and after the full warning come two waves', () => {
+		const g = run(WAY.slice(0, 3));
+		const said: string[] = [];
+		g.bus.on('bark:show', ({ text }) => said.push(text));
+		g.run(1);
+		expect(g.log, 'still in the doorway').toEqual([]);
+		g.on(3);
+		expect(g.log).toEqual(['warned', 'shut']);
+		expect(said).toEqual(['They followed you here.']);
+		g.run(SURPRISE.dread + SURPRISE.warning - 0.2);
+		expect(g.log).toEqual(['warned', 'shut']);
+		g.run(0.2);
+		expect(g.log.slice(2)).toEqual(['wave 2']);
+		g.clear();
+		g.run(SURPRISE.between + 0.1);
+		g.clear();
+		g.run(0.1);
+		expect(g.log.slice(2)).toEqual(['wave 2', 'wave 1', 'open', 'heal', 'won']);
+	});
+
+	it('are too few in two rooms, and count once a room, until the heir has been back and beaten them', () => {
+		expect(caught(run(WAY.slice(0, 2)))).toBe(false);
+		expect(caught(run([WAY[0]!, WAY[1]!, WAY[0]!, WAY[1]!]))).toBe(false);
+		expect(caught(run(WAY.slice(0, 3)))).toBe(true);
+		let visits = 0;
+		expect(caught(run([...WAY.slice(0, 3), WAY[0]!], { at: () => (++visits > 3 ? null : { x: 0, z: 0 }) }))).toBe(false);
+		expect(caught(run(WAY, { at: () => null }))).toBe(false);
+	});
+
+	it('are only those who could follow: nobody across water, and nobody from the forest', () => {
+		const casters = ROOMS.weir!.states.base.spawns.filter((s) => s.kind === 'caster');
+		expect(casters.length).toBeGreaterThan(0);
+		expect(caught(run([...WAY.slice(0, 2), 'weir'], { at: (id) => (id === 'weir' ? casters[0]! : { x: 0, z: 0 }) }))).toBe(false);
+		expect(caught(run([...WAY.slice(0, 2), 'thorn-maze', 'mushroom-ring']))).toBe(false);
+	});
+
+	it('come once in a life, and are remembered over a reload', () => {
+		const storage = new MemoryStorage();
+		expect(caught(run(WAY.slice(0, 3), { storage, before: (g) => g.kingdom.save() }))).toBe(true);
+		expect(caught(run(WAY.slice(0, 3), { storage }))).toBe(false);
+		const half = new MemoryStorage();
+		run(WAY.slice(0, 3), { storage: half }).kingdom.save();
+		expect(caught(run([], { storage: half }))).toBe(true);
+		const next = new MemoryStorage();
+		run(WAY.slice(0, 3), { storage: next }).kingdom.save();
+		expect(caught(run([], { storage: next, before: (g) => g.kingdom.update((k) => void k.generation++) }))).toBe(false);
+	});
+
+	it('come whatever surprise the heir has had, and are their surprise if they have had none', () => {
+		const had = { event: 'traveller', roomId: 'mossy-bridge' } as const;
+		const after = run(WAY.slice(0, 3), { before: (g) => void Object.assign(g.kingdom.slice<SurprisesSlice>('surprises', () => null!), { done: true, last: had }) });
+		expect(caught(after)).toBe(true);
+		expect(own(after).last, 'the next heir is told apart from the surprise, not from this').toEqual(had);
+		const first = run(WAY.slice(0, 3));
+		expect(caught(first)).toBe(true);
+		expect(own(first)).toMatchObject({ done: true, last: { event: 'ambush', roomId: 'bridge-foot' } });
+	});
+
+	/** The heir falls where they stand, the card comes up over the room, and it is only left as the next one sets out. */
+	function fall(g: ReturnType<typeof setup>, roomId: string) {
+		g.heir.health = 0;
+		g.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId, sourceId: '' });
+		g.run(1);
+		g.kingdom.update((k) => void k.generation++);
+		g.bus.emit('generation:started', { generation: g.kingdom.get().generation, heirName: 'B', changedRooms: [] });
+		// The steps go on behind the card, with whoever won still there.
+		g.run(0.1);
+		g.bus.emit('room:exited', { roomId });
+		g.heir.health = 3;
+		g.bus.emit('run:started', { runId: 'b', generation: g.kingdom.get().generation, heirName: 'B' });
+		g.clear();
+	}
+	/** What the life under way has to its name. */
+	const own = (g: ReturnType<typeof setup>) => g.kingdom.slice<SurprisesSlice>('surprises', () => null!);
+	const nextLife = (g: ReturnType<typeof setup>) => {
+		const { generation } = g.kingdom.get();
+		Object.assign(own(g), own(g).generation === generation ? {} : { ranPast: [], caught: false, letGo: false }, { generation, rooms: -20, done: false });
+	};
+
+	it('are not counted to the next heir where this one dies: that room is only left once the next life has begun', () => {
+		const storage = new MemoryStorage();
+		const g = run([], { storage });
+		const door = arrival(ROOMS['mill-race']!, ROOMS['mill-race']!.doors[0]!);
+		g.entities.player!.position.set(door.x, 0, door.z);
+		g.enter('mill-race');
+		const off = g.entities.damageables.add({ ...g.heir, id: 'mill-race:a', team: 'enemy', kind: 'enemy', subkind: 'rusher', roomId: 'mill-race', health: 1 });
+		g.run(0.1);
+		fall(g, 'mill-race');
+		off();
+		nextLife(g);
+		g.kingdom.save();
+		expect(caught(run(['willow-gate', 'ferry-landing'], { storage }))).toBe(false);
+		expect(caught(run(['willow-gate', 'ferry-landing', 'drowned-orchard'], { storage })), 'with a third room of their own').toBe(true);
+	});
+
+	it('are not counted to the next heir where this one dies in the bridge foot itself', () => {
+		const storage = new MemoryStorage();
+		const g = run(WAY.slice(0, 3), { storage });
+		expect(caught(g)).toBe(true);
+		g.run(SURPRISE.dread + SURPRISE.warning + 0.2);
+		expect(g.log.at(-1)).toBe('wave 2');
+		fall(g, 'bridge-foot');
+		nextLife(g);
+		g.kingdom.save();
+		expect(caught(run(['willow-gate', 'ferry-landing'], { storage }))).toBe(false);
+		expect(caught(run(['willow-gate', 'ferry-landing', 'drowned-orchard'], { storage })), 'with a third room of their own').toBe(true);
+	});
+
+	it('let an heir go for good who comes in with less than two hearts: healed there, back again or after a reload', () => {
+		const storage = new MemoryStorage();
+		const g = run(WAY, { storage, before: (h) => void (h.heir.health = 1) });
+		expect(caught(g)).toBe(false);
+		g.heir.health = 3;
+		g.run(1);
+		expect(g.log, 'healed in the room').toEqual([]);
+		g.bus.emit('room:exited', { roomId: 'bridge-foot' });
+		g.enter('bridge-foot');
+		expect(caught(g), 'back again').toBe(false);
+		expect(caught(run([], { storage })), 'after a reload').toBe(false);
+		const next = run(WAY.slice(0, 3), { storage, before: (h) => (h.kingdom.update((k) => void k.generation++), nextLife(h)) });
+		expect(caught(next), 'the next heir').toBe(true);
+	});
+
+	it('are not let off for the next heir by one who falls in the bridge foot before the doors shut', () => {
+		const storage = new MemoryStorage();
+		const g = run(WAY, { storage });
+		g.run(0.1);
+		fall(g, 'bridge-foot');
+		nextLife(g);
+		g.kingdom.save();
+		expect(caught(run(WAY.slice(0, 3), { storage }))).toBe(true);
+	});
+
+	it('let anyone go whose family has met Old Tollan', () => {
+		const met = { met: [1], fought: 0, spared: 0, slain: 0, paid: 0, gifted: false, lastOutcome: null, disposition: 'hostile' as const };
+		expect(caught(run(WAY, { before: (g) => g.kingdom.update((k) => void (k.guardians.troll = met)) }))).toBe(false);
+	});
+});

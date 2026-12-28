@@ -6,6 +6,7 @@ import type { HeirGift } from '@core/kingdom';
 import type { HeirLook } from '@core/types';
 import { type AnimationAction, type BufferGeometry, Group, LoopOnce, LoopRepeat, Mesh, type MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { Ghosts } from './ghosts';
+import { HiddenHeir } from './hidden';
 
 /** Body half-height plus radius: the collider's centre sits this high above the feet. */
 export const BODY_CENTRE = 0.85;
@@ -15,7 +16,7 @@ const STEP = 1 / 30;
 /** Longer than any mark stays up once its pause ends. */
 const OVER_TIME = 0.4;
 /**
- * How far the second drawing of the heir comes towards the camera while a guardian in front is faded, in depth
+ * How far the second drawing of the heir comes towards the camera over what felled them, in depth
  * steps: about 6 m from the game camera, past the top of a raised club. Only the depth moves, so nothing shifts on screen.
  */
 const LIFT_UNITS = -60000;
@@ -156,8 +157,9 @@ export class HeirVisual {
 	/** The heir's own mesh a second time, drawn after the marks. Shares its geometry, bones and flash. */
 	private over: SkinnedMesh | null = null;
 	private overLeft = 0;
-	/** A faded guardian stands in front (camera/): the heir is drawn over it, whole, for as long as it does. */
+	/** A guardian may stand in front (camera/): the heir's outline shows through it where it does. */
 	behindFigure = false;
+	private hidden: HiddenHeir | null = null;
 	private ghostsLeft = 0;
 	private lines = 0;
 	/** Drawn far too small to see on the first frame, so the first swing doesn't wait for a shader. */
@@ -252,6 +254,7 @@ export class HeirVisual {
 		this.over.userData.noCutaway = true;
 		this.over.visible = false;
 		model.mesh.add(this.over);
+		this.hidden = new HiddenHeir(model.mesh, model.height);
 		this.drawOver();
 		this.idle = model.mixer.clipAction(model.clips.idle).play();
 		this.walk = model.mixer.clipAction(model.clips.walk).play();
@@ -551,7 +554,7 @@ export class HeirVisual {
 		this.drawSwing(dt, frozen);
 		this.overLeft = Math.max(0, this.overLeft - dt);
 		// A fallen heir is never lost under what felled them.
-		const lifted = this.behindFigure || this.dead;
+		const lifted = this.dead;
 		const over = lifted || this.overLeft > 0;
 		if (this.over) {
 			this.over.visible = over;
@@ -561,6 +564,7 @@ export class HeirVisual {
 			Object.assign(this.over.material, lift);
 		}
 		if (this.shieldOver) this.shieldOver.visible = over;
+		this.hidden?.show(this.behindFigure && !this.dead && !this.seated);
 		this.flashLeft = Math.max(0, this.flashLeft - dt);
 		this.material?.emissive.setScalar(this.flashLeft > 0 ? 0.9 : 0);
 
@@ -638,6 +642,8 @@ export class HeirVisual {
 		(this.over?.material as MeshStandardMaterial | undefined)?.dispose();
 		this.over?.removeFromParent();
 		this.over = null;
+		this.hidden?.dispose();
+		this.hidden = null;
 		this.model.dispose();
 		this.model = null;
 		this.shots = null;

@@ -80,8 +80,22 @@ describe('story system', () => {
 		s.started();
 		const [line] = s.of('bark:show');
 		expect(line?.text).toContain('well yard');
+		expect(line).toMatchObject({ spare: expect.stringMatching(/^The well yard .*changed\.$/) });
 		expect(line?.text).not.toContain('Some places');
 		expect(line?.text).not.toMatch(/\{\w+\}/);
+	});
+
+	it('tells what the card can spare: what has changed (#800)', () => {
+		const storage = new MemoryStorage();
+		const save = { ...threeGenerations(), kingdomId: 'test' };
+		for (const r of Object.values(save.rooms)) r.changedInGeneration = Math.min(r.changedInGeneration, 2);
+		save.rooms['thorn-maze'] = { stateId: 'burnt', changedInGeneration: 3, visited: false, cleared: [], scuffs: [] };
+		storage.setItem('ana:kingdom:test', JSON.stringify(save));
+		const s = setup(storage);
+		s.started();
+		const [line] = s.of('bark:show') as { text: string; spare?: string }[];
+		expect(line?.spare).toBe('Somewhere no heir has been, something has changed.');
+		expect(line?.text.endsWith(` ${line.spare}`)).toBe(true);
 	});
 
 	it('says nothing about changes when nothing changed at this handoff', () => {
@@ -364,6 +378,26 @@ describe('village witnesses', () => {
 			s.bus.emit('fx:sound', { cue: 'troll-grunt', position: at });
 			expect(ids(s)).toEqual(['troll.fight', 'troll.fight']);
 		});
+	});
+
+	it('Tollan calls after an heir who ran by him, once, and to nobody who settled with him (#801)', () => {
+		const crossed = (outcome: 'paid' | 'spared' | null, change: { from?: string; broken?: boolean } = {}) => {
+			const s = setup();
+			s.kingdom.update((k) => {
+				k.guardians.troll = { met: [1], fought: 0, spared: 0, slain: 0, paid: 0, gifted: false, lastOutcome: outcome, disposition: outcome === 'spared' ? 'friendly' : 'wary', deeds: outcome ? [{ generation: 1, heirName: 'Aldric', outcome }] : [] };
+				if (change.broken) k.seals['river-seal'] = { broken: true, generation: 1, heirName: 'Aldric', outcome: 'paid' };
+			});
+			for (let i = 0; i < 3; i++) s.bus.emit('room:entered', { roomId: 'river-seal', stateId: 'base', fromRoomId: change.from ?? 'ruined-bridge', doorId: 'south', spawn: { x: 0, y: 0, z: 0 } });
+			return s.of('bark:show').filter((b) => b.id.startsWith('troll.past'));
+		};
+		const called = crossed(null);
+		expect(called).toHaveLength(1);
+		expect(called[0]).toMatchObject({ speaker: 'Old Tollan', position: null });
+		expect(crossed('paid')).toEqual([]);
+		expect(crossed('spared')).toEqual([]);
+		expect(crossed(null, { broken: true })).toEqual([]);
+		// By the ford nobody passes him.
+		expect(crossed(null, { from: 'old-ford' })).toEqual([]);
 	});
 
 	it('says a topical line once a generation, then falls back to small talk', () => {

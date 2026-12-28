@@ -1,7 +1,7 @@
 import type { HeirLook } from '@core/types';
 import { type BufferAttribute, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { bodyFor, LOOK_PARAMS } from './body';
+import { bodyFor, bright, FAMILY, HAIR_APART, LOOK_PARAMS } from './body';
 import { buildHeir } from './build';
 import { CLIP_NAMES } from './clips';
 import { atAge, lookFor } from './look';
@@ -33,6 +33,66 @@ describe('lookFor', () => {
 	});
 });
 
+describe('the family likeness (#800)', () => {
+	const near = (a: number, b: number) => Math.abs(a - b) <= 0.081;
+
+	it('gives every heir the hair colour or the nose of the one before, and features of their own', () => {
+		let [kept, own] = [0, 0];
+		for (let seed = 1; seed <= 20; seed++) {
+			for (let g = 2; g <= 8; g++) {
+				const [parent, heir] = [lookFor(seed, g - 1, 'adult').params, lookFor(seed, g, 'adult').params];
+				expect(near(parent.hairTone!, heir.hairTone!) || near(parent.nose!, heir.nose!), `seed ${seed}, heir ${g}`).toBe(true);
+				for (const key of ['nose', 'hairTone', 'jaw', 'oval', 'brow', 'gaze'] as const) {
+					if (near(parent[key]!, heir[key]!)) kept++;
+					else own++;
+				}
+			}
+		}
+		expect(kept / (kept + own)).toBeGreaterThan(0.4);
+		expect(own / (kept + own)).toBeGreaterThan(0.3);
+	});
+
+	it('makes no two of a family alike', () => {
+		for (let seed = 1; seed <= 20; seed++) {
+			const faces = Array.from({ length: 9 }, (_, i) => JSON.stringify(bodyFor(lookFor(seed, i + 1, 'adult')).face));
+			expect(new Set(faces).size).toBe(9);
+		}
+	});
+
+	it('gives no young or grown heir the hair of the last two of their age', () => {
+		for (let seed = 1; seed <= 20; seed++) {
+			for (const [first, age] of [[1, 'young'], [2, 'adult']] as const) {
+				const hair = Array.from({ length: 8 }, (_, i) => bodyFor(lookFor(seed, first + i * 3, age)).hair);
+				hair.forEach((style, i) => expect(hair.slice(Math.max(0, i - 2), i), `seed ${seed}, ${age}`).not.toContain(style));
+			}
+		}
+	});
+
+	it('gives no heir the tunic of the one before at the same age, nor hair as bright as their skin', () => {
+		for (let seed = 1; seed <= 20; seed++) {
+			for (const age of ['young', 'adult', 'old'] as const) {
+				const colours = Array.from({ length: 12 }, (_, i) => bodyFor(lookFor(seed, i + 1, age)).colors);
+				colours.forEach((c, i) => {
+					expect(Math.abs(bright(c.hair) - bright(c.skin)), `seed ${seed}, ${age} ${i + 1}`).toBeGreaterThanOrEqual(HAIR_APART);
+					expect(c.tunic).not.toBe(colours[i - 3]?.tunic);
+				});
+			}
+		}
+	});
+
+	it('keeps an heir saved before it as they were', () => {
+		const saved = { height: 0.3, build: 0.7, hairTone: 0.2, skinTone: 0.6, tunicShade: 0.4, hairStyle: 0.8, beard: 0.7 };
+		const body = bodyFor({ seed: 4, age: 'adult', params: saved });
+		expect(body).toMatchObject({ hair: 'crop', beard: 'full', face: { wide: 1, tall: 1, taper: 0.2, nose: 1, broad: 1, droop: 0, slant: 0, heavy: 1, eyes: 1, iris: FAMILY.eyes } });
+		expect(body.legLen).toBeCloseTo(0.8 * (0.96 + 0.08 * 0.3), 6);
+		expect(body.girth).toBeCloseTo(1.1 * (0.92 + 0.16 * 0.7), 6);
+	});
+
+	it('answers at once for a save with a broken generation', () => {
+		expect(lookFor(1, 1e9, 'old').age).toBe('old');
+	});
+});
+
 describe('bodyFor', () => {
 	it('defaults params an older save lacks', () => {
 		const bare: HeirLook = { seed: 1, age: 'adult', params: {} };
@@ -50,7 +110,6 @@ describe('bodyFor', () => {
 		expect(young.cape).toBeLessThan(adult.cape);
 		expect([young.gait, adult.gait, old.gait]).toEqual(['bouncy', 'steady', 'heavy']);
 		expect(young.beard).toBe('none');
-		expect(old.hair).toBe('ring');
 	});
 });
 
@@ -76,18 +135,23 @@ describe('buildHeir', () => {
 
 	it('stays inside the triangle budget in every hair and beard style', () => {
 		const styles = new Set<string>();
+		const steps = [0, 0.1, 0.25, 0.35, 0.5, 0.6, 0.7, 0.9, 1];
 		for (const age of ['young', 'adult', 'old'] as const) {
-			for (const hairStyle of [0, 1]) {
-				for (const beard of [0, 0.5, 1]) {
-					const heir = buildHeir({ seed: 3, age, params: { hairStyle, beard } });
-					styles.add(`${heir.body.hair}/${heir.body.beard}`);
-					expect(heir.triangles).toBeGreaterThan(4000);
-					expect(heir.triangles).toBeLessThan(8000);
+			for (const cut of [undefined, ...steps]) {
+				for (const beard of steps) {
+					const look: HeirLook = { seed: 3, age, params: { hairStyle: beard, beard, ...(cut !== undefined && { cut }) } };
+					const { hair, beard: whiskers } = bodyFor(look);
+					if (styles.has(`${age}/${hair}/${whiskers}`)) continue;
+					styles.add(`${age}/${hair}/${whiskers}`);
+					const heir = buildHeir(look);
+					expect(heir.triangles, `${age} ${hair}/${whiskers}`).toBeGreaterThan(4000);
+					expect(heir.triangles, `${age} ${hair}/${whiskers}`).toBeLessThan(8000);
 					heir.dispose();
 				}
 			}
 		}
-		expect(styles.size).toBe(9);
+		// Five heads of hair for the young, five by four beards for the grown, three by four for the old.
+		expect(styles.size).toBe(5 + 20 + 12);
 	});
 
 	it('builds the same mesh from the same look', () => {

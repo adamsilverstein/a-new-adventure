@@ -11,7 +11,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, steadyCap, cardFits, TURN_FITS, capId, NEWS_SECONDS, thinLeft, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, CLUB_HINT_BLOWS, wantsClubHint, wantsDeflectHint, type ArmourLessons, type ClubLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
+import { actionCap, capBeside, steadyCap, cardFits, CARD_FITS, capId, NEWS_SECONDS, thinLeft, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, CLUB_HINT_BLOWS, wantsClubHint, wantsDeflectHint, type ArmourLessons, type ClubLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect, showsPrompt } from './model';
 import { doorstepStage, isPlaceLine, type DoorstepStage } from './doorstep';
 import { isDoorstep, isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
@@ -186,7 +186,7 @@ export function createHudSystem(): GameSystem {
 	let controlsTaught = false;
 	let castTaught = false;
 	/** The chronicle line for the coming card. story/ sends it just before generation:started reaches us. */
-	let pendingChronicle: string | null = null;
+	let pendingChronicle: { text: string; spare: string } | null = null;
 	let cardSeconds = CARD_SECONDS;
 	/** A spell:cast answered the Cast press now being handled; without one, magic/ refused it. */
 	let castAnswered = false;
@@ -565,8 +565,13 @@ export function createHudSystem(): GameSystem {
 		}
 	}
 
-	function showChronicle(text: string | null): void {
-		chronicleEl.textContent = text ?? '';
+	/** `spare`, the end of the line, goes on the smallest phones (hud.css). */
+	function showChronicle(line: { text: string; spare: string } | null): void {
+		const { text, spare } = line ?? { text: '', spare: '' };
+		const rest = document.createElement('span');
+		rest.className = 'hud-chronicle-spare';
+		rest.textContent = spare;
+		chronicleEl.replaceChildren(text.slice(0, text.length - spare.length), rest);
 		chronicleEl.hidden = !text;
 	}
 
@@ -581,23 +586,26 @@ export function createHudSystem(): GameSystem {
 	}
 
 	/**
-	 * The chronicle line is the story, so it stays whole: where the card hasn't the height for the river's mark too, the
-	 * picture goes and its name stays, and then the name goes, for a screen reader only. By the room there is, measured
-	 * when something on the card changes. Offsets, not rects: the parts rise into place.
+	 * The chronicle line is the story and the button is the way on, so both stay whole: on a card too tall for the screen
+	 * the rest gives way, as `CARD_FITS` says. By the room there is, measured when something on the card changes. Offsets,
+	 * not rects or the scroll height: the parts rise into place.
 	 */
-	function fitTurn(): void {
-		if (turnEl.hidden || veil.hidden) return;
-		const parts = [card, turnEl, chronicleEl, continueBtn].filter((e) => e.offsetHeight > 0);
-		const sig = [veil.offsetWidth, veil.offsetHeight, veil.dataset.mode, document.documentElement.dataset.setpiece, chronicleEl.textContent, continueBtn.hidden, getComputedStyle(veil).fontSize, ...parts.filter((e) => e !== turnEl).map((e) => e.offsetHeight)].join('|');
-		if (sig === fitted) return;
-		for (const fit of TURN_FITS) {
-			turnEl.dataset.fit = fit;
-			if (fit === 'heard') break;
+	function fitCard(): void {
+		if (veil.hidden) return;
+		const parts = [card, turnEl, chronicleEl, continueBtn];
+		const shown = () => parts.filter((e) => e.offsetHeight > 0);
+		const sign = () => [veil.offsetWidth, veil.offsetHeight, veil.dataset.mode, document.documentElement.dataset.setpiece, chronicleEl.textContent, continueBtn.hidden, turnEl.hidden, getComputedStyle(veil).fontSize, ...shown().map((e) => e.offsetHeight)].join('|');
+		if (sign() === fitted) return;
+		for (const { room, turn } of CARD_FITS) {
+			if (room) veil.dataset.room = room;
+			else delete veil.dataset.room;
+			turnEl.dataset.fit = turn;
 			const ring = 0.45 * parseFloat(getComputedStyle(continueBtn).fontSize);
-			const boxes = parts.map((e) => ({ top: e.offsetTop - (e === continueBtn ? ring : 0), bottom: e.offsetTop + e.offsetHeight + (e === continueBtn ? ring : 0) }));
-			if (cardFits(boxes, veil.offsetHeight)) break;
+			const boxes = shown().filter((e) => e !== turnEl || turn !== 'heard').map((e) => ({ top: e.offsetTop - (e === continueBtn ? ring : 0), bottom: e.offsetTop + e.offsetHeight + (e === continueBtn ? ring : 0) }));
+			const pad = getComputedStyle(veil);
+			if (cardFits(boxes, parseFloat(pad.paddingBlockStart), veil.offsetHeight - parseFloat(pad.paddingBlockEnd))) break;
 		}
-		fitted = sig;
+		fitted = sign();
 	}
 
 	function showCard(generation: number, heir: string): void {
@@ -787,7 +795,7 @@ export function createHudSystem(): GameSystem {
 			interactEl.dataset.waits = String(!!waiting);
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
-			const say = t('hud.interact', { key: capName(cap, action), verb: line.toLowerCase() });
+			const say = 'statement' in target && target.statement ? line : t('hud.interact', { key: capName(cap, action), verb: line.toLowerCase() });
 			announce(waiting ? t('hud.announce.waits', { verb: line }) : short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		// The line for screen readers has gone out either way.
@@ -989,6 +997,7 @@ export function createHudSystem(): GameSystem {
 		if (laterLine && now === 'line' && !barks.speaking) {
 			barks.show(laterLine.text, null, null, laterLine.durationMs, laterLine.id);
 			announce(laterLine.text);
+			ctx.bus.emit('bark:held', { id: laterLine.id, waits: false });
 			laterLine = null;
 		}
 		stageOver ||= now === null;
@@ -1122,7 +1131,7 @@ export function createHudSystem(): GameSystem {
 				if (c.options.skipIntro) {
 					veil.hidden = true;
 					// No card to carry the chronicle: show it as a caption instead.
-					if (pendingChronicle) barks.show(pendingChronicle, null, null, CHRONICLE_CARD_SECONDS * 1000);
+					if (pendingChronicle) barks.show(pendingChronicle.text, null, null, CHRONICLE_CARD_SECONDS * 1000);
 					pendingChronicle = null;
 					c.bus.emit('intro:finished', { generation });
 					// Next frame, not inside generation/'s own emit.
@@ -1217,12 +1226,14 @@ export function createHudSystem(): GameSystem {
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
-			c.bus.on('bark:show', ({ id, text, speaker, position, durationMs, channel, bothInSight }) => {
+			c.bus.on('bark:show', ({ id, text, speaker, position, durationMs, channel, bothInSight, spare = '' }) => {
 				if (channel === 'chronicle') {
-					if (cardTime >= 0 || veil.dataset.mode === 'prompt') showChronicle(text);
-					else pendingChronicle = text;
+					const line = { text, spare: text.endsWith(spare) ? spare : '' };
+					if (cardTime >= 0 || veil.dataset.mode === 'prompt') showChronicle(line);
+					else pendingChronicle = line;
 				} else if (isPlaceLine(id) && ['chest', 'letter'].includes(readStage() ?? '')) {
 					laterLine = { id, text, durationMs };
+					c.bus.emit('bark:held', { id, waits: true });
 					return;
 				} else {
 					// Whoever the heir turns to has the floor: the letter is in the Family tab.
@@ -1504,7 +1515,7 @@ export function createHudSystem(): GameSystem {
 			drawBank();
 			drawGeneration();
 			drawInteract(realDt);
-			fitTurn();
+			fitCard();
 			drawSpellKey();
 			drawCaptions();
 			drawTeach(realDt);

@@ -1,6 +1,10 @@
 import { deriveState } from '../derive';
 import type { BlockDef, RoomDef, RoomStateDef } from '../types';
 
+/** Where the path enters and leaves the ring, degrees. */
+const SOUTH = 90;
+const NORTH = 270;
+
 /**
  * The forest shrine: one stackable item each generation.
  *
@@ -40,7 +44,7 @@ const overgrown = deriveState(base, {
 	tell: { kind: 'overgrown', label: 'tell.overgrown' },
 	deeds: ['visited', 'time'],
 	removeBlocks: ring().map((b) => b.id!),
-	addBlocks: ring('giant-cap', 1.1, 1.2),
+	addBlocks: ring('giant-cap', 1.1, 1.2, [SOUTH]),
 });
 
 /** The ring burned: ash where the giant caps stood, and the nook's bramble gone. */
@@ -49,7 +53,7 @@ const scorched = deriveState(overgrown, {
 	tell: { kind: 'scorched', label: 'tell.scorched' },
 	from: ['overgrown'],
 	deeds: ['fought', 'died'],
-	removeBlocks: ring('giant-cap').map((b) => b.id!),
+	removeBlocks: ring('giant-cap', 1.1, 1.2, [SOUTH]).map((b) => b.id!),
 	removeProps: ['nook-bramble'],
 	addBlocks: ring('ash-cap', 0.5, 0.15),
 	addProps: [{ id: 'ash-pot', kind: 'pot', x: -2.5, z: 4.5, loot: 3 }],
@@ -70,13 +74,14 @@ export const mushroomRing: RoomDef = {
 };
 
 /**
- * Eleven mushroom caps round the shrine, every 30 degrees but south. The base caps are low
- * enough to see over and far enough apart to walk between; giant ones close the gaps.
+ * Mushroom caps round the shrine, every 30 degrees but on the path, which runs through from
+ * south to north. The base caps are low enough to see over and far enough apart to walk
+ * between; giant ones close the gaps, the north one too.
  */
-function ring(tag = 'cap', size = 0.7, h = 0.5): BlockDef[] {
+function ring(tag = 'cap', size = 0.7, h = 0.5, open = [SOUTH, NORTH]): BlockDef[] {
 	const caps: BlockDef[] = [];
 	for (let deg = 0; deg < 360; deg += 30) {
-		if (deg === 90) continue;
+		if (open.includes(deg)) continue;
 		const a = (deg * Math.PI) / 180;
 		caps.push({ id: `${tag}-${deg}`, kind: 'rubble', x: Math.round(Math.cos(a) * 3.5 * 100) / 100, z: Math.round((-1 + Math.sin(a) * 3.5) * 100) / 100, w: size, d: size, h });
 	}

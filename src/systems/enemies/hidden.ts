@@ -1,53 +1,10 @@
-import { ATMOSPHERE, SCREEN_GLSL } from '@art/look/atmosphere';
-import { type BufferGeometry, Color, CustomBlending, GreaterDepth, Group, Mesh, ShaderMaterial, type Sphere } from 'three';
+import { THROUGH_ORDER, throughMaterial } from '@art/through';
+import { type BufferGeometry, Group, Mesh, type ShaderMaterial } from 'three';
 
 /** Height of the keelback with its boat on, and how wide it stands: what can hide a smaller enemy. */
 const BOAT = { height: 2.3, halfWidth: 1.5 } as const;
-/** After the boat and all else solid, and before the heir, who draws at 1 (player/): it shows through the boat, never through them. */
-const HIDDEN_ORDER = 0.5;
 /** How far in front of its middle the shape's depth lies, as a share of its radius: past its own near side, short of a boat against it. */
 const FRONT = 0.75;
-
-/**
- * Draws a shape only where something stands in front of it, all at one depth: just in front of the
- * enemy, so its own body never counts. It writes that depth, so each pixel is drawn once and the
- * outline, drawn second, is left with the rim the body didn't cover.
- */
-function throughMaterial(colour: number, opacity: number, { center, radius }: Sphere): ShaderMaterial {
-	return new ShaderMaterial({
-		uniforms: { colour: { value: new Color(colour) }, opacity: { value: opacity }, centre: { value: center }, front: { value: radius * FRONT }, atmPost: ATMOSPHERE.atmPost, atmScreen: ATMOSPHERE.atmScreen },
-		vertexShader: `
-			uniform vec3 centre;
-			uniform float front;
-			flat varying float depth;
-			void main() {
-				gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-				vec4 middle = modelViewMatrix * vec4(centre, 1.0);
-				middle.z += front * length(modelViewMatrix[1].xyz);
-				vec4 plane = projectionMatrix * middle;
-				depth = plane.z / plane.w * 0.5 + 0.5;
-			}`,
-		fragmentShader: `
-			uniform vec3 colour;
-			uniform float opacity;
-			uniform float atmPost;
-			uniform float atmScreen;
-			${SCREEN_GLSL}
-			flat varying float depth;
-			void main() {
-				// Exact, or rounding would let some pixels draw twice.
-				gl_FragDepth = depth;
-				// The painted light (#573) blends in linear colour, where the same share would let much more of a pale boat through.
-				gl_FragColor = vec4(colour, mix(opacity, 1.0 - pow(1.0 - opacity, 2.2), atmPost));
-				#include <colorspace_fragment>
-				if (atmScreen > 0.5) gl_FragColor.rgb = atmSrgb(gl_FragColor.rgb);
-			}`,
-		// Blended, but sorted with the solid things: `transparent` would put it after the heir.
-		blending: CustomBlending,
-		depthFunc: GreaterDepth,
-		toneMapped: false,
-	});
-}
 
 interface Look {
 	fill: ShaderMaterial;
@@ -68,8 +25,9 @@ function looksFor(outline: BufferGeometry): Looks {
 	let made = looks.get(outline);
 	if (!made) {
 		outline.computeBoundingSphere();
-		const at = outline.boundingSphere!;
-		const look = (colour: number, fill: number, rim = colour): Look => ({ fill: throughMaterial(colour, fill, at), rim: throughMaterial(rim, 1, at) });
+		const { center, radius } = outline.boundingSphere!;
+		const through = (colour: number, opacity: number) => throughMaterial(colour, opacity, center, radius * FRONT);
+		const look = (colour: number, fill: number, rim = colour): Look => ({ fill: through(colour, fill), rim: through(rim, 1) });
 		looks.set(outline, (made = { cool: look(0x7fd8ff, 0.12), red: look(0xff2a1a, 0.5), pale: look(0xffb98a, 0.6, 0xfff0d0) }));
 	}
 	return made;
@@ -90,8 +48,8 @@ export function hiddenShape(model: { body: BufferGeometry; outline: BufferGeomet
 	group.visible = false;
 	const fill = new Mesh(model.body, cool.fill);
 	const rim = new Mesh(model.outline, cool.rim);
-	fill.renderOrder = HIDDEN_ORDER;
-	rim.renderOrder = HIDDEN_ORDER + 0.1;
+	fill.renderOrder = THROUGH_ORDER;
+	rim.renderOrder = THROUGH_ORDER + 0.1;
 	for (const m of [fill, rim]) m.userData.noCutaway = true;
 	group.add(fill, rim);
 	return {

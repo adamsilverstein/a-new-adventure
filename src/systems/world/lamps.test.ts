@@ -36,6 +36,21 @@ describe('room lights (#573)', () => {
 		expect(lightRoom(camp, camp.states.scorched!).glows).toHaveLength(0);
 	});
 
+	it('leaves the fire ring at the bridge foot dark until an heir lights it (#806)', () => {
+		const foot = ROOMS['bridge-foot']!;
+		for (const state of Object.values(foot.states)) {
+			const flames = (fires?: Set<string>) => {
+				let n = 0;
+				const { group, glows } = lightRoom(foot, state, undefined, 0, fires);
+				group.traverse((o) => void (o.name === 'campfire-flame' && n++));
+				return { n, glows: glows.length };
+			};
+			const cold = flames();
+			expect(cold.n).toBe(0);
+			expect(flames(new Set(['fire-ring']))).toEqual({ n: 3, glows: cold.glows + 1 });
+		}
+	});
+
 	it('lights the windows by the river until fire or flood drives people out', () => {
 		const toll = ROOMS['toll-house']!;
 		const built = () => {

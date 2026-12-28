@@ -1,6 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { PlayerHandle } from '@core/entities';
 import { prefersReducedMotion } from '@core/motion';
+import { bodyClear, clearNow } from '@core/in-the-clear';
 import type { Vec2 } from '@core/types';
 import { type Group, Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
@@ -13,6 +14,7 @@ import { type Foe, frameDuel, holdHeir } from './duel';
 import { clampToRoom, groundHalfExtents, lensClear, RIG } from './framing';
 import { KneelView, type Look, pullAt } from './kneel';
 import { FOLLOW_RATE, Lead } from './lead';
+import { Lean } from './lean';
 import { Viewing } from './view';
 
 /** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
@@ -84,6 +86,7 @@ export function createCameraSystem(): GameSystem {
 	let pull = 0;
 	let cinematic: Cinematic | null = null;
 	const viewing = new Viewing();
+	const lean = new Lean();
 	/** Where the camera would be with no cinematic running. */
 	let follow = gamePose(focus);
 	const lookAt = new Vector3();
@@ -129,7 +132,19 @@ export function createCameraSystem(): GameSystem {
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));
 		const against = opponent();
 		pull = against && beheld.length ? pullAt(Math.hypot(framed[0]!.x - player.position.x, framed[0]!.z - player.position.z)) : 0;
-		if (!against) return desired.set(x, RIG.distance, z);
+		if (!against) {
+			// The heir and whoever is about to land, all clear of the HUD: at a room's edge the picture stops short of that.
+			const { watch } = ctx.entities;
+			const seen = watch && (prefersReducedMotion() ? watch.land : [...watch.land, ...watch.also]);
+			const struck = lean.moving(seen) && ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.windingUp?.());
+			const aside = lean.follow(seen && [player.position, ...seen], () => {
+				const sees = clearNow(ctx.camera, ctx.overlay);
+				// The picture may still be on its way to where it rests. Moving it one way is moving everything the other.
+				const [dx, dz] = [shown.x - x, shown.z - z];
+				return (p, by) => bodyClear(sees, p.x + dx - by.x, p.z + dz - by.z);
+			}, realDt, struck);
+			return desired.set(x + aside.x, RIG.distance, z + aside.z);
+		}
 		const view = frameDuel({ x, z }, player.position, against, RIG, ctx.camera.aspect, clear.now);
 		desired.set(view.x, view.distance, view.z);
 		if (pull === 0) {
@@ -162,6 +177,7 @@ export function createCameraSystem(): GameSystem {
 				beheld = [];
 				snap = true;
 				viewing.clear();
+				lean.clear();
 			});
 			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => void (foeId = disposition === 'friendly' ? null : `${roomId}:${guardianId}`));
 			c.bus.on('guardian:yielded', ({ guardianId, position, facing: f = { x: 0, y: 0, z: 1 } }) => {

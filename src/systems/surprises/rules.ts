@@ -28,6 +28,8 @@ export const SURPRISE = {
 	hush: 0.3,
 	warning: 0.5,
 	between: 1,
+	/** Seconds after a wave leaps for which the picture holds everyone in it. */
+	landing: 2,
 	/** Seconds left alone after a chest, a shrine or a gift, to read what it was. */
 	reading: 7,
 	/** The doors open after this long whatever happens, so nothing can lock an heir in: real seconds, at any game speed, while the game isn't paused. */

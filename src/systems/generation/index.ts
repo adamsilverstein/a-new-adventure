@@ -621,10 +621,6 @@ export function createGenerationSystem(): GameSystem {
 				astray = false;
 				startRun();
 			}
-			if (holdsAt !== null && ctx.time.elapsed >= holdsAt && ctx.entities.currentRoomId) {
-				holdsAt = null;
-				ctx.kingdom.tries = 0;
-			}
 			if (saveNextStep) {
 				saveNextStep = false;
 				ctx.kingdom.save();
@@ -639,6 +635,11 @@ export function createGenerationSystem(): GameSystem {
 			stashes.update(!home.staying && !home.telling && handoffAt === null && awaitingContinue === null && (ctx.entities.player?.controllable ?? false));
 		},
 		frame(_alpha, realDt) {
+			// Here and not in update(), so a room where some system fails at every step never counts as holding.
+			if (holdsAt !== null && ctx.time.elapsed >= holdsAt && ctx.entities.currentRoomId) {
+				holdsAt = null;
+				ctx.kingdom.tries = 0;
+			}
 			stashes.frame(realDt);
 			home.frame(realDt);
 		},

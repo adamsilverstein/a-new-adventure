@@ -34,6 +34,7 @@ function setup(storage = new MemoryStorage(), { title = false, resume = false } 
 			time.elapsed += DT;
 			system.update?.(DT);
 		}
+		system.frame?.(0, DT);
 	};
 	const of = <K extends keyof GameEvents>(type: K) => log.filter((e) => e.type === type).map((e) => e.payload as GameEvents[K]);
 	const deeds = () => debug.snapshot().deeds as Record<string, RoomDeeds | undefined>;

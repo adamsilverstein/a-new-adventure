@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, nearDoorway, nearestOnSegment, spanRect, subtractRects, WALL_CORNER_INSET, wallPieceRect, wallSpans, WALL_THICKNESS } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, nearDoorway, nearestOnSegment, spanRect, stopAtDoor, subtractRects, WALL_CORNER_INSET, wallPieceRect, wallSpans, WALL_THICKNESS } from './geometry';
 import { ROOMS, type RoomDef } from './rooms';
 
 const area = (rects: { w: number; d: number }[]) => rects.reduce((sum, r) => sum + r.w * r.d, 0);
@@ -48,6 +48,29 @@ describe('doors', () => {
 		// Pressed against the jamb, half on the light.
 		expect(inDoorway(room, west, { x: -9.6, z: 1.15 })).toBe(true);
 		expect(inDoorway(room, west, { x: -9.6, z: 1.3 })).toBe(false);
+	});
+
+	it('stop an heir a blow is carrying, from in front or along the wall, and leave every other step alone', () => {
+		for (const side of ['north', 'south', 'east', 'west'] as const) {
+			const d = { ...west, side, offset: 1 };
+			const p = doorPosition(room, d);
+			const across = side === 'north' || side === 'south';
+			const sign = side === 'north' || side === 'west' ? 1 : -1;
+			const at = (depth: number, along: number) => (across ? { x: p.x + along, z: p.z + depth * sign } : { x: p.x + depth * sign, z: p.z + along });
+			const stops = (from: { x: number; z: number }, to: { x: number; z: number }) => inDoorway(room, d, stopAtDoor(room, d, from, to));
+			expect(inDoorway(room, d, at(0.4, 0.2)), side).toBe(true);
+			expect(stops(at(1.5, 0), at(0.4, 0.2)), `${side}, in front`).toBe(false);
+			for (const beside of [-1.6, 1.6]) expect(stops(at(0.5, beside), at(0.4, beside / 2)), `${side}, along the wall`).toBe(false);
+			// The last of an earlier throw has left them nearer: this one stops them where that did.
+			expect(stopAtDoor(room, d, at(1.02, 0), at(0.9, 0)), side).toEqual(stopAtDoor(room, d, at(1.5, 0), at(0.9, 0)));
+			expect(stops(at(0.5, 1.25), at(0.5, 1.1)), `${side}, hard by the opening`).toBe(false);
+			expect(stopAtDoor(room, d, at(3, 0), at(1.5, 0.2)), side).toEqual(at(1.5, 0.2));
+			expect(stopAtDoor(room, d, at(0.5, 2), at(0.4, 1.5)), side).toEqual(at(0.4, 1.5));
+			// Already in the doorway of a door that won't take them: no further out, and free to come back in.
+			const held = stopAtDoor(room, d, at(0.6, 0), at(-0.3, 0));
+			expect(Math.hypot(held.x - at(0.6, 0).x, held.z - at(0.6, 0).z), side).toBeCloseTo(0);
+			expect(stopAtDoor(room, d, at(0.6, 0), at(0.9, 0)), side).toEqual(at(0.9, 0));
+		}
 	});
 
 	it('reach a door from a swing or a press in front of it (#209)', () => {

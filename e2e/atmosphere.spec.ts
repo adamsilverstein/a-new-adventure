@@ -36,7 +36,7 @@ const frames = (page: Page, n = 2) =>
 type Air = { mood: { saturation: number; mist: number }; time: number; still: boolean };
 const air = (page: Page) => page.evaluate(() => (window.__game as unknown as { air: unknown }).air) as Promise<Air>;
 
-/** The heir's middle on screen, as its average red, green and blue. */
+/** The heir's pixels on screen, by where they are: red, green and blue. */
 const heir = async (page: Page) => {
 	const at = await page.evaluate(() => {
 		const { camera } = window.__game!.ctx as unknown as { camera: Camera };
@@ -72,16 +72,13 @@ const heir = async (page: Page) => {
 				}),
 			);
 			const isHeir = (i: number) => [0, 1, 2].reduce((d, c) => d + Math.abs((a![i + c] ?? 0) - (b![i + c] ?? 0)), 0) > 30;
-			const sum = [0, 0, 0];
-			let n = 0;
+			const pixels: Record<number, number[]> = {};
 			for (let i = 0; i < a!.length; i += 4) {
 				// Not their edge, where a pixel is half ground.
 				if (![0, -4, 4, -width * 4, width * 4].every((d) => isHeir(i + d))) continue;
-				n++;
-				for (const c of [0, 1, 2]) sum[c]! += a![i + c]!;
+				pixels[i] = [a![i]!, a![i + 1]!, a![i + 2]!];
 			}
-			if (n < 20) throw new Error(`only ${n} pixels of the heir`);
-			return sum.map((c) => c / n);
+			return pixels;
 		},
 		[clip.width, there.toString('base64'), gone.toString('base64')] as const,
 	);
@@ -121,16 +118,67 @@ async function expectDrawn(page: Page, errors: string[]): Promise<void> {
 	expect((await picture(page)).spread).toBeGreaterThan(40);
 }
 
-// The village is in the next test, which starts there and takes every step anyway.
-for (const room of ['old-shrine', 'ruined-bridge']) {
-	test(`the painted light draws in ${room} at every quality step, without a shader error`, async ({ page }) => {
+/** What there is to build: every shader the renderer has now, by its key. */
+const shaders = (page: Page) => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string; cacheKey: string }[] } } }).renderer.info.programs.map((p) => ({ name: p.name, key: p.cacheKey })));
+
+/** At every quality step, with a picture at the last. */
+async function everyStep(page: Page, errors: string[]): Promise<void> {
+	for (const level of [0, 2, 4, 5]) {
+		await page.evaluate((l) => window.__game!.do('setQuality', l), level);
+		await frames(page);
+	}
+	await expectDrawn(page, errors);
+}
+
+// The village is in a test further on, which starts there and takes every step anyway.
+test('the painted light draws in ruined-bridge at every quality step, without a shader error', async ({ page }) => {
+	const errors = complaints(page);
+	await bootGame(page, 'air-ruined-bridge', 'air=1&room=ruined-bridge');
+	await everyStep(page, errors);
+});
+
+test('the painted light draws in old-shrine at every quality step; darkening it and a wave through its grass build no shader, and both end at the door', async ({ page }) => {
+	// Two tests' work from one start.
+	test.slow();
+	const errors = complaints(page);
+	await bootGame(page, 'air-old-shrine', 'air=1&room=old-shrine');
+	await everyStep(page, errors);
+
+	// Nobody here to knock the heir out through a door while the frames are slow. The painted light at its cheapest step:
+	// they all share their shaders (the village's test), and drawn in software the best one takes over a second a frame.
+	await page.evaluate(() => {
+		window.__game!.do('clearEnemies');
+		window.__game!.do('setQuality', 4);
+	});
+	await expect.poll(async () => (await shaders(page)).map((p) => p.name), { timeout: 60_000 }).toContain('art:grass');
+	await frames(page, 3);
+	const known = new Set((await shaders(page)).map((p) => p.key));
+	const own = await picture(page);
+	await page.evaluate(() => {
+		window.__game!.do('dimAir', 1, 0.1);
+		window.__game!.do('waveGrass', { x: 0, z: 0 }, 4, 1);
+	});
+	const dim = () => page.evaluate(() => (window.__game as unknown as { air: { dim: number } }).air.dim);
+	await expect.poll(dim, { timeout: 30_000 }).toBe(1);
+	await frames(page);
+	expect((await picture(page)).mean).toBeLessThan(own.mean * 0.95);
+	// One that is gone again, a bolt's say, holds nothing up.
+	expect((await shaders(page)).filter((p) => !known.has(p.key))).toEqual([]);
+	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('old-shrine');
+	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+	expect(await dim()).toBe(0);
+	expect(errors).toEqual([]);
+});
+
+for (const room of ['reed-shallows', 'mossy-bridge']) {
+	// Without `air=1`, as a machine without a GPU draws it, and CI is one: the water's own shader has to do without the painted light's.
+	test(`the water in ${room} draws without the painted light`, async ({ page }) => {
 		const errors = complaints(page);
-		await bootGame(page, `air-${room}`, `air=1&room=${room}`);
-		for (const level of [0, 2, 4, 5]) {
-			await page.evaluate((l) => window.__game!.do('setQuality', l), level);
-			await frames(page);
-		}
-		await expectDrawn(page, errors);
+		await bootGame(page, `no-air-${room}`, `room=${room}`);
+		const programs = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string }[] } } }).renderer.info.programs.map((p) => p.name));
+		await expect.poll(programs, { timeout: 60_000 }).toContain('art:water');
+		await frames(page, 3);
+		expect(errors).toEqual([]);
 	});
 }
 
@@ -156,28 +204,6 @@ test('the painted light draws in the village at every quality step, and stepping
 		await frames(page);
 	}
 	expect(await built()).toBe(before);
-	expect(errors).toEqual([]);
-});
-
-test('darkening a room and a wave through its grass build no shader, and both end at the door', async ({ page }) => {
-	const errors = complaints(page);
-	await bootGame(page, 'air-dim', 'air=1&quality=0&room=guardian-glade');
-	const programs = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string }[] } } }).renderer.info.programs.map((p) => p.name));
-	await expect.poll(programs, { timeout: 60_000 }).toContain('art:grass');
-	await frames(page, 3);
-	const before = (await programs()).length;
-	const own = await picture(page);
-	const dim = () => page.evaluate(() => (window.__game as unknown as { air: { dim: number } }).air.dim);
-	await page.evaluate(() => {
-		window.__game!.do('dimAir', 1, 0.1);
-		window.__game!.do('waveGrass', { x: 0, z: 0 }, 4, 1);
-	});
-	await expect.poll(dim).toBe(1);
-	await frames(page);
-	expect((await picture(page)).mean).toBeLessThan(own.mean * 0.95);
-	expect((await programs()).length).toBe(before);
-	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
-	expect(await dim()).toBe(0);
 	expect(errors).toEqual([]);
 });
 
@@ -257,7 +283,7 @@ test("the last quality step keeps the heir's own colours in a dull place", async
 		const real = window.requestAnimationFrame.bind(window);
 		window.requestAnimationFrame = (cb) => real(() => cb(0));
 	});
-	const seen: number[][] = [];
+	const shots: Record<number, number[]>[] = [];
 	// CI has no GPU, so the second is the plain light on its own.
 	for (const [at, air] of [['heir-last', 'air=1&'], ['heir-plain', '']] as const) {
 		await bootGame(page, at, `${air}quality=4&room=reed-shallows`);
@@ -266,8 +292,12 @@ test("the last quality step keeps the heir's own colours in a dull place", async
 			window.__game!.step(120);
 		});
 		await frames(page, 3);
-		seen.push(await heir(page));
+		shots.push(await heir(page));
 	}
+	// The same pixels of both: how many of them differ from the ground depends on the ground's colour.
+	const both = Object.keys(shots[0]!).map(Number).filter((i) => shots[1]![i]);
+	expect(both.length).toBeGreaterThanOrEqual(20);
+	const seen = shots.map((shot) => [0, 1, 2].map((c) => both.reduce((sum, i) => sum + shot[i]![c]!, 0) / both.length));
 	// Nearly the same colours, and up to a third brighter: the room's own tone makes the ground dimmer (#668). Washed out, blue would run away from red.
 	const by = seen[0]!.map((c, i) => c / seen[1]![i]!);
 	for (const k of by) {
@@ -281,15 +311,20 @@ test('the air holds still when reduced motion is turned on during play, and the 
 	const errors = complaints(page);
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await bootGame(page, 'air-motion', 'air=1&quality=4');
+	// Frames, not seconds: the first ones build every shader, which takes a busy machine longer than a poll waits.
+	await frames(page, 3);
 	const { time: start, mood: home } = await air(page);
-	await expect.poll(async () => (await air(page)).time).toBeGreaterThan(start);
+	await frames(page, 3);
+	expect((await air(page)).time).toBeGreaterThan(start);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await expect.poll(async () => (await air(page)).still).toBe(true);
+	await frames(page);
+	expect((await air(page)).still).toBe(true);
 	const held = (await air(page)).time;
 	await frames(page, 5);
 	expect((await air(page)).time).toBe(held);
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
-	await expect.poll(async () => (await air(page)).time).toBeGreaterThan(held);
+	await frames(page, 4);
+	expect((await air(page)).time).toBeGreaterThan(held);
 
 	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge'));
 	await expect.poll(async () => (await air(page)).mood.saturation, { timeout: 30_000 }).toBeLessThan(home.saturation - 0.15);

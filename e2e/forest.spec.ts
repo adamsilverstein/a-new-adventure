@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, smallWindow, test } from './game';
+import { bootGame, expect, noPixels, smallWindow, test } from './game';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 /** Run a snippet against the live game. `g` is window.__game with ctx loosely typed. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

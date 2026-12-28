@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, gotoGame, smallWindow, test, type GameHook } from './game';
+import { bootGame, expect, gotoGame, noPixels, smallWindow, test, type GameHook } from './game';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 type Look = { seed: number; age: string; params: Record<string, number> };
 type HeirHook = GameHook & {

@@ -5,8 +5,9 @@ import { ROOMS } from '../world/rooms';
 import type { Spot } from '../world/rooms/danger';
 
 export const SURPRISE = {
-	/** Rooms that could hold it, walked into before it may spring, picked in this range for each heir. */
-	rooms: [1, 4],
+	/** Rooms that could hold it, walked into before it may spring, picked in this range for each heir. The first of a family learns the plain game first. */
+	rooms: [0, 1],
+	firstRooms: [1, 3],
 	/** Hearts the heir must have left: nobody close to death is ambushed. */
 	hearts: 2,
 	/** Metres from every door for it to start, so an heir who runs for one still sees the birds go up before the planks come down. */
@@ -17,6 +18,11 @@ export const SURPRISE = {
 	quiet: 0.3,
 	/** Seconds before looking again whether whoever is left in the room is out of the heir's way: it is a slow question. */
 	again: 1,
+	/** Seconds an ambush waits for clear floor round the heir. After that it takes the best places left. The doors are open all the while. */
+	patience: 6,
+	/** Seconds in the room before a runaway comes out among enemies who haven't noticed the heir, and the metres it keeps from them where it comes out and where it dives in. */
+	among: 2,
+	clear: 3,
 	dread: 1.5,
 	/** Of the dread, the part before the birds go up: the eyes have it to themselves. */
 	hush: 0.3,
@@ -67,7 +73,25 @@ export interface TravellerRecord extends Spot {
 	repaid: number | null;
 	/** An heir has read the cairn. */
 	mourned: boolean;
+	/** Where they are in the room as it was when last looked: looking takes a while. */
+	rest?: { stateId: RoomStateId; at: Spot | null };
 }
+
+/**
+ * Rooms, by state, where a runaway finds a way past the heir from hardly anywhere they may stand, at most 2 of 20 places in play at 1280x720:
+ * too little dry floor between two hedges in view.
+ */
+const TIGHT: Readonly<Record<RoomId, readonly RoomStateId[]>> = {
+	'mossy-bridge': ['base'],
+	'ferry-landing': ['flooded'],
+	'drowned-orchard': ['base', 'overgrown'],
+	'stepping-stones': ['base', 'flooded', 'silted'],
+	'heron-island': ['base', 'overgrown', 'flooded'],
+	weir: ['base', 'collapsed'],
+	'bridge-foot': ['base', 'garden', 'cairn'],
+};
+
+export const isTight = (roomId: RoomId, stateId: RoomStateId): boolean => TIGHT[roomId]?.includes(stateId) ?? false;
 
 /** Whether the doors of a room may slam: out in the wild, with nobody living there, no guardian, no tank and nothing being taught. */
 export function mayAmbush(roomId: RoomId, stateId: RoomStateId): boolean {
@@ -82,7 +106,8 @@ export function mayAmbush(roomId: RoomId, stateId: RoomStateId): boolean {
 
 /** How many such rooms this heir walks into before it may spring. */
 export function roomsBefore(seed: number, generation: number): number {
-	return new Rng(seed).fork(`surprise:${generation}`).int(SURPRISE.rooms[0], SURPRISE.rooms[1]);
+	const [least, most] = generation > 1 ? SURPRISE.rooms : SURPRISE.firstRooms;
+	return new Rng(seed).fork(`surprise:${generation}`).int(least, most);
 }
 
 /** How often each kind comes, by weight. */

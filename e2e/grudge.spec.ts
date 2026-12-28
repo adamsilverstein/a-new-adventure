@@ -125,3 +125,24 @@ test('an ambusher that fells an heir where none of its kind lives waits there it
 	expect(after.cape?.from).toBe(name);
 	expect(after.again).toEqual([]);
 });
+
+test('for a killer across the water, one the next heir can walk up to has the cape, and the letter names it (#725)', async ({ page }) => {
+	await bootGame(page, 'far-grudge');
+	const got = await page.evaluate(() => {
+		const g = window.__game as unknown as GrudgeHook;
+		g.ctx.time.speed = 0;
+		g.do('enterRoom', 'weir');
+		g.step(50);
+		g.ctx.entities.damageables.get('player')!.health = 0;
+		g.ctx.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId: 'weir', sourceId: 'weir:pond-caster#1' });
+		for (let i = 0; i < 600 && g.ctx.kingdom.get().generation === 1; i++) g.step(1);
+		g.do('continueRun');
+		const { grudge, inheritedChest } = g.ctx.kingdom.get();
+		g.do('enterRoom', 'weir');
+		g.step(50);
+		return { name: grudge!.name, note: inheritedChest.note.short, thieves: g.enemies.filter((e) => e.thief).map((e) => e.id) };
+	});
+	expect(got.thieves).toHaveLength(1);
+	expect(got.thieves[0]).not.toMatch(/pond-caster|islet-caster/);
+	expect(got.note).toContain(`${got.name} got me`);
+});

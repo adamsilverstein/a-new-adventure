@@ -88,25 +88,32 @@ describe('air (#573)', () => {
 			return scene;
 		};
 
-		it('goes down to the ruined bridge and no darker, and comes back', () => {
+		it('goes dark over the time given, and comes back', () => {
 			const scene = sceneWithLights();
-			enter(scene, bridge);
-			const darkest = light();
 			enter(scene);
 			const own = light();
 			dimAir(2);
 			play(scene, 0.5);
 			expect(light()).toBeLessThan(own);
-			expect(light()).toBeGreaterThan(darkest);
 			const half = light();
 			play(scene, 0.6);
 			expect(airDim()).toBe(1);
 			expect(light()).toBeLessThan(half);
-			expect(light()).toBeGreaterThanOrEqual(darkest);
+			expect(light()).toBeGreaterThan(own * 0.4);
 			dimAir(0, 0.5);
 			play(scene, 0.6);
 			expect(airMood()).toEqual(moodFor('forest', 0.5));
 			expect(stepAir(scene, 0.016)).toBe(false);
+		});
+
+		it('takes the light out of the darkest room there is, and its lane of light', () => {
+			const scene = sceneWithLights();
+			enter(scene, bridge);
+			const own = { light: light(), lane: airMood().laneStrength };
+			dimAir(1, 0);
+			play(scene, 0.1);
+			expect(light()).toBeLessThan(own.light * 0.9);
+			expect(airMood().laneStrength).toBeLessThan(own.lane * 0.5);
 		});
 
 		it('holds in a pause and slows with the game', () => {

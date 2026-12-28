@@ -1,4 +1,4 @@
-import { Box3, Group, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Mesh, type Object3D, Raycaster, Vector3, type MeshStandardMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { findCoplanar } from '../coplanar';
 import { kit } from './index';
@@ -75,15 +75,29 @@ describe('things to break', () => {
 
 describe('chests', () => {
 	it.each([false, true])('is hollow under its lid (family: %s)', (family) => {
-		const { group, lid } = kit.chest({ family });
+		const { group, lid, open } = kit.chest({ family });
 		const h = family ? 0.6 : 0.5;
 		expect(lid.position.toArray()).toEqual([0, h, family ? -0.425 : -0.35]);
 		expect(under(group, 0, 0.05)).toBeGreaterThan(h);
-		lid.rotation.x = -1.9;
+		open(1);
+		expect(lid.rotation.x).toBeCloseTo(-1.9);
 		// Open, the floor and what lies on it show, well below the rim.
 		for (const x of [-0.3, 0, 0.3]) expect(under(group, x, 0.1)).toBeLessThan(h - 0.15);
 		expect(fighting(group)).toEqual([]);
 		expect(triangles(group)).toBeLessThan(3000);
+	});
+
+	it('draws the lining of a plain lid only while it shows, with a faint warmth of its own (#708)', () => {
+		const { lid, open } = kit.chest();
+		const lining = lid.getObjectByName('kit:chest:lining') as Mesh;
+		expect(lining.visible).toBe(false);
+		open(1);
+		expect(lining.visible).toBe(true);
+		const { emissive, emissiveIntensity } = lining.material as MeshStandardMaterial;
+		expect(emissive.r).toBeGreaterThan(emissive.b * 5);
+		expect(emissiveIntensity).toBeLessThan(0.5);
+		open(0);
+		expect(lining.visible).toBe(false);
 	});
 
 	it('makes the family chest the richer one', () => {

@@ -23,12 +23,12 @@ const base: RoomStateDef = {
 		{ id: 'tree-ne', kind: 'tree', x: 6, z: -5.8, w: 1.4, d: 1.4 },
 		{ id: 'tree-e', kind: 'tree', x: 6.2, z: 2.2, w: 1.2, d: 1.2 },
 	],
-	// Two on the low stones at the bridge's end, two on the low stones before the seal.
+	// Two on the low stones at the bridge's end, two on the low stones before the seal. They are this room's strong light, and turned down: all four at full strength hide the heir in their own colours.
 	lamps: [
-		{ x: -2, y: 0.3, z: 4 },
-		{ x: 2, y: 0.3, z: 4, facing: Math.PI },
-		{ x: -2, y: 0.3, z: 1.2 },
-		{ x: 2, y: 0.3, z: 1.2, facing: Math.PI },
+		{ x: -2, y: 0.3, z: 4, strength: 1.1 },
+		{ x: 2, y: 0.3, z: 4, facing: Math.PI, strength: 1.1 },
+		{ x: -2, y: 0.3, z: 1.2, strength: 1.1 },
+		{ x: 2, y: 0.3, z: 1.2, facing: Math.PI, strength: 1.1 },
 	],
 	// The seal's id is its key in guardian/'s SEAL_KEEPERS: the troll keeps it.
 	props: [
@@ -68,8 +68,8 @@ const flooded = deriveState(base, {
 	from: ['base', 'overgrown'],
 	removeBlocks: ['aisle-w1', 'aisle-e1'],
 	lamps: [
-		{ x: -2, y: 0.3, z: 1.2 },
-		{ x: 2, y: 0.3, z: 1.2, facing: Math.PI },
+		{ x: -2, y: 0.3, z: 1.2, strength: 1.1 },
+		{ x: 2, y: 0.3, z: 1.2, facing: Math.PI, strength: 1.1 },
 	],
 	addBlocks: [
 		{ id: 'flood-channel', kind: 'gap', x: 0, z: 4.6, w: 16, d: 1.2 },

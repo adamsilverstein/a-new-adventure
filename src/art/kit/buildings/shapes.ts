@@ -6,6 +6,18 @@ import { lumpy, type PartOptions, type Parts, shape } from '../parts';
 export type V3 = [number, number, number];
 
 /** A piece's one merged mesh in a named group, as every kit piece returns. */
+/** A window's glass on the front of a building, in its own space: where a lamp inside shows. */
+export interface Pane {
+	x: number;
+	y: number;
+	/** Just in front of the glass, behind its bars. */
+	z: number;
+	w: number;
+	h: number;
+	/** Which way it faces, radians from +z. Default 0. */
+	yaw?: number;
+}
+
 export function wrap(name: string, p: Parts, material?: Material): Group {
 	const g = new Group();
 	g.name = name;

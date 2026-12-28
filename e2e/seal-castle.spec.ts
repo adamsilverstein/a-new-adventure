@@ -47,8 +47,8 @@ test('an older save lights a lantern for each heir known to have come, and the l
 });
 
 test('the castle takes the colour of the air on every visit, under reduced motion too', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await bootGame(page, 'seal-castle-air');
-	await game(page, (g) => void g.do('setSettings', { reducedMotion: 'on' }));
 	const colours = () =>
 		game(page, (g) => {
 			g.step(5);

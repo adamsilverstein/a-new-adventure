@@ -505,6 +505,21 @@ describe('a surprise due where the family met one like it', () => {
 		expect(armed([{ event: 'traveller', roomId: 'weir' }, { event: 'ambush', roomId: ring }, { event: 'runaway', roomId: ring }])).toBe(null);
 	});
 
+	it('is another kind where the traveller has nowhere to sit, or sat a short while ago', () => {
+		const comes = (roomId: string, recent: SurprisesSlice['recent']) => {
+			const g = setup();
+			g.kingdom.update((s) => void (s.generation = 9));
+			g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 3, done: false, last: recent![0]!, recent, met: { ambush: 8, traveller: 1, runaway: 8 } }));
+			g.enter(roomId);
+			g.run(1);
+			const { armed: at, ambush, last } = g.debug.snapshot().surprise as { armed: string | null; ambush: object | null; last: { event: string; roomId: string } };
+			return at || ambush ? 'other' : last.roomId === roomId ? last.event : null;
+		};
+		expect(comes(ring, [{ event: 'runaway', roomId: 'weir' }])).toBe('traveller');
+		expect(comes('weir', [{ event: 'runaway', roomId: ring }]), 'nothing to lean on').toBe('other');
+		expect(comes(ring, [{ event: 'runaway', roomId: 'weir' }, { event: 'traveller', roomId: ring }])).toBe('other');
+	});
+
 	it('is a traveller, late in the life of an heir nothing else can come to, even after another one', () => {
 		for (const [rooms, health, comes] of [[SURPRISE.late - 1, 1, null], [SURPRISE.late, 1, 'traveller'], [SURPRISE.late, 3, 'traveller']] as const) {
 			const g = setup();

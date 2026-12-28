@@ -370,12 +370,13 @@ export function createSurprisesSystem(): GameSystem {
 				const owed = !!s.traveller?.helped && s.traveller.repaid === null;
 				const next = pickSurprise(save.seed, save.generation, s.last?.event ?? null, s.met, owed);
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
-				if (next === 'traveller') return fresh(next, roomId) ? traveller.seek(roomId, stateId) : undefined;
 				const due = next === 'runaway' ? next : 'ambush';
 				const other = otherOf(due);
 				// The other one, where the family met this one here a short while ago; with neither, the next room.
 				const hunt = () => (fresh(due, roomId) ? arm(roomId, due) : fresh(other, roomId) ? arm(roomId, other) : undefined);
 				const suits = (what: typeof due) => fresh(what, roomId) && (what === 'ambush' ? fit() : !isTight(roomId, stateId));
+				// Where there is no place for the traveller to sit, or one sat here a short while ago, one of the others.
+				if (next === 'traveller') return fresh(next, roomId) ? traveller.seek(roomId, stateId, { none: hunt }) : hunt();
 				// Too hurt for an ambush, say, and one can hardly run here: somebody by the way asks for neither. So they do of one who has met nothing all this way. Never for the family's first heir.
 				const sits = save.generation > 1 && !owed && (late() ? !isRepeat(s, 'traveller', roomId, true) : fresh('traveller', roomId));
 				if (!sits || (!late() && (suits(due) || suits(other)))) return hunt();

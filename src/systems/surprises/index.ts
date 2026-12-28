@@ -2,9 +2,8 @@ import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
-import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, leaving, stayedSpot, type Ambusher } from '../world/rooms';
+import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, leaving, type Ambusher } from '../world/rooms';
 import { SURPRISE, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
-import { seatFor } from './seat';
 import { createStage, type Stage } from './stage';
 import { RUNAWAY_STRINGS, createRunaway } from './runaway';
 import { TRAVELLER_STRINGS, createTraveller } from './traveller';
@@ -271,13 +270,8 @@ export function createSurprisesSystem(): GameSystem {
 				const stead = next === 'ambush' && save.generation > 1 && !fit() && !owed && (last === 'runaway' || (last !== 'traveller' && isTight(roomId, stateId)));
 				if (stead) next = 'traveller';
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
-				if (next === 'traveller') {
-					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry, stayedSpot(ROOMS[roomId]!, stateId, save, save.seed));
-					// Nothing to lean on here: they are in the next room that has something. In an ambush's stead, a runaway may still find a way across.
-					if (!seat) return stead && last !== 'runaway' ? arm(roomId, 'ambush') : undefined;
-					traveller.meet(roomId, seat);
-					return traveller.enter(roomId, stateId);
-				}
+				// In an ambush's stead, and with nothing here for them to lean on, a runaway may still find a way across.
+				if (next === 'traveller') return traveller.seek(roomId, stateId, { none: () => void (stead && last !== 'runaway' && arm(roomId, 'ambush')) });
 				arm(roomId, next === 'runaway' ? 'runaway' : 'ambush');
 			});
 			c.bus.on('kingdom:reset', () => {
@@ -319,10 +313,7 @@ export function createSurprisesSystem(): GameSystem {
 			/** Sit a traveller down in this room now, for specs. */
 			c.debug.action('seatTraveller', (() => {
 				const roomId = c.entities.currentRoomId;
-				const seat = roomId && ROOMS[roomId] && seatFor(ROOMS[roomId], stateOf(roomId), c.kingdom.get().seed, dry);
-				if (!roomId || !seat) return;
-				traveller.meet(roomId, seat);
-				traveller.enter(roomId, stateOf(roomId));
+				if (roomId) traveller.seek(roomId, stateOf(roomId), { now: true });
 			}) as never);
 			/** Arm it in this room now, for specs. */
 			c.debug.action('armSurprise', ((what: 'ambush' | 'runaway' = 'ambush') => {

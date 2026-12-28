@@ -92,6 +92,31 @@ export function inDoorway(def: RoomDef, door: DoorDef, pos: { x: number; z: numb
 	return depth < DOOR_TRIGGER_DEPTH && depth > -2 && Math.abs(along) < doorWidth(door) / 2 + DOOR_TRIGGER_SLACK;
 }
 
+/** How far short of a door's trigger a thrown heir stops, so the last of the throw doesn't creep into it. */
+const THROW_STOP = 0.1;
+
+/**
+ * Where a step ends for an heir a blow is carrying: outside the door's trigger, whether they come
+ * from in front or along the wall. One who already stands in it goes no further out.
+ */
+export function stopAtDoor(def: RoomDef, door: DoorDef, from: { x: number; z: number }, to: { x: number; z: number }): { x: number; z: number } {
+	const p = doorPosition(def, door);
+	const n = inward(door.side);
+	const across = isNorthSouth(door.side);
+	const local = (v: { x: number; z: number }) => ({ depth: (v.x - p.x) * n.x + (v.z - p.z) * n.z, along: across ? v.x - p.x : v.z - p.z });
+	const deep = DOOR_TRIGGER_DEPTH + THROW_STOP;
+	const wide = doorWidth(door) / 2 + DOOR_TRIGGER_SLACK + THROW_STOP;
+	const a = local(from);
+	const b = local(to);
+	if (b.depth >= deep || Math.abs(b.along) >= wide) return to;
+	let { depth, along } = b;
+	// All the way back to `deep` and `wide`, or each new throw would creep a little nearer.
+	if (inDoorway(def, door, from)) depth = Math.max(depth, a.depth);
+	else if (a.depth >= DOOR_TRIGGER_DEPTH) depth = deep;
+	else along = Math.sign(a.along) * wide;
+	return across ? { x: p.x + along, z: p.z + depth * n.z } : { x: p.x + depth * n.x, z: p.z + along };
+}
+
 /** True when `pos` is within `reach` of a door's opening, from inside the room and in line with it: a swing there hits the door, not the wall beside it. */
 export function nearDoorway(def: RoomDef, door: DoorDef, pos: { x: number; z: number }, reach: number): boolean {
 	const p = doorPosition(def, door);

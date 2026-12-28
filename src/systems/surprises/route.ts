@@ -6,6 +6,7 @@ import { byDoor, hedgeBy } from '../world/rooms/ambush';
 import { floorSpots, type Spot } from '../world/rooms/danger';
 import { behindProp } from '../world/rooms/footprints';
 import { isTight } from './rules';
+import { atOnce, type Steps } from './steps';
 
 /** Where a runaway goes, in metres: how far off it breaks out, how near it passes the heir, how long its run is, and how long it needs to be seen for 2.5 seconds at its 5.8 m/s, how near the hedge a run may begin and end, how far from the near side of the room it ends, and from water; then how many of each to try. */
 const RUN = { from: [4, 8], pass: [1.8, 4.5], best: 2.4, length: [9, 24], seen: 14.5, hedge: 1.6, near: 4, dry: 0.7, starts: 16, ends: 40 } as const;
@@ -106,7 +107,7 @@ export const lengthOf = (path: readonly Spot[]) => path.slice(1).reduce((sum, p,
  * into another, both on dry ground. Only over floor the heir can walk to. Null where no such way exists from here.
  * It is a long search for one frame, so it stops for breath on the way, and after each start it tries.
  */
-export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true, dry: Dry = () => true): Generator<undefined, Route | null> {
+export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true, dry: Dry = () => true): Steps<Route | null> {
 	const state = room.states[stateId] ?? room.states.base;
 	const spots = floorSpots(room, state, heir);
 	yield;
@@ -148,10 +149,4 @@ export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, se
 }
 
 /** The same search, all at once. */
-export function runawayRoute(...from: Parameters<typeof searchRoute>): Route | null {
-	const search = searchRoute(...from);
-	for (;;) {
-		const { done, value } = search.next();
-		if (done) return value;
-	}
-}
+export const runawayRoute = (...from: Parameters<typeof searchRoute>): Route | null => atOnce(searchRoute(...from));

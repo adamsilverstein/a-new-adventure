@@ -55,6 +55,14 @@ describe('the shot', () => {
 		expect(set).toMatchObject({ mist: 0, halo: 0, title: 0, clear: 0 });
 	});
 
+	it('has the fawn look into the camera under its name, on the side the camera stands, and at the heir again after it', () => {
+		const { title, end } = ENTRANCE_BEATS.fawn;
+		const from = entranceShot(entranceFor('fawn', memory({}), 1, false)!, { x: 0, z: 0 }).path!.at(-1)!.yawDeg!;
+		for (const ms of [title, end]) expect(entranceAt('fawn', ms).pose.turn * Math.sign(from)).toBeGreaterThan(0.3);
+		expect(entranceAt('fawn', 0).pose.turn).toBe(0);
+		expect(entranceAt('fawn', end + 1000).pose.turn).toBe(0);
+	});
+
 	it('brings the troll out of the water and down on its spot at the strike', () => {
 		expect(entranceAt('troll', 0).pose.offset.y).toBeLessThan(-3);
 		expect(entranceAt('troll', ENTRANCE_BEATS.troll.strike).pose.offset.y).toBeCloseTo(0);

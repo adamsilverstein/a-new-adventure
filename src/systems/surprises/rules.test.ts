@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { STAYED_ID, isAdded } from '@core/danger';
 import type { Grudge } from '@core/kingdom';
 import type { RoomStateId } from '@core/types';
-import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, SPAWN_CLEARANCE, ambushWave, arrival, bodiesOf, fitsAmbush, spawnsIn, stayedSpot, thiefSpawn } from '../world/rooms';
+import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, SPAWN_CLEARANCE, ambushWave, arrival, bodiesOf, canReach, fitsAmbush, spawnsIn, stayedSpot, thiefSpawn } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
 import { SURPRISE, isTight, mayAmbush, pickSurprise, roomsBefore } from './rules';
 import { restFor, seatFor } from './seat';
@@ -94,8 +94,9 @@ describe('an ambusher that fells an heir (#715)', () => {
 			const own = spawnsIn(room, s, danger, seed);
 			const spawns = spawnsIn(room, s, danger, seed, { grudge, systems: {} });
 			const at = `${room.id}/${s} ${kind} ${danger}`;
-			expect(thiefSpawn(grudge, spawns), at).not.toBeNull();
-			if (own.some((o) => o.kind === kind)) expect(spawns, at).toEqual(own);
+			const reach = canReach(room, s);
+			expect(thiefSpawn(grudge, spawns, reach), at).toSatisfy(reach);
+			if (own.some((o) => o.kind === kind && reach(o))) expect(spawns, at).toEqual(own);
 			else {
 				stayed++;
 				expect(spawns.slice(0, -1), at).toEqual(own);

@@ -482,14 +482,17 @@ describe('a guardian that falls after the heir (#659)', () => {
 		expect(s.kingdom.get().inheritedChest.note!.short).not.toContain('Bramblejaw');
 	});
 
-	it('still names the ambusher that felled this heir, who stays with the cape and coins (#715)', () => {
+	it.each([
+		['who stays with the cape and coins (#715)', 'sunken-path', 'danger-stayed'],
+		['and leaves both with the rusher that lives there (#725)', 'mushroom-ring', 'ring-rusher-1'],
+	])('still names the ambusher that felled this heir, %s', (_, roomId, spawnId) => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });
-		s.bus.emit('room:entered', { roomId: 'sunken-path', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
-		const id = 'sunken-path:danger-wave-1-1';
+		s.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		const id = `${roomId}:danger-wave-1-1`;
 		s.entities.damageables.add({ id, kind: 'enemy', subkind: 'weak-rusher' } as never);
 		s.run.pouch = 7;
-		s.bus.emit('player:died', { ...died('sunken-path'), sourceId: id });
+		s.bus.emit('player:died', { ...died(roomId), sourceId: id });
 		// As loot/ does on the same event.
 		s.kingdom.update((k) => void (k.grudge!.relicId = 'relic-1'));
 		s.run.pouch = 0;
@@ -499,7 +502,7 @@ describe('a guardian that falls after the heir (#659)', () => {
 		slayStag(s);
 		s.step(HANDOFF_DELAY_S);
 		const { grudge, inheritedChest, history } = s.kingdom.get();
-		expect(grudge).toMatchObject({ name, kind: 'rusher', roomId: 'sunken-path', spawnId: 'danger-stayed', generation: 1, relicId: 'relic-1' });
+		expect(grudge).toMatchObject({ name, kind: 'rusher', roomId, spawnId, generation: 1, relicId: 'relic-1' });
 		expect(inheritedChest.note!.short).toContain(name);
 		expect(first).toContain(name);
 		expect(history[0]!.letter).toContain(name);

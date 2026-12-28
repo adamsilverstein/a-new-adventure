@@ -1,5 +1,5 @@
 import { applyLighting } from '@art/lighting';
-import { airDim, airMood, airStill, airTime, dimAir, enterAir, relight, stepDim } from '@art/look/air';
+import { airDim, airMood, airRains, airStill, airTime, dimAir, enterAir, relight, stepDim } from '@art/look/air';
 import { waveGrass } from '@art/kit/living/wave';
 import { Clippings } from '@art/kit/living/clippings';
 import { floorPlan, groundInput } from './floor-plan';
@@ -677,7 +677,7 @@ export function createWorldSystem(): GameSystem {
 			}
 
 			// Synchronous, so a spec can read the new room straight after: a river room entered before the kit lands builds without it.
-			c.debug.expose('air', () => ({ mood: airMood(), time: airTime(), still: airStill(), dim: airDim() }));
+			c.debug.expose('air', () => ({ mood: airMood(), time: airTime(), still: airStill(), rains: airRains(), hour: hourOf(ctx), dim: airDim() }));
 			c.debug.action('dimAir', dimAir as never);
 			c.debug.action('waveGrass', waveGrass as never);
 			c.debug.action('enterRoom', ((id: string, door?: string) => enterRoom(id, door ?? null)) as never);

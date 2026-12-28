@@ -491,7 +491,7 @@ describe('a surprise due where the family met one like it', () => {
 	const armed = (recent: SurprisesSlice['recent'], met = { ambush: 1, traveller: 8, runaway: 8 }) => {
 		const g = setup();
 		g.kingdom.update((s) => void (s.generation = 9));
-		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: recent![0]!, recent, met }));
+		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 3, done: false, last: recent![0]!, recent, met }));
 		g.enter('mushroom-ring');
 		const { armed: roomId, kind } = g.debug.snapshot().surprise as { armed: string | null; kind: string };
 		return roomId && kind;
@@ -505,6 +505,19 @@ describe('a surprise due where the family met one like it', () => {
 		expect(armed([{ event: 'traveller', roomId: 'weir' }, { event: 'ambush', roomId: ring }, { event: 'runaway', roomId: ring }])).toBe(null);
 	});
 
+	it('is a traveller, late in the life of an heir nothing else can come to, even after another one', () => {
+		for (const [rooms, health, comes] of [[SURPRISE.late - 1, 1, null], [SURPRISE.late, 1, 'traveller'], [SURPRISE.late, 3, 'traveller']] as const) {
+			const g = setup();
+			g.heir.health = health;
+			g.kingdom.update((s) => void (s.generation = 9));
+			const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms, done: false, last: { event: 'traveller', roomId: 'weir' }, recent: [{ event: 'traveller', roomId: 'weir' }, { event: 'runaway', roomId: ring }], met: { ambush: 1, traveller: 8, runaway: 8 } }));
+			g.entities.damageables.add({ ...g.heir, id: `${ring}:a`, team: 'enemy', kind: 'enemy', roomId: ring });
+			g.enter(ring);
+			g.run(2);
+			expect(slice.done ? slice.last : null, `${rooms} ${health}`).toEqual(comes && { event: comes, roomId: ring });
+		}
+	});
+
 	it('says something else than the last time, at the doors too', () => {
 		const g = setup();
 		const said: string[] = [];
@@ -512,7 +525,7 @@ describe('a surprise due where the family met one like it', () => {
 		g.bus.on('doors:shut', ({ shut, line }) => shut && said.push(line!));
 		for (const roomId of ['mushroom-ring', 'woodcutter-camp']) {
 			g.kingdom.update((s) => void (s.generation += 8));
-			Object.assign(g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null })), { generation: g.kingdom.get().generation, rooms: 9, done: false, last: { event: 'traveller', roomId: 'weir' }, met: { runaway: g.kingdom.get().generation, traveller: g.kingdom.get().generation } });
+			Object.assign(g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null })), { generation: g.kingdom.get().generation, rooms: 3, done: false, last: { event: 'traveller', roomId: 'weir' }, met: { runaway: g.kingdom.get().generation, traveller: g.kingdom.get().generation } });
 			g.enter(roomId);
 			g.run(SURPRISE.quiet + SURPRISE.dread + 0.2);
 		}
@@ -526,7 +539,7 @@ describe('a runaway due where it can hardly run', () => {
 		const g = setup();
 		// The runaway is overdue, whatever chance says.
 		g.kingdom.update((s) => void (s.generation = 9));
-		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: last && { event: last, roomId: 'weir' }, met: { ambush: 8, traveller: 8, runaway: 1 } }));
+		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 3, done: false, last: last && { event: last, roomId: 'weir' }, met: { ambush: 8, traveller: 8, runaway: 1 } }));
 		g.heir.health = health;
 		g.enter(roomId);
 		g.run(SURPRISE.quiet + SURPRISE.dread + 0.2);
@@ -544,7 +557,7 @@ describe('a runaway due where it can hardly run', () => {
 	it('is not what a hurt heir due an ambush is left with: somebody sits by the way', () => {
 		const g = setup();
 		g.kingdom.update((s) => void (s.generation = 9));
-		const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: null, met: { ambush: 1, traveller: 8, runaway: 8 } }));
+		const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 3, done: false, last: null, met: { ambush: 1, traveller: 8, runaway: 8 } }));
 		g.heir.health = 1;
 		g.enter('mossy-bridge');
 		g.run(0.5);
@@ -553,7 +566,7 @@ describe('a runaway due where it can hardly run', () => {
 
 	it('never seats a traveller for the family’s first heir, however hurt: their ambush stays due', () => {
 		const g = setup();
-		const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 1, rooms: 9, done: false, last: null }));
+		const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 1, rooms: 3, done: false, last: null }));
 		g.heir.health = 1;
 		// Until chance has an ambush for a first heir.
 		let seed = 1;
@@ -569,7 +582,7 @@ describe('a runaway due where it can hardly run', () => {
 		const g = setup();
 		const next = () => {
 			g.kingdom.update((s) => void (s.generation = 9));
-			Object.assign(g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: null })), { generation: 9, rooms: 9, done: false, last: null, met: { ambush: 8, traveller: 8, runaway: 1 } });
+			Object.assign(g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 3, done: false, last: null })), { generation: 9, rooms: 3, done: false, last: null, met: { ambush: 8, traveller: 8, runaway: 1 } });
 		};
 		next();
 		g.enter('mushroom-ring');

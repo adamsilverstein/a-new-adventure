@@ -8,6 +8,8 @@ export const SURPRISE = {
 	/** Rooms that could hold it, walked into before it may spring, picked in this range for each heir. The first of a family learns the plain game first. */
 	rooms: [0, 1],
 	firstRooms: [1, 3],
+	/** Past this many such rooms without one, an heir somebody is always after finds a traveller, whatever the family met last. */
+	late: 7,
 	/** Hearts the heir must have left: nobody close to death is ambushed. */
 	hearts: 2,
 	/** Metres from every door for it to start, so an heir who runs for one still sees the birds go up before the planks come down. */
@@ -139,10 +141,10 @@ export function remember(s: SurprisesSlice, event: SurpriseKind, roomId: RoomId)
 	s.done = true;
 }
 
-/** Whether the family met this kind in this room too short a while ago for it to come there again: among the last few, or the last time it came at all (#805). */
-export function isRepeat({ recent = [] }: SurprisesSlice, event: SurpriseKind, roomId: RoomId): boolean {
+/** Whether the family met this kind in this room too short a while ago for it to come there again: among the last few, or the last time it came at all (#805). That last part no longer holds `late` in a life, or a family with few places left would go without. */
+export function isRepeat({ recent = [] }: SurprisesSlice, event: SurpriseKind, roomId: RoomId, late = false): boolean {
 	const here = (m: Met) => m.event === event && m.roomId === roomId;
-	return recent.slice(0, OTHERS).some(here) || recent.find((m) => m.event === event)?.roomId === roomId;
+	return recent.slice(0, OTHERS).some(here) || (!late && recent.find((m) => m.event === event)?.roomId === roomId);
 }
 
 /** The next wording of a line, of `count`: `id` itself, then `id.2` and so on, and round again. Call `retell` once for each surprise. */

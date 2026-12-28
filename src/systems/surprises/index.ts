@@ -110,7 +110,8 @@ export function createSurprisesSystem(): GameSystem {
 	}
 
 	/** Whether the family may meet this kind here: not the one they met last, nor one that came in this room a short while ago. */
-	const fresh = (event: SurpriseKind, roomId: RoomId) => slice().last?.event !== event && !isRepeat(slice(), event, roomId);
+	const fresh = (event: SurpriseKind, roomId: RoomId) => slice().last?.event !== event && !isRepeat(slice(), event, roomId, late());
+	const late = () => slice().rooms > SURPRISE.late;
 	const otherOf = (what: typeof kind) => (what === 'ambush' ? 'runaway' : 'ambush');
 
 	function arm(roomId: RoomId, what: typeof kind): void {
@@ -330,8 +331,9 @@ export function createSurprisesSystem(): GameSystem {
 				// The other one, where the family met this one here a short while ago; with neither, the next room.
 				const hunt = () => (fresh(due, roomId) ? arm(roomId, due) : fresh(other, roomId) ? arm(roomId, other) : undefined);
 				const suits = (what: typeof due) => fresh(what, roomId) && (what === 'ambush' ? fit() : !isTight(roomId, stateId));
-				// Too hurt for an ambush, say, and one can hardly run here: somebody by the way asks for neither. Never for the family's first heir.
-				if (suits(due) || suits(other) || save.generation === 1 || owed || !fresh('traveller', roomId)) return hunt();
+				// Too hurt for an ambush, say, and one can hardly run here: somebody by the way asks for neither. So they do of one who has met nothing all this way. Never for the family's first heir.
+				const sits = save.generation > 1 && !owed && (late() ? !isRepeat(s, 'traveller', roomId, true) : fresh('traveller', roomId));
+				if (!sits || (!late() && (suits(due) || suits(other)))) return hunt();
 				traveller.seek(roomId, stateId, { none: hunt });
 			});
 			c.bus.on('kingdom:reset', () => {

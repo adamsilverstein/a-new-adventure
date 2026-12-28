@@ -257,7 +257,7 @@ describe('the wounded traveller', () => {
 		expect(seed).toBeLessThan(60);
 		const at = thief();
 		for (let i = 0; i < 12 && !g.at(); i++) {
-			Object.assign(g.slice(), { rooms: 9, done: false, traveller: null, met: { ambush: g.kingdom.get().generation, runaway: g.kingdom.get().generation, traveller: -20 } });
+			Object.assign(g.slice(), { rooms: 3, done: false, traveller: null, met: { ambush: g.kingdom.get().generation, runaway: g.kingdom.get().generation, traveller: -20 } });
 			g.enter(roomId, stateId);
 		}
 		expect(gap(g.at()!, at)).toBeGreaterThanOrEqual(3);

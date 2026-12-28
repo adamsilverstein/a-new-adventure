@@ -31,7 +31,7 @@ function armed() {
 	bus.on('surprise:warned', () => log.push('warned'));
 	bus.on('doors:shut', ({ shut }) => log.push(shut ? 'shut' : 'open'));
 	bus.on('enemy:reinforce', ({ spawns }) => log.push(`wave ${spawns.length}`));
-	kingdom.update((s) => (s.systems.surprises = { generation: s.generation, rooms: 99, done: false, last: null } satisfies SurprisesSlice as never));
+	kingdom.update((s) => (s.systems.surprises = { generation: s.generation, rooms: 3, done: false, last: null } satisfies SurprisesSlice as never));
 	entities.currentRoomId = 'mushroom-ring';
 	bus.emit('room:entered', { roomId: 'mushroom-ring', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
 	return { log, run: (seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) system.update!(1 / 60); } };

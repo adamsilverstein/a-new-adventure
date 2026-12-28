@@ -8,7 +8,7 @@ import { t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS, START_ROOM, stayedSpot } from '../world/rooms';
 import type { Spot } from '../world/rooms/danger';
-import { remember, type SurprisesSlice, type TravellerRecord } from './rules';
+import { remember, retell, wording, type SurprisesSlice, type TravellerRecord } from './rules';
 import { clearOf, searchRest, searchSeat } from './seat';
 import { atOnce, type Steps } from './steps';
 
@@ -41,6 +41,7 @@ export const TRAVELLER_STRINGS: Record<string, string> = {
 	'story.npc.traveller': 'A traveller',
 	'prompt.give-heart': 'Give 1 heart',
 	'traveller.call': 'Is somebody there? I cannot get up on my own.',
+	'traveller.call.2': 'Please, over here. My leg will not carry me.',
 	'traveller.weak': 'You are worse hurt than I am. Go on, and mind yourself.',
 	'traveller.thanks': 'Bless you. I can walk now, and I will not forget it.',
 	'traveller.purse': '{name} stopped for me when I could not stand. This is for you.',
@@ -76,7 +77,7 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 	const generation = () => ctx.kingdom.get().generation;
 
 	function say(key: string, at: Spot, height: number, durationMs: number, own = true, params: Record<string, string> = {}): void {
-		ctx.bus.emit('bark:show', { id: key, text: t(key, params), speaker: own ? t('story.npc.traveller') : null, position: { x: at.x, y: height, z: at.z }, durationMs, channel: 'bark', bothInSight: true });
+		ctx.bus.emit('bark:show', { id: key, text: t(key === 'traveller.call' ? wording(slice(), 'traveller', key, 2) : key, params), speaker: own ? t('story.npc.traveller') : null, position: { x: at.x, y: height, z: at.z }, durationMs, channel: 'bark', bothInSight: true });
 	}
 
 	function build(roomId: RoomId, kind: Here['kind'], at: Spot, facing: number): Here {
@@ -128,6 +129,7 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 	function meet(roomId: RoomId, stateId: RoomStateId, at: Spot): void {
 		const s = slice();
 		remember(s, 'traveller', roomId);
+		retell(s, 'traveller');
 		s.traveller = { generation: generation(), heir: ctx.kingdom.get().heir.name, roomId, x: at.x, z: at.z, helped: false, repaid: null, mourned: false, rest: { stateId, at: { x: at.x, z: at.z } } };
 		ctx.kingdom.save();
 		ctx.bus.emit('surprise:started', { event: 'traveller', roomId, generation: generation() });

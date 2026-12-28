@@ -223,7 +223,7 @@ describe('which surprise a life holds', () => {
 describe('what a family has met', () => {
 	const empty = (): SurprisesSlice => ({ generation: 1, rooms: 0, done: false, last: null });
 
-	it('keeps a kind out of a room it came in until three others have come', () => {
+	it('keeps a kind out of a room it came in until three others have come, and it has come somewhere else', () => {
 		const s = empty();
 		remember(s, 'ambush', 'weir');
 		expect(s).toMatchObject({ done: true, last: { event: 'ambush', roomId: 'weir' } });
@@ -235,6 +235,10 @@ describe('what a family has met', () => {
 		}
 		remember(s, 'traveller', 'mill-race');
 		expect(isRepeat(s, 'ambush', 'weir')).toBe(false);
+		const t = empty();
+		remember(t, 'ambush', 'weir');
+		for (const event of ['runaway', 'traveller', 'ebb'] as const) remember(t, event, 'mill-race');
+		expect(isRepeat(t, 'ambush', 'weir')).toBe(true);
 	});
 
 	it('counts the last one on a save from before that was kept', () => {

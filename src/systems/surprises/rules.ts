@@ -127,16 +127,21 @@ export function roomsBefore(seed: number, generation: number): number {
 
 /** Others a family meets before the same kind may come in the same room again. */
 const OTHERS = 3;
+/** How many a family remembers: more than it goes without any one kind. */
+const REMEMBERED = 8;
 
 /** This life's surprise has come. */
 export function remember(s: SurprisesSlice, event: SurpriseKind, roomId: RoomId): void {
-	s.recent = [{ event, roomId }, ...(s.recent ?? (s.last ? [s.last] : []))].slice(0, OTHERS);
+	s.recent = [{ event, roomId }, ...(s.recent ?? (s.last ? [s.last] : []))].slice(0, REMEMBERED);
 	s.last = { event, roomId };
 	s.done = true;
 }
 
-/** Whether the family met this kind in this room too short a while ago for it to come there again. */
-export const isRepeat = (s: SurprisesSlice, event: SurpriseKind, roomId: RoomId): boolean => (s.recent ?? []).some((m) => m.event === event && m.roomId === roomId);
+/** Whether the family met this kind in this room too short a while ago for it to come there again: among the last few, or the last time it came at all (#805). */
+export function isRepeat({ recent = [] }: SurprisesSlice, event: SurpriseKind, roomId: RoomId): boolean {
+	const here = (m: Met) => m.event === event && m.roomId === roomId;
+	return recent.slice(0, OTHERS).some(here) || recent.find((m) => m.event === event)?.roomId === roomId;
+}
 
 /** The next wording of a line, of `count`: `id` itself, then `id.2` and so on, and round again. Call `retell` once for each surprise. */
 export const wording = (s: SurprisesSlice, event: SurpriseKind, id: string, count: number): string => {

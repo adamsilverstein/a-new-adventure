@@ -144,6 +144,15 @@ export function createWorldSystem(): GameSystem {
 		});
 	}
 
+	/** Light the room again as it stands now, with `coins` given to the village and the cold fires in `fires` lit. */
+	function lightAgain(coins?: number, fires?: ReadonlySet<string>): void {
+		if (!room || !built || !lights) return;
+		lights.group.removeFromParent();
+		lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), built.group, coins, fires);
+		built.group.add(lights.group);
+		relight(lights.glows);
+	}
+
 	/** Show the coins given at work: the house a step at a time, its lights one after another, then the lamps. The first change comes with the first coin (#749). */
 	function mend({ amount, given, firstMs, landMs }: GameEvents['village:given']): void {
 		const before = given - amount;
@@ -154,26 +163,19 @@ export function createWorldSystem(): GameSystem {
 		const pour = (landMs - firstMs) / 1000;
 		works = [];
 		const at = (seconds: number, show: () => void) => void works.push({ at: clock + seconds, show });
-		const light = (coins: number) => {
-			if (!room || !built || !lights) return;
-			lights.group.removeFromParent();
-			lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), built.group, coins);
-			built.group.add(lights.group);
-			relight(lights.glows);
-		};
 		if (was < 3) {
 			for (let step = was + 1; step <= Math.min(house, 2); step++) at(first + (pour * (step - was - 1)) / (house - was), () => built?.mendHouse(step, 0, 'house'));
 			const lit = first + (was < 2 ? pour * 0.5 : 0);
 			if (house === 3) for (let i = 1; i <= HOUSE_LIGHTS; i++) at(lit + (i - 1) * LIGHT_GAP_S, () => built?.mendHouse(3, i, i < HOUSE_LIGHTS ? null : next));
-			at(works.length ? works[works.length - 1]!.at - clock : first, () => light(given));
+			at(works.length ? works[works.length - 1]!.at - clock : first, () => lightAgain(given));
 		} else {
 			// One post after another, the first with the first coin.
 			const price = nextProject(0)!.needs;
 			const posts = VILLAGE_PROJECTS.find(({ id }) => id === 'lamps')!.steps.map((s) => price + s).filter((s) => s > before && s <= given);
-			posts.forEach((coins, i) => at(first + (pour * i) / posts.length, () => light(coins)));
+			posts.forEach((coins, i) => at(first + (pour * i) / posts.length, () => lightAgain(coins)));
 			at(first + pour, () => {
 				// Whatever a gift just before this one had still to light comes on with the last.
-				light(given);
+				lightAgain(given);
 				built?.mendHouse(3, HOUSE_LIGHTS, next);
 			});
 		}
@@ -626,6 +628,15 @@ export function createWorldSystem(): GameSystem {
 				if (plankBreakCue(cause)) c.bus.emit('fx:sound', { cue: 'smash-log', position: { x: at.x, y: 0, z: at.z } });
 				c.bus.emit('fx:impact', { position: at, strength: 0.5, kind: 'smash' });
 				c.bus.emit('block:broken', { roomId, blockId, position: at });
+			});
+			c.bus.on('fire:light', ({ roomId, blockId, fresh }) => {
+				if (roomId !== room?.id) return;
+				lightAgain(c.kingdom.get().given, new Set([blockId]));
+				const ring = stateOf(room, c.kingdom.room(roomId).stateId).blocks.find((b) => b.id === blockId);
+				if (!fresh || !ring) return;
+				const position = { x: ring.x, y: 0.3, z: ring.z };
+				c.bus.emit('fx:puff', { position, strength: 0.6 });
+				c.bus.emit('fx:sound', { cue: 'ember-burn', position, strength: 0.7 });
 			});
 			c.bus.on('doors:ready', ({ roomId }) => {
 				if (roomId === room?.id) built?.readyDoors();

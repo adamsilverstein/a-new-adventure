@@ -121,6 +121,9 @@ export interface GameEvents {
 	/** Request: the doors of this room may be slammed later, so world/ makes the planks now, out of sight. Sent as the room is entered, where a load hides the work. */
 	'doors:ready': { roomId: RoomId };
 
+	/** Request: light a cold fire ring of the room the heir is in, until they leave it. `fresh`: it catches now, rather than having burnt since they were last here (#806). */
+	'fire:light': { roomId: RoomId; blockId: string; fresh: boolean };
+
 	// Surprises (owner: surprises/, ebb/)
 	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
 	'surprise:warned': { event: SurpriseKind; roomId: RoomId; seconds: number };

@@ -163,8 +163,8 @@ export function log({ w, d, h, seed = 1 }: Footprint): Group {
 	return piece('kit:log', p);
 }
 
-/** A ring of stones round charred logs leant together, embers under them and a small flame. */
-export function campfire({ w, d, seed = 1 }: Footprint): Group {
+/** A ring of stones round charred logs leant together, embers under them and a small flame, unless it is `cold`. */
+export function campfire({ w, d, seed = 1, cold = false }: Footprint & { cold?: boolean }): Group {
 	const p = new Parts(seed);
 	const { rng } = p;
 	const r = Math.min(w, d) / 2;
@@ -198,6 +198,7 @@ export function campfire({ w, d, seed = 1 }: Footprint): Group {
 		const s = 0.05 + rng.next() * 0.035;
 		addStone(p, hewn(rng, { w: s * 1.4, d: s, h: s, sides: 4, shoulders: 1, chips: 0 }), { color: i % 2 ? PALETTE.ember : 0x3a2018, top: i % 2 ? 0xffc060 : 0x6a3020, at: [Math.sin(a) * k, 0.04, Math.cos(a) * k] });
 	}
+	if (cold) return piece('kit:campfire', p);
 	// Tongues of flame, the tallest in the middle, pale at the heart.
 	for (const [x, z, tall, wide, bend] of [[0, 0, 0.62, 0.11, 0.06], [0.12, 0.07, 0.4, 0.075, 0.07], [-0.12, 0.05, 0.46, 0.08, -0.07], [0.02, -0.12, 0.42, 0.07, 0.05]] as const) {
 		p.add(tapered([[x, 0.05, z], [x + bend, 0.05 + tall * 0.35, z], [x - bend * 0.4, 0.05 + tall * 0.7, z], [x + bend * 0.5, 0.05 + tall, z]], wide, 0.004, 4, 5), { color: PALETTE.ember, top: 0xffe08a, tint: 0.05 });

@@ -43,7 +43,7 @@ export interface Damageable {
 	radius: number;
 	/** The ring now drawn where its blow will land, when that isn't round itself: world/ keeps the grass off it. */
 	aim?(): { x: number; z: number; r: number } | null;
-	/** Whether its red ring is out now, for a blow on its way: world/ turns its mark at the edge of the screen red (#651). */
+	/** Whether its red ring is out now, for a blow on its way: world/ turns its mark at the edge of the screen red (#651), hud/ thins what hides it (#769). */
 	windingUp?(): boolean;
 	/** Whether an enemy is up and about, not standing idle where it was left. Without it, it counts as awake: hud/ hides the "Cut" cap for it. */
 	awake?(): boolean;

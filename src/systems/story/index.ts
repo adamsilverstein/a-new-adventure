@@ -259,7 +259,8 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 				// world/ saves right after room:entered, which keeps what fired here.
 				if (roomId === 'river-seal' && fromRoomId === 'ruined-bridge' && !save.seals['river-seal']?.broken) {
 					// Off his bridge he is out of sight, so his words are a caption. They have the room's line's place.
-					const past = tell('bark', { ...extra, npc: 'troll', npcId: 'troll', moment: 'past' }, roomId, null, (s) => s.when.moment === 'past');
+					const called = Object.entries(slice.fired).some(([id, r]) => id.startsWith('troll.past') && r.lastGeneration === save.generation);
+					const past = !called && tell('bark', { ...extra, npc: 'troll', npcId: 'troll', moment: 'past' }, roomId, null, (s) => s.when.moment === 'past');
 					if (past) return;
 				}
 				tell('place', extra, roomId, spawn);

@@ -349,8 +349,7 @@ describe('village witnesses', () => {
 			return s.of('bark:show').filter((b) => b.id.startsWith('troll.past'));
 		};
 		const called = crossed(null);
-		expect(called.length).toBeGreaterThan(0);
-		expect(new Set(called.map((b) => b.id)).size).toBe(called.length);
+		expect(called).toHaveLength(1);
 		expect(called[0]).toMatchObject({ speaker: 'Old Tollan', position: null });
 		expect(crossed('paid')).toEqual([]);
 		expect(crossed('spared')).toEqual([]);

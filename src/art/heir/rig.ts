@@ -47,7 +47,7 @@ export function measure(p: Body) {
 	/** Neck base above the Chest bone. */
 	const neckY = p.torsoLen - spineOff - chestOff;
 	const hipW = p.waistR * 0.55;
-	return { thigh, shin, hipH, spineOff, chestOff, neckY, hipW, shoulderY: neckY * 0.82, capeZ: -p.chestR * 0.55 };
+	return { thigh, shin, hipH, spineOff, chestOff, neckY, hipW, shoulderY: neckY * 0.75, capeZ: -p.chestR * 0.55 };
 }
 
 export interface Rig {

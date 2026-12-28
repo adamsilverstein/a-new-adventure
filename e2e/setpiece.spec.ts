@@ -112,6 +112,97 @@ test("the line on Continue stays whole, and the river's mark gives way to it (#6
 	expect(fits).toEqual({ '568x320@1': 'full', '568x320@2': 'name', '844x390@1': 'full', '844x390@2': 'full', '1280x720@1': 'full', '1280x720@2': 'full' });
 });
 
+test("the card's words keep off the heir, and all of them fit the smallest phone (#800)", async ({ page }) => {
+	test.slow();
+	await gotoGame(page, '/?seed=1&fresh=1&title=0&kingdom=setpiece-words');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished') && (window.__game as unknown as { setPiece: SetPiece }).setPiece.loaded);
+	await page.evaluate(() => window.__game!.do('damagePlayer', 10));
+	await expect(page.getByRole('button', { name: /^Continue as / })).toBeVisible({ timeout: 20_000 });
+	for (const [width, height, scale] of [[1280, 720, 1], [844, 390, 1], [568, 320, 2]] as const) {
+		await page.setViewportSize({ width, height });
+		const got = await page.evaluate(async (scale) => {
+			const g = window.__game as unknown as { do(a: string, b: object): void; emit(t: string, p: object): void };
+			g.do('setSettings', { textScale: scale });
+			// As long as the line gets.
+			const spare = 'The guardian glade and 3 other places have changed.';
+			g.emit('bark:show', { id: 'x', text: `Kestra was the first of the family to fall by the river, in the woodcutter camp. Gareth will cross it. ${spare}`, spare, speaker: null, position: null, durationMs: 3000, channel: 'chronicle' });
+			for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+			for (const a of document.getAnimations()) a.finish();
+			const words = document.createRange();
+			words.selectNodeContents(document.querySelector('.hud-chronicle')!);
+			const boxes = [document.querySelector('.hud-card')!, words, document.querySelector('#hud-continue')!].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+			const seen = (at: string) => document.querySelector(at)!.checkVisibility({ visibilityProperty: true });
+			return { top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)), right: Math.max(...boxes.map((b) => b.right)), named: seen('.hud-card-heir') || seen('.hud-continue-named'), spare: seen('.hud-chronicle-spare'), hearts: seen('.hud-hearts'), letters: parseFloat(getComputedStyle(document.querySelector('.hud-chronicle')!).fontSize) };
+		}, scale);
+		const at = `${width}x${height}`;
+		expect(got.top, at).toBeGreaterThanOrEqual(0);
+		expect(got.bottom, at).toBeLessThanOrEqual(height);
+		// The heir stands in the right part, from about here.
+		expect(got.right, at).toBeLessThanOrEqual(width * 0.62);
+		expect(got, at).toMatchObject({ named: true, spare: width > 600, hearts: false });
+		// Who asks for 200% needs large letters: at least 150% of the line's 16.8px on a phone.
+		if (scale === 2) expect(got.letters).toBeGreaterThanOrEqual(25.2);
+	}
+});
+
+test('the line and Continue stay on the screen at every text size, on any phone (#800, #826)', async ({ page }) => {
+	test.slow();
+	await gotoGame(page, '/?seed=1&fresh=1&title=0&kingdom=setpiece-sizes');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished') && (window.__game as unknown as { setPiece: SetPiece }).setPiece.loaded);
+	await page.setViewportSize({ width: 640, height: 360 });
+	await page.evaluate(() => {
+		const g = window.__game as unknown as { do(a: string, b: unknown): void };
+		g.do('setSettings', { textScale: 1.25 });
+		g.do('damagePlayer', 10);
+	});
+	await expect(page.getByRole('button', { name: /^Continue as / })).toBeVisible({ timeout: 20_000 });
+	// Judged by where its parts come to rest, not while they rise: closer together is enough here.
+	expect(await page.evaluate(() => document.querySelector<HTMLElement>('.hud-veil')!.dataset.room)).not.toBe('wide');
+	const bad: string[] = [];
+	for (const [width, height] of [[568, 300], [568, 320], [640, 340], [640, 360], [667, 375], [740, 360], [812, 375], [736, 414], [844, 390], [932, 430], [390, 844]] as const) {
+		await page.setViewportSize({ width, height });
+		bad.push(
+			...(await page.evaluate(async (at) => {
+				const g = window.__game as unknown as { do(a: string, b: object): void; emit(t: string, p: object): void; generation: number };
+				const bad: string[] = [];
+				const spare = 'The guardian glade and 3 other places have changed.';
+				const lines = { ordinary: ['Aldric fell within sight of home.', undefined], river: ['Aldric fell in the reed shallows. Then the river rose, and the mill race went under water.', undefined], longest: [`Kestra was the first of the family to fall by the river, in the woodcutter camp. Gareth will cross it. ${spare}`, spare] } as const;
+				const veil = document.querySelector<HTMLElement>('.hud-veil')!;
+				const turn = document.querySelector<HTMLElement>('.hud-turn')!;
+				const button = document.querySelector<HTMLElement>('#hud-continue')!;
+				const key = document.querySelector<HTMLElement>('.hud-continue-key')!;
+				for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
+					g.do('setSettings', { textScale: scale });
+					for (const [name, [text, spare]] of Object.entries(lines)) {
+						for (const mark of [false, true]) {
+							for (const cap of [true, false]) {
+								g.emit('bark:show', { id: 'x', text, spare, speaker: null, position: null, durationMs: 3000, channel: 'chronicle' });
+								if (mark) g.emit('region:event', { area: 'river', kind: 'flood', generation: g.generation, rooms: ['reed-shallows'] });
+								else turn.hidden = true;
+								// On touch the button has no key on it.
+								key.style.display = cap ? '' : 'none';
+								for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+								for (const a of document.getAnimations()) a.finish();
+								button.blur();
+								button.focus();
+								const words = document.createRange();
+								words.selectNodeContents(document.querySelector('.hud-chronicle')!);
+								const seen = mark && turn.dataset.fit !== 'heard' ? [...turn.children].filter((e) => e.checkVisibility()) : [];
+								const boxes = [...seen, document.querySelector('.hud-card')!, words, button].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+								const top = Math.round(Math.min(...boxes.map((b) => b.top)));
+								const over = Math.round(Math.max(...boxes.map((b) => b.bottom))) - innerHeight;
+								if (top < -1 || over > 0 || veil.scrollTop > 1) bad.push(`${at} at ${scale * 100}%, ${name}${mark ? ', mark' : ''}${cap ? ', key' : ''} (${veil.dataset.room} ${turn.dataset.fit}): top ${top}, ${over} px past the foot`);
+							}
+						}
+					}
+				}
+				return bad;
+			}, `${width}x${height}`)),
+		);
+	}
+	expect(bad).toEqual([]);
+});
+
 test('only the chest cinematics are painted', async ({ page }) => {
 	await bootGame(page, 'setpiece-chest');
 	// The painter loads in its own chunk after boot; a loaded runner can take a while.

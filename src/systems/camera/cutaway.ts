@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Mesh, MeshStandardMaterial, Raycaster, Sphere, Vector3, type BufferGeometry, type Camera, type Material, type Object3D } from 'three';
+import { Box3, Group, InstancedMesh, Mesh, MeshStandardMaterial, Raycaster, Sphere, Vector3, type BufferGeometry, type Camera, type Material, type Object3D } from 'three';
 import { blocks } from './blocks';
 
 /** Opacity of a cut-away occluder. */
@@ -7,18 +7,28 @@ const CUT_OPACITY = 0.22;
 const FIGURE_OPACITY = 0.6;
 /** Scenery over a kneeling guardian nearly goes: a tree's ghost still fogs a brown body on brown earth. */
 const BEHELD_OPACITY = 0.06;
-/** Keep a mesh cut this long after it stops occluding, so walls don't flicker at edges. */
-const HOLD_SECONDS = 0.2;
+/** Keep scenery cut this long after it stops occluding, so walls don't flicker at edges, and figures, which move by themselves. */
+const HOLD_SECONDS = 0.3;
+const FIGURE_HOLD_SECONDS = 0.2;
 /** How far the camera moves before a beheld point is looked at again. */
 const RECAST_METRES = 0.25;
 /** Ignore small things (debris, coins, pots): they never hide the heir for long. */
 const MIN_RADIUS = 0.75;
+/** Scenery no higher than this hides only legs: a chest or a crate stays solid as the heir comes up behind it. */
+const LEGS = 1.3;
+
+/** Points round the heir that scenery fades for, and those just past them that keep it faded. */
+export interface Edges {
+	rim: readonly Vector3[];
+	past: readonly Vector3[];
+}
 
 /** `beheld`: scenery in front of a kneeling guardian. */
 type Kind = 'scenery' | 'figure' | 'rim' | 'beheld';
 
 /** Part of a figure, body or outline: the heir is drawn over it. */
 const ofFigure = (kind: Kind): boolean => kind === 'figure' || kind === 'rim';
+const holdOf = (kind: Kind): number => (ofFigure(kind) ? FIGURE_HOLD_SECONDS : HOLD_SECONDS);
 
 const isTransparent = ({ material }: Mesh): boolean => (Array.isArray(material) ? material.some((m) => m.transparent) : material.transparent);
 
@@ -42,6 +52,9 @@ function figureOf(mesh: Mesh): Object3D | null {
  * `beheld` is a second thing to keep in sight, a kneeling guardian: scenery in front of it fades. The
  * guardian itself then stays solid unless it hides the heir head to foot, not for an antler across them.
  *
+ * `userData.cutawayWithParent = true` on a mesh that stands on another, like a nest on a roof: it fades with the
+ * one below, or by itself when only it is in the way.
+ *
  * Opt out with `mesh.userData.noCutaway = true`. Instanced meshes (particles) and
  * small meshes (debris, pots, coins) are never raycast.
  */
@@ -49,6 +62,7 @@ export class Cutaway {
 	private readonly ray = new Raycaster();
 	private readonly dir = new Vector3();
 	private readonly sphere = new Sphere();
+	private readonly box = new Box3();
 	private readonly faded: Record<Kind, Map<Material, Material>> = { scenery: new Map(), figure: new Map(), rim: new Map(), beheld: new Map() };
 	/** Cut meshes, with their original material and seconds left to hold. */
 	private readonly cut = new Map<Mesh, { original: Material | Material[]; hold: number; kind: Kind }>();
@@ -74,8 +88,9 @@ export class Cutaway {
 	/**
 	 * Cast from the camera to each target point; fade what's in the way. `steady`, for a shot of a figure going
 	 * down: that figure stays solid, and scenery once cut stays cut, or a post would come back across the lens.
+	 * `edges` are the heir's shins and sides: only scenery fades for them, as an enemy beside the heir hides one often.
 	 */
-	update(scene: Object3D, camera: Camera, targets: Vector3[], exclude: Object3D | null, dt: number, beheld: readonly Vector3[] = [], steady = false): void {
+	update(scene: Object3D, camera: Camera, targets: Vector3[], exclude: Object3D | null, dt: number, beheld: readonly Vector3[] = [], steady = false, edges: Edges | null = null): void {
 		scene.updateMatrixWorld();
 		// Sprite.raycast reads the camera; without it any sprite in the scene throws.
 		this.ray.camera = camera;
@@ -101,6 +116,13 @@ export class Cutaway {
 				}
 			}
 		}
+		if (edges) {
+			// Whatever a line has found already needs no other.
+			const scenery = candidates.filter((m) => !hits.has(m) && !figureOf(m));
+			for (const target of edges.rim) for (const mesh of this.between(camera, target, scenery)) if (this.topOf(mesh) > LEGS) this.addWhole(mesh, hits);
+			const faded = scenery.filter((m) => this.cut.has(m) && !hits.has(m));
+			if (faded.length) for (const target of edges.past) for (const mesh of this.between(camera, target, faded)) this.addWhole(mesh, hits);
+		}
 		if (beheld.length) {
 			this.behold(camera, beheld, candidates);
 			for (const { found } of this.views) {
@@ -116,10 +138,10 @@ export class Cutaway {
 			const entry = this.cut.get(mesh);
 			// Already cut for the heir, and now in front of the guardian too: start again, fainter.
 			if (entry && over.has(mesh) && entry.kind !== 'beheld') this.restore(mesh);
-			else if (entry) entry.hold = HOLD_SECONDS;
+			else if (entry) entry.hold = holdOf(entry.kind);
 			if (!this.cut.has(mesh)) {
 				const kind: Kind = over.has(mesh) ? 'beheld' : figureOf(mesh) === null ? 'scenery' : mesh.userData.cutawayRim ? 'rim' : 'figure';
-				this.cut.set(mesh, { original: mesh.material as Material | Material[], hold: HOLD_SECONDS, kind });
+				this.cut.set(mesh, { original: mesh.material as Material | Material[], hold: holdOf(kind), kind });
 				mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => this.fade(m, kind)) : this.fade(mesh.material, kind);
 			}
 		}
@@ -217,11 +239,20 @@ export class Cutaway {
 		to.emissiveIntensity = figure ? from.emissiveIntensity / FIGURE_OPACITY : from.emissiveIntensity;
 	}
 
-	/** The hit mesh, or all of the figure it belongs to. */
+	private topOf(mesh: Mesh): number {
+		if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+		return this.box.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld).max.y;
+	}
+
+	/** The hit mesh with what stands on it, or all of the figure it belongs to. */
 	private addWhole(mesh: Mesh, hits: Set<Mesh>): void {
 		if (hits.has(mesh)) return;
 		const root = figureOf(mesh);
-		if (!root) return void hits.add(mesh);
+		if (!root) {
+			hits.add(mesh);
+			for (const child of mesh.children) if (child instanceof Mesh && child.userData.cutawayWithParent) hits.add(child);
+			return;
+		}
 		root.traverseVisible((o) => {
 			if (o instanceof Mesh && !o.userData.noCutaway && (this.cut.has(o) || !isTransparent(o))) hits.add(o);
 		});

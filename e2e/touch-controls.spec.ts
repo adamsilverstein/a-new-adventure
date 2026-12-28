@@ -1,5 +1,5 @@
 import type { CDPSession, Page } from '@playwright/test';
-import { addFinePointer, bootGame, expect, gotoGame, test } from './game';
+import { addFinePointer, bootGame, expect, gotoGame, noPixels, test } from './game';
 
 /**
  * #424: the on-screen stick and buttons. Fingers are raw touch events (`Input.dispatchTouchEvent`), so the
@@ -131,6 +131,7 @@ async function centreOf(page: Page, action: string): Promise<Point> {
 
 /** Boots into play. No renderer unless the test is about the canvas. */
 async function boot(page: Page, kingdom: string, canvas = false): Promise<void> {
+	if (!CAPTURE) await noPixels(page);
 	await bootGame(page, kingdom, canvas ? '' : 'renderer=none');
 	await expect.poll(() => game(page, (g) => g.ctx.entities.player?.controllable ?? false)).toBe(true);
 }
@@ -796,6 +797,12 @@ test.describe('where they sit', () => {
 			await firstTouch(page, fingers);
 			await giveEmber(page);
 			await standByVillager(page);
+			// With one thing in reach a phone shows no prompt (#703), so there is a second.
+			await page.evaluate(() => {
+				const g = (window as unknown as { __game: Hook }).__game;
+				const { x, z } = g.playerPosition!;
+				(g.ctx.entities.interactables as unknown as { add(i: unknown): void }).add({ id: 'test:second', roomId: g.currentRoom, radius: 9, prompt: 'prompt.open', position: () => ({ x: x + 4, y: 0, z }), enabled: () => true, interact: () => {} });
+			});
 			await expect(button(page, 'interact')).toBeVisible();
 			await expect(button(page, 'cast')).toBeVisible();
 			await expect(page.locator('#hud-interact')).toBeVisible();

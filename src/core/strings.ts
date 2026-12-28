@@ -7,6 +7,11 @@ const table = new Map<string, string>([
 	['generation.card', 'Generation {generation}: {heir}'],
 	['prompt.open', 'Open'],
 	['prompt.bank', 'Bank coins'],
+	['prompt.give.house', 'Give {coins} for repairs'],
+	['prompt.give.lamps', 'Give {coins} for lamps'],
+	['prompt.give.house.none', 'Banked coins mend the house'],
+	['prompt.give.lamps.none', 'Banked coins light the river path'],
+	['prompt.give.next', 'For the next heir'],
 	['prompt.door', 'Enter'],
 ]);
 

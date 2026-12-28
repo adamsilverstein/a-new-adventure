@@ -74,7 +74,7 @@ const ELDER = witness('elder', [
 	['blade', { 'item:ancestor-blade': { gte: 1 } }, "That blade has come home. I'd know its glow anywhere."],
 	['acorn', { 'item:heartwood-acorn': { gte: 1 } }, 'Heartwood! Plant one by the house someday. Oaks remember too.'],
 	// The river (M3a).
-	['river.fell', diedRiver, '{lastHeir} fell in the {lastPlace}, far up the river. We rang the bell all the same.'],
+	['river.fell', diedRiver, '{lastHeir} fell in the {lastPlace}. Word came down with the river, and we rang the bell.'],
 	['river.flood', { riverTurn: 'flood', riverTurnPlace: { exists: true } }, 'Word came down from the river. The {riverTurnPlace} is under water now. Keep to high ground.'],
 	['river.flood-unseen', { riverTurn: 'flood', riverTurnPlace: { exists: false } }, 'The river has risen, they say. Keep to high ground past the forest, child.'],
 	['river.spared', trollSpared, 'One of ours spared the old bridge troll. It will remember that longer than I will.'],
@@ -96,7 +96,7 @@ const CHILD = witness('child', [
 	['spared', stagSpared, "Is it true the Old Stag bowed? I'm practising bowing back."],
 	['elders', { generation: { gte: 3 } }, 'My gran says {elderHeir} could jump the whole broken lane. Can you?'],
 	// The river (M3a).
-	['river.fell', diedRiver, '{lastHeir} fell in the {lastPlace}? Did they see the river first? Is it bigger than the well?'],
+	['river.fell', diedRiver, '{lastHeir} got all the way to the river! Is it really bigger than the well?'],
 	['river.troll', { 'guardian:troll:met': { gte: 1 } }, 'Is there really a troll at the bridge? Is it bigger than the shop?'],
 	['river.feather', { 'item:kingfisher-feather': { gte: 1 } }, 'A kingfisher feather! Do you dash twice now? Show me! Please?'],
 	['river.seal', { 'seal:river-seal': true }, 'Two seals broken! Is the castle next? Can I come this time?'],
@@ -203,6 +203,8 @@ const FISHER_CHILD = witness('fisher-child', [
 	['hello-2', {}, "Shh. I'm watching the water. Fish can hear you think."],
 	['hello-3', {}, "I'm going to be the best fisher on the whole river! I've got a stick already!"],
 	// The footbridge is gone once the room floods (#308).
+	// The first heir here: from the next on it lies at the willow gate (#724). The last two always hold, and put it ahead of all else she has to say.
+	['boat', { boat: { exists: false }, 'visited:fishers-hut': true, here: 'fishers-hut', generation: { gte: 1 } }, "Your family can have my boat! I'll leave it at the willow gate, so they can row here!"],
 	['chest', { 'item:kingfisher-feather': { exists: false }, 'room:fishers-hut': 'base' }, "There's a chest out on the sandbar! Cross my footbridge and see what's in it!"],
 	['feather', { 'item:kingfisher-feather': { gte: 1 } }, "You've got a kingfisher feather! Now you can dash twice, like a real kingfisher!"],
 	['fell', diedRiver, "{lastHeir} fell in the {lastPlace}? I'll catch a fish for them. A big one!"],

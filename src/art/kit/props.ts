@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometry, OctahedronGeometry, SphereGeometry, TorusGeometry, Vector2 } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometry, type Mesh, MeshStandardMaterial, OctahedronGeometry, SphereGeometry, TorusGeometry, Vector2 } from 'three';
 import { tapered } from '../creatures/shapes';
 import { PALETTE } from '../palette';
 import { board, convex, hoop, outOfTrue, prism, quilted, shade, stud, turned } from './joinery';
@@ -264,10 +264,18 @@ export function barrel({ seed = 1, region = 'village', wild = 0 }: { seed?: numb
 	return wrap('kit:barrel', p);
 }
 
+/** The cloth a plain chest is lined with. */
+const LINEN = { color: 0xffb878, tint: 0.05 };
+/** An open lid has its back to the sun, and in the shade no paint shows there: a faint warmth of its own does (#708). */
+const LINEN_GLOW = 0.35;
+let linenMaterial: MeshStandardMaterial | null = null;
+
 export interface ChestPiece {
 	group: Group;
-	/** The lid on its hinge at the chest's back top edge: open by rotating `rotation.x` to about -1.9. */
+	/** The lid on its hinge at the chest's back top edge. */
 	lid: Group;
+	/** Lift the lid: 0 is shut, 1 is open. The lid's lining is drawn only while it shows. */
+	open(share: number): void;
 }
 
 /** A point on a chest lid's curve, `a` from its front edge (0) over to its hinge (pi). */
@@ -327,6 +335,9 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 			body.add(new CylinderGeometry(0.042, 0.042, 0.04, 7, 1, true), { color: PALETTE.familyGold, at: [x, foot + 0.19, z], rot: [0, r, HALF] });
 		}
 	} else {
+		// Lined with the lid's sackcloth, deeper: in the shade a paler one turns green.
+		body.add(quilted(iw - 0.02, h - foot - 0.14, 3, 1, 0.012), { color: 0xe08a48, at: [0, foot + 0.06 + (h - foot) / 2, -id / 2 + 0.004] });
+		for (const s of [-1, 1]) body.add(quilted(id - 0.02, h - foot - 0.14, 2, 1, 0.012), { color: 0xe08a48, at: [s * (iw / 2 - 0.004), foot + 0.06 + (h - foot) / 2, 0], rot: s > 0 ? LEFT : RIGHT });
 		// Sacking and straw where the loot lay.
 		body.add(lumpy(new SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, HALF), 0.22, seed), { color: 0x8a6c44, top: 0xc4a470, at: [-0.08, foot + 0.07, 0], scale: [iw * 0.36, 0.1, id * 0.42] });
 		straw(body, 12, [0.1, foot + 0.1, 0], 0.42, 0.17);
@@ -381,6 +392,7 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 	group.add(body.build(`${group.name}:body`));
 
 	const lp = new Parts(seed + 1);
+	let lining: Mesh | null = null;
 	// The lid sits on the rim: an arch of staves, hollow underneath.
 	const lift = 0.012;
 	const rise = d * 0.44;
@@ -421,7 +433,13 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 		lp.add(new CylinderGeometry(0.022, 0.022, w - 0.1, 5, 1, true), { color: BRASS, top: BRASS, at: [0, lift + rise * 0.985, d / 2], rot: [0, 0, HALF] });
 		for (const x of [-0.16, 0, 0.16]) lp.add(new OctahedronGeometry(0.045, 0), { color: 0xc89828, top: 0xffe08a, at: [x, lift + rise + 0.012, d / 2] });
 	} else {
-		for (const z of [0.3, 0.7]) board(lp, w - 0.12, 0.06, 0.025, { color: 0x6a4226, at: [0, lift + 0.04 + rise * 0.55, d * z], rot: [HALF, 0, 0] });
+		// The same sackcloth under the staves and on the boarded ends.
+		const cloth = new Parts(seed + 2);
+		for (const g of archStrap(arch, w - 0.13, -thick - 0.004, staves, -thick - 0.012)) cloth.add(g, { ...LINEN });
+		linenMaterial ??= new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true, emissive: 0xff8c30, emissiveIntensity: LINEN_GLOW });
+		lining = cloth.build('kit:chest:lining', linenMaterial);
+		lining.castShadow = false;
+		lining.visible = false;
 	}
 	// The hasp hangs in front of the lock plate.
 	board(lp, family ? 0.16 : 0.13, 0.13, 0.035, { color: BRASS, edge: 0xffe08a, vary: 0, at: [0, 0.005, d + 0.052 + PROUD] });
@@ -437,8 +455,13 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 	lid.name = 'lid';
 	lid.position.set(0, h, -d / 2);
 	lid.add(lp.build(`${group.name}:lid`));
+	if (lining) lid.add(lining);
 	group.add(lid);
-	return { group, lid };
+	const open = (share: number): void => {
+		lid.rotation.x = -share * 1.9;
+		if (lining) lining.visible = share > 0.02;
+	};
+	return { group, lid, open };
 }
 
 const p01 = (p: Parts): number => p.rng.next();
@@ -499,18 +522,29 @@ export function bank({ seed = 1 }: { seed?: number } = {}): Group {
 	p.add(new TorusGeometry(0.055, 0.014, 4, 8, Math.PI), { color: 0xaca69c, at: [0, top - 0.12, d / 2 + 0.085] });
 	board(p, 0.17, 0.14, 0.06, { color: BRASS, edge: 0xffe08a, worn: 0.02, vary: 0, at: [0, top - 0.19, d / 2 + 0.085] });
 	p.add(new CylinderGeometry(0.02, 0.02, 0.01, 6), { color: HOLE, at: [0, top - 0.19, d / 2 + 0.117], rot: [HALF, 0, 0] });
-	// The sign: a great coin on a post.
-	const post: [number, number] = [0.75, 0];
+	raiseCoin(p, 0.75, seed);
+	return wrap('kit:bank', p);
+}
+
+/** A great coin on a post: the family's coins go here. */
+function raiseCoin(p: Parts, x: number, seed: number): void {
+	const post: [number, number] = [x, 0];
 	p.add(turned([[0.1, 0], [0.11, 0.06], [0.07, 0.12]], 7), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [post[0], 0, 0] });
 	// A turned post, split as it dried, with an iron fork holding the coin.
 	p.add(turned([[0.066, 0.08], [0.074, 0.16], [0.056, 0.24], [0.052, 0.86], [0.068, 0.9], [0.068, 0.94], [0.052, 0.98], [0.046, 1.38], [0.06, 1.41], [0.001, 1.47]], 8, 0.03, seed), { color: PALETTE.timberDark, top: 0x9a663c, at: [post[0], 0, 0], tint: 0.1 });
 	for (const [a, y, l] of [[0.2, 0.3, 0.42], [-0.5, 1.02, 0.3], [0.9, 0.42, 0.34]] as const) p.add(tapered([[Math.sin(a) * 0.052, y, Math.cos(a) * 0.052], [Math.sin(a) * 0.051, y + l / 2, Math.cos(a) * 0.051], [Math.sin(a) * 0.047, y + l, Math.cos(a) * 0.047]], 0.006, 0.003, 2, 3), { color: 0x2a1a10, at: [post[0], 0, 0] });
 	for (const y of [0.5, 1.3]) p.add(hoop(0.05, y, 0.05, 0.012, 8), { color: IRON, at: [post[0], 0, 0] });
 	for (const s of [-1, 1]) p.add(tapered([[s * 0.04, 1.3, 0.01], [s * 0.15, 1.38, 0.01], [s * 0.27, 1.52, 0.01], [s * 0.33, 1.68, 0.01]], 0.017, 0.009, 5, 5), { color: IRON, top: 0x9a948c, at: [post[0], 0, 0] });
-	const coin: V3 = [0.75, 1.75, 0.03];
+	const coin: V3 = [x, 1.75, 0.03];
 	p.add(turned([[0.001, -0.03], [0.3, -0.03], [0.32, -0.01], [0.32, 0.02], [0.295, 0.04], [0.245, 0.04], [0.23, 0.018], [0.001, 0.018]], 18), { color: 0xc89020, top: 0xf0bc48, at: coin, rot: [HALF, 0, 0], tint: 0.04 });
 	p.add(star(0.17, 0.085, 0.035), { color: 0xffe08a, at: [coin[0], coin[1], coin[2] + 0.02], tint: 0.03 });
-	return wrap('kit:bank', p);
+}
+
+/** The bank's sign by itself, where coins mend something. */
+export function coinSign({ seed = 1 }: { seed?: number } = {}): Group {
+	const p = new Parts(seed);
+	raiseCoin(p, 0, seed);
+	return wrap('kit:coin-sign', p);
 }
 
 /** A raised five-point star facing +z: the mark on the kingdom's coins. */

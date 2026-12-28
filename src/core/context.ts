@@ -55,5 +55,7 @@ export interface GameSystem {
 	frame?(alpha: number, realDt: number): void;
 	/** Draw this frame's whole picture in place of the game's, and return true. The first system that does wins. */
 	draw?(realDt: number): boolean;
+	/** Paint over the game's own picture, once it is on the canvas. Not called while `draw` or a set piece has the screen. */
+	overdraw?(): void;
 	dispose?(): void;
 }

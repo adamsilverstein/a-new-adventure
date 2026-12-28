@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
 import { WAYSTONES } from '../src/systems/world/waystones';
-import { bootGame, expect, gotoGame, smallWindow, test } from './game';
+import { bootGame, expect, gotoGame, noPixels, smallWindow, test } from './game';
 
 test('boots into the village and exposes window.__game', async ({ page }) => {
 	const errors: string[] = [];
@@ -78,7 +78,8 @@ const frames = (page: Page, n: number) =>
 		tick(n);
 	}), n);
 
-async function openInheritedChest(page: Page): Promise<void> {
+/** Open the ancestor's chest. Returns the notes on screen as soon as one is: they last five seconds (#634), less than a slow runner may need for its next call. */
+async function openInheritedChest(page: Page): Promise<string[]> {
 	const before = await page.evaluate(() => window.__game!.events.filter((e) => e === 'note:shown').length);
 	await inGame(page, (g) => {
 		const chest = g.ctx.entities.interactables.all().find((i: { id: string }) => i.id.endsWith('inherited-chest'));
@@ -88,7 +89,12 @@ async function openInheritedChest(page: Page): Promise<void> {
 	await page.evaluate(() => window.__game!.press('interact'));
 	await page.evaluate(() => window.__game!.step(2));
 	await page.evaluate(() => window.__game!.press('interact', false));
-	await page.waitForFunction((n) => window.__game!.events.filter((e) => e === 'note:shown').length > n, before);
+	const notes = await page.waitForFunction((n) => {
+		if (window.__game!.events.filter((e) => e === 'note:shown').length <= n) return null;
+		const up = [...document.querySelectorAll<HTMLElement>('#inherited-note, .hud-note')].filter((e) => e.getBoundingClientRect().height > 0 && getComputedStyle(e).visibility === 'visible');
+		return up.length > 0 && up.map((e) => e.textContent!);
+	}, before);
+	return (await notes.jsonValue()) as string[];
 }
 
 /**
@@ -107,7 +113,8 @@ async function continueAsNextHeir(page: Page, viaPrompt = false): Promise<void> 
 				() => {
 					const el = document.getElementById('hud-continue');
 					const died = (window as unknown as { diedAt?: number }).diedAt;
-					return el && !el.hidden && el.offsetParent !== null && died !== undefined ? performance.now() - died : false;
+					// Its place is kept under the card, unseen (#667).
+					return el?.checkVisibility({ visibilityProperty: true }) && died !== undefined ? performance.now() - died : false;
 				},
 				undefined,
 				{ timeout: 10_000 },
@@ -133,28 +140,13 @@ async function continueAsNextHeir(page: Page, viaPrompt = false): Promise<void> 
 	await page.waitForFunction(started);
 }
 
-/** Every inheritance note on screen: generation/'s stopgap overlay and hud/'s note, whichever exist. */
-const visibleNotes = (page: Page) => page.locator('#inherited-note, .hud-note').filter({ visible: true });
-
-test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ page }) => {
-	// About 15 s locally; a shared CI runner rendering with SwiftShader needs several times that.
-	test.setTimeout(150_000);
-	const errors: string[] = [];
-	page.on('pageerror', (e) => errors.push(e.message));
-	await smallWindow(page);
-	// No skipIntro: the generation card and the Continue prompt run as a player sees them.
-	await gotoGame(page, '/?seed=1&fresh=1&kingdom=m1-loop');
-	// Boot plus the card: about 4.7 s headless with #105's piece cache. hud/ caps each frame's share of the
-	// card at 0.1 s, so a heavily loaded machine (2-3 fps in software) can still stretch it past this.
-	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
-	expect(await page.evaluate(() => window.__game!.events)).toContain('run:started');
-	expect(await page.evaluate(() => window.__game!.generation)).toBe(1);
-
+/** Generation 1 opens the founder's chest and fills the pouch from a village pot. */
+async function chestAndPot(page: Page): Promise<void> {
 	// The founder's chest grants the gauntlets, which player/ applies at once.
-	await openInheritedChest(page);
+	const founder = await openInheritedChest(page);
 	expect(await page.evaluate(() => window.__game!.events)).toContain('item:granted');
 	expect(await inGame(page, (g) => g.player.heavy)).toBe(true);
-	await expect(visibleNotes(page)).toHaveCount(1);
+	expect(founder).toHaveLength(1);
 
 	// Smash a real village pot with a real key press: coins spray and the magnet fills the pouch.
 	const pot = await inGame(page, (g) => g.ctx.entities.damageables.all().find((d: { id: string }) => d.id.endsWith('pot-1')).position());
@@ -162,6 +154,63 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	await page.keyboard.press('KeyJ');
 	await page.waitForFunction(() => window.__game!.events.includes('breakable:smashed'));
 	await page.waitForFunction(() => (window.__game?.pouch ?? 0) > 0);
+}
+
+/** The heir dies in the pot corridor with the pouch. Returns the relic, and how many coins it holds. */
+async function dieInCorridor(page: Page): Promise<{ relic: Relic; carried: number }> {
+	// Die in the pot corridor carrying the pouch, clear of the spawn so run 2 doesn't recover the relic on arrival.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor', 'west'));
+	await teleport(page, -5, 0);
+	const carried = await page.evaluate(() => window.__game!.pouch);
+	expect(carried).toBeGreaterThan(0);
+	await inGame(page, (g) => g.bus.on('player:died', () => ((window as unknown as { diedAt: number }).diedAt = performance.now())));
+	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+	const [relic] = await inGame(page, (g) => g.kingdom.relics as Relic[]);
+	expect(relic).toMatchObject({ roomId: 'pot-corridor', coins: carried, generation: 1 });
+	return { relic: relic!, carried };
+}
+
+const watchErrors = (page: Page): string[] => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	return errors;
+};
+
+// Two halves, each with a boot of its own: as one test it took up to 126 of its 150 seconds in CI.
+test('M1 loop: from the first card to the next heir in the village, as a player sees it', async ({ page }) => {
+	const errors = watchErrors(page);
+	await smallWindow(page);
+	// No skipIntro: the generation card and the Continue prompt run as a player sees them.
+	await noPixels(page);
+	await gotoGame(page, '/?seed=1&fresh=1&kingdom=m1-loop');
+	// Boot plus the card: about 4.7 s headless with #105's piece cache. hud/ caps each frame's share of the
+	// card at 0.1 s, so a heavily loaded machine (2-3 fps in software) can still stretch it past this.
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+	expect(await page.evaluate(() => window.__game!.events)).toContain('run:started');
+	expect(await page.evaluate(() => window.__game!.generation)).toBe(1);
+
+	await chestAndPot(page);
+	await dieInCorridor(page);
+
+	// The next heir is offered in under 10 s; run 2 starts when the player continues.
+	await continueAsNextHeir(page, true);
+	await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, undefined, { timeout: 10_000 });
+	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('village');
+	expect(await page.evaluate(() => window.__game!.pouch)).toBe(0);
+
+	// Family items persist: the new heir hits as hard without reopening anything.
+	expect(await inGame(page, (g) => g.kingdom.items)).toContain('founders-gauntlets');
+	expect(await inGame(page, (g) => g.player.heavy)).toBe(true);
+	expect(errors).toEqual([]);
+});
+
+test('M1 loop: smash, dash, die, and the next heir finds a changed kingdom', async ({ page }) => {
+	const errors = watchErrors(page);
+	await smallWindow(page);
+	// The cards have their turn in the test above.
+	await noPixels(page);
+	await bootGame(page, 'm1-changed');
+	await chestAndPot(page);
 
 	// The neighbour's house (west face at x=5) stops the heir.
 	await teleport(page, 3.5, -7);
@@ -192,25 +241,8 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	expect(await inGame(page, (g) => g.world.falls)).toBe(1);
 	expect((await page.evaluate(() => window.__game!.playerPosition!)).x).toBeGreaterThan(1);
 
-	// Die in the pot corridor carrying the pouch, clear of the spawn so run 2 doesn't recover the relic on arrival.
-	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor', 'west'));
-	await teleport(page, -5, 0);
-	const carried = await page.evaluate(() => window.__game!.pouch);
-	expect(carried).toBeGreaterThan(0);
-	await inGame(page, (g) => g.bus.on('player:died', () => ((window as unknown as { diedAt: number }).diedAt = performance.now())));
-	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
-	const [relic] = await inGame(page, (g) => g.kingdom.relics as Relic[]);
-	expect(relic).toMatchObject({ roomId: 'pot-corridor', coins: carried, generation: 1 });
-
-	// The next heir is offered in under 10 s; run 2 starts when the player continues.
-	await continueAsNextHeir(page, true);
-	await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, undefined, { timeout: 10_000 });
-	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('village');
-	expect(await page.evaluate(() => window.__game!.pouch)).toBe(0);
-
-	// Family items persist: the new heir hits as hard without reopening anything.
-	expect(await inGame(page, (g) => g.kingdom.items)).toContain('founders-gauntlets');
-	expect(await inGame(page, (g) => g.player.heavy)).toBe(true);
+	const { relic, carried } = await dieInCorridor(page);
+	await continueAsNextHeir(page);
 
 	// 2-3 rooms changed, the death room among them, each with a tell on the village door to it.
 	const changed = await inGame(page, (g) =>
@@ -246,17 +278,15 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	expect(await inGame(page, (g) => typeof g.camera.cutaway)).toBe('number');
 
 	// The fallen heir's note, shown once even with hud/ and generation/ both listening.
-	await openInheritedChest(page);
-	await expect(visibleNotes(page)).toHaveCount(1);
-	await expect(visibleNotes(page)).toContainText('I fell in the pot corridor');
+	expect(await openInheritedChest(page)).toEqual([expect.stringContaining('I fell in the pot corridor')]);
 
 	// The death room builds its new state, and the relic waits there.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor', 'west'));
 	const corridor = changed.find((c) => c.id === 'pot-corridor')!;
 	expect(await page.evaluate(() => window.__game!.roomState)).toBe(corridor.stateId);
 	expect(corridor.stateId).not.toBe('base');
-	await page.waitForFunction((id) => (window.__game as unknown as { loot: { relics: string[] } }).loot.relics.includes(id), relic!.id);
-	await teleport(page, relic!.position.x, relic!.position.z);
+	await page.waitForFunction((id) => (window.__game as unknown as { loot: { relics: string[] } }).loot.relics.includes(id), relic.id);
+	await teleport(page, relic.position.x, relic.position.z);
 	await page.waitForFunction(() => window.__game!.events.includes('relic:recovered'));
 	await page.waitForFunction((coins) => window.__game?.pouch === coins, carried);
 	expect(await inGame(page, (g) => g.kingdom.relics)).toEqual([]);
@@ -367,7 +397,7 @@ async function bringStagLow(page: Page): Promise<void> {
 	await inGame(page, (g) => {
 		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
 			const { x, z, state } = g.guardian;
-			if (state === 'recover' || state === 'dazed') g.ctx.bus.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			if (['recover', 'dazed', 'skid'].includes(state ?? '')) g.ctx.bus.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
 			else {
 				g.ctx.entities.player.teleport({ x: 5, y: 0, z: 0 });
 				g.do('healPlayer', 3);
@@ -642,8 +672,7 @@ test('M3a river: a second kingdom spares the troll, the bridge mends, and its gi
 
 	// Generation 2: the troll has mended its bridge, the note says why, and it lets the heir past.
 	expect(await roomRecord(page, 'ruined-bridge')).toMatchObject({ stateId: 'mended', changedInGeneration: 2 });
-	await openInheritedChest(page);
-	await expect(visibleNotes(page)).toContainText('I spared the troll, and it mended its bridge.');
+	expect(await openInheritedChest(page)).toEqual([expect.stringContaining('On the ruined bridge, the troll has mended every plank. Walk across.')]);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge', 'south'));
 	expect(await page.evaluate(() => window.__game!.roomState)).toBe('mended');
 	await page.waitForFunction(() => (window.__game as unknown as { guardian: { state: string } | null }).guardian?.state === 'friendly');

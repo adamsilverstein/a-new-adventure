@@ -1,13 +1,15 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import { Mesh, Vector3 } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, HitInfo } from '@core/entities';
 import type { GuardianMemory } from '@core/kingdom';
+import { clearNow } from '@core/in-the-clear';
 import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
 import { RIVER_OPEN, ROOMS, type BlockDef, type PropDef, type RoomDef, type SpawnDef } from '../world/rooms';
-import { breakPlank, buildArena, clearProp, inRect, planksNear, type Arena, type Rect } from './arena';
+import { breakPlank, buildArena, clearProp, collide, inRect, planksNear, type Arena, type Rect } from './arena';
 import {
 	befriendFighter,
 	createFighter,
@@ -26,13 +28,24 @@ import {
 } from './fighter';
 import { dispositionFor, formFor, giftFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome, tollFor } from './memory';
 import { barredSealLine, DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_ANSWER, SEAL_KEEPERS, SEAL_NEXT, sealCaption, TALK, TOLLS } from './tuning';
+import { ENTRANCE_BEATS, ENTRANCE_ID, entranceAt, entranceFor, entranceShot, type Entrance } from './entrance';
+import { FALL_ID, fallBeats, fallKind, fallLasts, type Fall, fallShot, lyingAt, planFall, turnAt, underBody } from './fall';
 import { GIFT_BEATS, giftAt } from './gift';
+import { createScenery, type Scenery } from './scenery';
+import { createTitle, type Title } from './title';
+import { fixed, hidden, huntDue, huntFloor, startHunt } from './hunt';
+import { SHOWS } from './hunt-view';
+import { dimAir } from '@art/look/air';
+import { waveGrass } from '@art/kit/living/wave';
+import { prefersReducedMotion } from '@core/motion';
+import { MERCY_MOTION } from './mercy';
 import { landing, LANDING_OPENS } from './troll';
 import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
-import { BEATS, backOff, CARD_STAGGER_MS, SEAL_SHOT, SEAL_STAND, WAY, montageRooms, flickerState, wayAt, type MontageRoom } from './cinematic';
-import { buildDiorama, type Diorama } from './montage';
-import { createGuardianView, createSealView, prepareGuardianModels, type GuardianView, type SealGate, type SealView } from './views';
+import { BEATS, backOff, SEAL_SHOT, SEAL_STAND, WAY, changedRooms, lineAt, wayAt, type ChangedRoom } from './cinematic';
+import { createSealView, STONE_LANDS_MS, type SealGate, type SealView } from './seal-view';
+import { type Bloom, createBloom } from './bloom';
+import { createGuardianView, prepareGuardianModels, type GuardianView } from './views';
 
 /** Body centre height, for event positions. */
 const BODY_Y = 1;
@@ -63,6 +76,15 @@ interface Guardian {
 	pz: number;
 	/** Its body, solid to the heir's walk (#518): moved with the brain, gone once it falls. Null without physics. */
 	solid: RAPIER.Collider | null;
+	/** The entrance this heir is owed (#635), or null: they have met it, or it means them no harm. */
+	entrance: Entrance | null;
+	/** Flowers for where it lies if it is slain, and seconds since it fell. None for the troll, on its boards. */
+	bed: Bloom | null;
+	fallenFor: number;
+	/** How it comes to lie, once slain. */
+	fall: Fall | null;
+	/** Its body has hit the ground. */
+	landed: boolean;
 }
 
 interface Seal {
@@ -83,7 +105,7 @@ interface Seal {
 /** The seal-break cinematic while it plays (#71). */
 interface Show {
 	ms: number;
-	cards: { room: MontageRoom; diorama: Diorama; caption: string }[];
+	lines: { room: ChangedRoom; text: string }[];
 	fired: Set<string>;
 	/** Where an heir too close to the stone stood as it began, while they back off its base. */
 	from: { x: number; z: number } | null;
@@ -115,6 +137,9 @@ interface Hold {
 
 /** Where the gift lands: about the heir's hands. */
 const GIFT_HANDS_Y = 1;
+/** The flowers a slain stag or fawn lies among, and how fast they spread, metres a second. */
+const BED = { radius: 2.7, count: 130, clear: 0.3, size: 1.15, colours: [0xfff6e6, 0xf2f2ff, 0xd8434a, 0xffd873] } as const;
+const BED_SPEED = 2;
 /** breakMs for a seal broken in an earlier visit: past every beat. */
 const SPENT = 1e6;
 
@@ -141,8 +166,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	let tollRequests = 0;
 	/** The gift shot while it plays: the troll is handing its gift over. */
 	let gift: { g: Guardian; itemId: string; ms: number; granted: boolean } | null = null;
-	/** Slain guardians still falling over after the fight. */
-	const fallen: GuardianView[] = [];
+	/** The guardian coming on, while its shot plays: `ms` into the full one. */
+	let entrance: { g: Guardian; plan: Entrance; ms: number; struck: boolean; nameless: boolean; scenery: Scenery | null } | null = null;
+	let title: Title | null = null;
+	/** The dark bands over a fall or a breaking seal, which put the hearts and the key hints away too. `end`: ms until the camera leaves. */
+	let bands: { id: string; ms: number; end: number } | null = null;
 	let arena: Arena | null = null;
 	/** The guardian in a fight with the heir, as last told on `guardian:fighting`. */
 	let fighting: { guardianId: string; roomId: RoomId } | null = null;
@@ -153,8 +181,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** `roomId:propId` of props smashed this run, so a broken bramble no longer stops a charge. */
 	const smashed = new Set<string>();
 	let show: Show | null = null;
-	/** Caption line under the montage, one per room as it appears. */
+	/** What the family changed, a line at a time as the seal breaks. */
 	let caption: HTMLDivElement | null = null;
+	/** Pixels of the dark band it needs. */
+	let foot = 0;
 
 	const slice = (): Slice => ctx.kingdom.slice<Slice>('guardian', () => ({ resolved: {}, fought: {} }));
 	const generation = () => ctx.kingdom.get().generation;
@@ -226,6 +256,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				const at = isTroll(g.brain) ? landing(g.brain) : null;
 				return at && { ...at, r: at.r * LANDING_OPENS };
 			},
+			// In the trees nothing lands on it, not even a bolt or a burn on its way there.
+			evades: () => !isTroll(g.brain) && hidden(g.brain),
+			windingUp: () => tellProgress(g.brain) !== null,
+			// On guard at its post, or a friend, it is no fight.
+			awake: () => fighting?.guardianId === g.guardianId,
 			maxHealth: t.health,
 			health: t.health,
 			position: () => ({ x: g.brain.x, y: BODY_Y, z: g.brain.z }),
@@ -234,7 +269,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				// combat/ took the whole blow; outside an opening its guard turns all but a chip.
 				if (b.state !== 'kneel') {
 					dealt = guardFighter(b, hit.amount);
-					body.health = Math.max(0, before - dealt);
+					body.health = Math.max(isTroll(b) || !target() ? 0 : huntFloor(b, body.maxHealth), before - dealt);
 				}
 				judge(hit);
 				before = body.health;
@@ -245,7 +280,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				removeSolid(g);
 				ctx.bus.emit('fx:shake', { strength: 0.8, durationMs: 450 });
 				ctx.bus.emit('fx:sound', { cue: troll ? 'troll-fall' : 'guardian-fall', position: body.position() });
+				const before = structuredClone(memory(g.guardianId));
 				resolve(g.guardianId, g.roomId, 'slain');
+				startFall(g, before);
 			},
 		};
 		/** What the hit means, once its damage is settled: hurt, kneel, or (kneeling) absorb or slay. */
@@ -261,9 +298,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				return;
 			}
 			markFought(g);
-			g.view.flash();
+			if (dealt > 0) g.view.flash();
 			if (verdict === 'hurt') {
 				hitFighter(b, { direction: hit.direction, knockback: hit.knockback, amount: hit.amount, dealt, heavy: hit.knockback >= HEAVY_KNOCKBACK });
+				const heir = target();
+				if (!isTroll(b) && heir && arena && huntDue(b, body.health, body.maxHealth)) startHunt(b, heir, arena);
 				return;
 			}
 			// Brought low: it kneels instead of falling, and nothing hurts it for the grace.
@@ -272,10 +311,15 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			unregister(g);
 			ctx.bus.emit('fx:shake', { strength: 0.5, durationMs: 300 });
 			ctx.bus.emit('fx:sound', { cue: troll ? 'troll-sit' : 'guardian-kneel', position: body.position() });
-			ctx.bus.emit('guardian:yielded', { guardianId: g.guardianId, roomId: g.roomId, position: body.position() });
+			ctx.bus.emit('guardian:yielded', { guardianId: g.guardianId, roomId: g.roomId, position: body.position(), facing: { x: b.fx, y: 0, z: b.fz } });
 		}
 		return body;
 	}
+
+	let offMotion = () => {};
+	/** The hunt under way, and the state it was last dressed for. */
+	let hunting: { guardianId: string; roomId: RoomId } | null = null;
+	let huntState = '';
 
 	function spawnGuardian(roomId: RoomId, spawn: Pick<SpawnDef, 'id' | 'x' | 'z' | 'arena'>): Guardian | null {
 		const { id: guardianId, x, z } = spawn;
@@ -302,7 +346,12 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		const view = isTroll(brain) ? createTrollView(brain) : createGuardianView(brain.form);
 		view.group.position.set(brain.x, 0, brain.z);
 		ctx.scene.add(view.group);
-		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain) };
+		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain), entrance: disposition === 'friendly' ? null : entranceFor(form, m, generation(), prefersReducedMotion()), bed: null, fallenFor: -1, fall: null, landed: false };
+		if (!isTroll(brain)) {
+			// Here from the start, so its shader is built with the room. Where they may stand is settled as it falls.
+			g.bed = createBloom({ ...BED, allows: () => true });
+			ctx.scene.add(g.bed.group);
+		}
 		if (disposition !== 'friendly') {
 			g.body = makeBody(g);
 			register(g);
@@ -441,6 +490,91 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (itemId && Math.hypot(heir.x - g.brain.x, heir.z - g.brain.z) <= TALK.giftRange) giveGift(g, itemId, heir);
 	}
 
+	/** It comes on: one shot, with the fight held until it is over. */
+	function startEntrance(g: Guardian): void {
+		const plan = g.entrance;
+		if (!plan) return;
+		const scenery = createScenery(plan.form);
+		scenery.group.position.set(g.brain.x, 0, g.brain.z);
+		ctx.scene.add(scenery.group);
+		entrance = { g, plan, ms: plan.from, struck: plan.kind === 'still', nameless: false, scenery };
+		// Drawn at its first moment from the very first frame.
+		dressEntrance(0);
+		ctx.bus.emit('cinematic:request', entranceShot(plan, g.brain));
+	}
+
+	function dressEntrance(realDt: number): void {
+		if (!entrance) return;
+		const { g, plan, ms, nameless, scenery } = entrance;
+		// A still picture is its last moment, with the mist hanging and the name up from the start.
+		const still = plan.kind === 'still';
+		const { pose, set } = entranceAt(plan.form, still ? ENTRANCE_BEATS[plan.form].end : ms);
+		g.view.enter(pose);
+		scenery?.animate(still ? 0 : realDt, still ? { ...set, mist: 1, part: 0.55, halo: 0.8 } : set);
+		const { end } = ENTRANCE_BEATS[plan.form];
+		title?.show(t(`guardian.${plan.form}`), nameless ? 0 : set.title, still ? 1 : Math.min(1, Math.max(0, 1 - (ms - end) / 350)));
+	}
+
+	function endEntrance(): void {
+		if (!entrance) return;
+		const { g, scenery } = entrance;
+		entrance = null;
+		g.view.enter(null);
+		scenery?.group.removeFromParent();
+		scenery?.dispose();
+		title?.hide();
+		// It has been seen standing already: the fight is not kept waiting again.
+		if (g.brain.state === 'waiting') g.brain.timer = Math.min(g.brain.timer, 0.5);
+	}
+
+	/** One low shot of it going down (#637), with nothing on the screen but the fall. `memory` is from before it. */
+	function startFall(g: Guardian, before: GuardianMemory): void {
+		const b = g.brain;
+		const f = { x: b.fx, z: b.fz };
+		const heir = ctx.entities.player?.position ?? null;
+		if (!arena) return;
+		g.fall = planFall(b.form, b, f, heir, arena);
+		g.view.leanTo(g.fall.side);
+		if (heirDown || ctx.options.skipIntro) return;
+		const kind = fallKind(b.form, before, prefersReducedMotion());
+		bands = { id: FALL_ID, ms: 0, end: fallLasts(kind) };
+		ctx.bus.emit('cinematic:request', fallShot(b.form, kind, b, g.fall, heir, ctx.camera.aspect));
+	}
+
+	/** The blow of it hitting the ground. */
+	function landFall(g: Guardian): void {
+		g.landed = true;
+		const troll = isTroll(g.brain);
+		const { x, z } = lyingAt(g.brain.form, g.brain, g.fall?.f ?? { x: g.brain.fx, z: g.brain.fz }, g.fall?.side);
+		ctx.bus.emit('fx:shake', { strength: troll ? 0.7 : 0.35, durationMs: troll ? 420 : 280 });
+		ctx.bus.emit('fx:puff', { position: { x, y: 0, z }, strength: troll ? 1 : 0.7 });
+	}
+
+	function dropBands(): void {
+		if (!bands) return;
+		bands = null;
+		title?.hide();
+	}
+
+	/** Flowers spread from where a slain stag lies. */
+	function growBed(g: Guardian, dt: number): void {
+		if (g.brain.state === 'fallen') {
+			if (g.fallenFor < 0 && g.bed) {
+				const { form } = g.brain;
+				const f = g.fall?.f ?? { x: g.brain.fx, z: g.brain.fz };
+				const { x, z } = lyingAt(form, g.brain, f, g.fall?.side);
+				g.bed.plant((dx, dz) => !!arena && !underBody(form, f, dx, dz) && !collide(arena, x + dx, z + dz, 0.2).blocked);
+				g.bed.group.position.set(x, 0, z);
+			}
+			g.fallenFor = Math.max(0, g.fallenFor) + dt;
+		}
+		if (!g.bed) return;
+		const { still } = MERCY_MOTION;
+		// The first open as its head goes down.
+		const reach = g.fallenFor < 0 ? 0 : still ? 99 : Math.max(0, g.fallenFor - fallBeats(g.brain.form).down + 0.7) * BED_SPEED;
+		g.bed.animate(reach, still ? 0 : ctx.time.elapsed);
+	}
+
 	/** A cylinder the heir's walk stops at (their capsule collides with `Layer.enemy`); a dash still passes, as the dash drops that layer. */
 	function addSolid(b: Fighter): RAPIER.Collider | null {
 		if (!ctx.physics) return null;
@@ -455,17 +589,37 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		g.solid = null;
 	}
 
+	/** Where the rings of its next blow show, and circles along the strip of a charge, for `entities.warnings`. */
+	function warnings(): { x: number; z: number; r: number }[] {
+		if (!guardian) return [];
+		const { rings, lane } = guardian.view;
+		const out = rings.filter((o) => o.visible).map((o) => {
+			const at = o.getWorldPosition(new Vector3());
+			return { x: at.x, z: at.z, r: o.getWorldScale(new Vector3()).x };
+		});
+		if (lane?.visible) {
+			const { x: wide, z: long } = lane.getWorldScale(new Vector3());
+			// Not while it is drawn at no size, to have its shader ready.
+			const n = wide > 0.1 ? Math.ceil((long / wide) * 2) : 0;
+			for (let i = 0; i <= n && n; i++) {
+				const at = lane.localToWorld(new Vector3(0, 0, i / n));
+				out.push({ x: at.x, z: at.z, r: wide / 2 });
+			}
+		}
+		return out;
+	}
+
 	function removeGuardian(): void {
 		if (!guardian) return;
 		guardian.unregisterTalk?.();
 		guardian.unregisterTalk = null;
 		unregister(guardian);
 		removeSolid(guardian);
-		if (guardian.brain.state === 'fallen') fallen.push(guardian.view);
-		else {
-			guardian.view.group.removeFromParent();
-			guardian.view.dispose();
-		}
+		// Slain or not, its body belongs to this room: the next is built round the same origin (#635).
+		guardian.view.group.removeFromParent();
+		guardian.view.dispose();
+		guardian.bed?.group.removeFromParent();
+		guardian.bed?.dispose();
 		guardian = null;
 		tellFight(null);
 	}
@@ -520,27 +674,19 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		ctx.bus.emit('bark:show', { id: 'seal-barred', text: t(barredSealLine(keeper, friendly)), speaker: null, position: { x: s.x, y: 2.4, z: s.z }, durationMs: SEAL_ANSWER.durationMs, channel: 'bark' });
 	}
 
-	/** Push the camera in on the seal and stage the break, then the montage of what the family changed. */
+	/** Push the camera in on the seal and stage the break, then name what the family changed. */
 	function startShow(s: Seal): void {
 		endShow();
 		s.breakMs = 0;
-		const cards = montageRooms(ctx.kingdom.get().history).flatMap((room, i, all) => {
+		const lines = changedRooms(ctx.kingdom.get().history).flatMap((room) => {
 			const def = rooms[room.roomId];
-			const from = def?.states[room.from];
 			const to = def?.states[room.to];
-			if (!def || !from || !to) return [];
-			const diorama = buildDiorama(def, from, to);
-			// A shallow arc above and behind the seal, tipped towards the camera.
-			const offset = i - (all.length - 1) / 2;
-			diorama.group.position.set(s.x + offset * 1.75, 3.7 - Math.abs(offset) * 0.25, s.z - 0.6);
-			diorama.group.rotation.set(0.95, -offset * 0.12, 0);
-			diorama.setOpacity(0);
-			ctx.scene.add(diorama.group);
-			const caption = t('seal.montage', { room: t(def.name), state: to.label, heir: room.heirName, generation: room.generation });
-			return [{ room, diorama, caption }];
+			return def && to ? [{ room, text: t('seal.changed', { room: t(def.name), state: to.label, heir: room.heirName }) }] : [];
 		});
 		const heir = ctx.entities.player?.position;
-		show = { ms: 0, cards, fired: new Set(), from: heir && Math.hypot(heir.x - s.x, heir.z - s.z) < SEAL_STAND.clear ? { x: heir.x, z: heir.z } : null };
+		bands = { id: SEAL_SHOT.id, ms: 0, end: SEAL_SHOT.pushMs + SEAL_SHOT.holdMs };
+		foot = 0;
+		show = { ms: 0, lines, fired: new Set(), from: heir && Math.hypot(heir.x - s.x, heir.z - s.z) < SEAL_STAND.clear ? { x: heir.x, z: heir.z } : null };
 		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: SEAL_SHOT.focusY, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
 	}
 
@@ -558,11 +704,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	 */
 	function endShow(played = false): void {
 		if (!show) return;
-		for (const c of show.cards) {
-			c.diorama.group.removeFromParent();
-			c.diorama.dispose();
-		}
 		show = null;
+		dropBands();
 		if (seal && seal.breakMs !== null) seal.breakMs = SPENT;
 		if (caption) caption.hidden = true;
 		if (!played) return;
@@ -571,7 +714,13 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	}
 
 	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>, gate?: SealGate): Seal {
-		const view = createSealView(gate);
+		const stone = ctx.scene.getObjectByName(`seal-stone:${prop.id}`);
+		const mesh = stone?.getObjectByName('kit:seal-stone:mesh');
+		const view = createSealView(gate, {
+			stone: mesh instanceof Mesh ? mesh : null,
+			rune: stone?.getObjectByName('glow') ?? null,
+			allows: (x, z) => !!arena && !collide(arena, prop.x + x, prop.z + z, 0.2).blocked,
+		});
 		view.group.position.set(prop.x, 0, prop.z);
 		ctx.scene.add(view.group);
 		const s: Seal = {
@@ -608,11 +757,20 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		return s;
 	}
 
-	/** The gate beyond a seal (the river seal's portcullis), from the room's blocks: its south face, relative to the seal. */
-	function gateOf(prop: Pick<PropDef, 'id' | 'x' | 'z'>, blocks: readonly BlockDef[]): SealGate | undefined {
-		const id = SEAL_NEXT[prop.id]?.gate;
-		const b = id ? blocks.find((x) => x.id === id) : undefined;
-		return b ? { dx: b.x - prop.x, dz: b.z + b.d / 2 - prop.z, w: b.w, h: b.h ?? 3 } : undefined;
+	/** The gate or door beyond a seal, relative to the seal: the face it turns to the room. */
+	function gateOf(prop: Pick<PropDef, 'id' | 'x' | 'z'>, room: RoomDef, blocks: readonly BlockDef[]): SealGate | undefined {
+		const next = SEAL_NEXT[prop.id];
+		const b = next?.gate ? blocks.find((x) => x.id === next.gate) : undefined;
+		if (b) return { dx: b.x - prop.x, dz: b.z + b.d / 2 - prop.z, w: b.w, h: b.h ?? 3 };
+		const door = next?.door && RIVER_OPEN ? room.doors.find((d) => d.id === next.door) : undefined;
+		if (!door) return undefined;
+		// A little into the room, or its light would cut into the door's own frame.
+		const width = room.size.width - 0.7;
+		const depth = room.size.depth - 0.7;
+		const at = { north: [door.offset, -depth / 2, 0], south: [door.offset, depth / 2, Math.PI], west: [-width / 2, door.offset, Math.PI / 2], east: [width / 2, door.offset, -Math.PI / 2] }[door.side] as [number, number, number];
+		const dx = at[0] - prop.x;
+		const dz = at[1] - prop.z;
+		return { dx, dz, w: door.width ?? 2, h: 2.4, open: { facing: at[2] - Math.atan2(dx, dz) } };
 	}
 
 	/** The light towards the gate: running during the show, lit while the caption after it is up. */
@@ -668,6 +826,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	}
 
 	function clear(): void {
+		tellHunt(null);
+		endEntrance();
+		dropBands();
 		releaseHold();
 		endShow();
 		endGift(false);
@@ -718,6 +879,35 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	}
 
 	/** Turn one brain action into events. */
+	/** The stag goes into the trees and the light goes with it; or it is done there, slain heirs and left rooms too. */
+	function tellHunt(g: Guardian | null): void {
+		const b = g && !isTroll(g.brain) ? g.brain : null;
+		// The light is on its way back by the last opening, and at once over a fallen heir.
+		const on = !!b?.hunt && !heirDown && !(b.state === 'skid' && b.hunt.charge >= b.tuning.hunt!.tells.length);
+		if (on === !!hunting) return;
+		const about = on ? { guardianId: g!.guardianId, roomId: g!.roomId } : hunting!;
+		hunting = on ? about : null;
+		dimAir(on ? 1 : 0, 0.9);
+		ctx.bus.emit('guardian:hunting', { ...about, on });
+	}
+
+	/** The hedge and the marks of its charges out of the trees. */
+	function dressHunt(g: Guardian, dt: number): void {
+		const b = g.brain;
+		if (isTroll(b)) return;
+		const h = b.hunt;
+		// It shows as it lands in the trees and again as it warns.
+		if (b.state !== huntState) {
+			huntState = b.state;
+			const shakes = b.state === 'lurk' ? 500 : b.state === 'lurk-tell' ? b.tellTotal * 1000 : 0;
+			if (shakes) ctx.bus.emit('trees:shake', { roomId: g.roomId, x: b.x, z: b.z, durationMs: shakes });
+			if (b.state === 'skid' || !h) waveGrass(b, 0, 0);
+		}
+		const tell = b.state === 'lurk-tell' ? tellProgress(b) : null;
+		if (tell !== null) waveGrass(h!.at, 2.6, 0.5 + 0.5 * tell);
+		g.view.hunt?.(h && { dt, tell, fixed: fixed(b), reach: h.reach, hidden: hidden(b), lift: b.state === 'bound' ? Math.sin(Math.PI * Math.min(1, Math.max(0, 1 - b.timer / h.leap))) * 1.7 : 0, safe: ctx.settings.get().colourSafe });
+	}
+
 	function act(g: Guardian, action: FighterAction): void {
 		const b = g.brain;
 		const here = { x: b.x, y: BODY_Y, z: b.z };
@@ -784,7 +974,13 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	return {
 		id: 'guardian',
 		init(c) {
+			const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+			const settle = () => (MERCY_MOTION.still = still?.matches ?? false);
+			settle();
+			still?.addEventListener('change', settle);
+			offMotion = () => still?.removeEventListener('change', settle);
 			ctx = c;
+			ctx.entities.warnings = warnings;
 			rng = c.rng.fork('guardian');
 			registerStrings({
 				'prompt.break-seal': 'Break the seal',
@@ -801,7 +997,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'guardian.old-stag': 'The Old Stag',
 				'guardian.fawn': 'The Fawn',
 				'guardian.troll': 'Old Tollan',
-				'seal.montage': '{room}: {state}, since {heir} (generation {generation})',
+				'seal.changed': '{room}: {state}, since {heir}',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
 				'seal.after.forest': 'The seal is broken. The west door stands open to the river. The lit waystone leads home.',
 				'seal.after.river': 'The river seal is broken. The castle past the gate is still to come.',
@@ -813,30 +1009,43 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				Object.assign(caption.style, {
 					position: 'absolute',
 					left: '50%',
-					// Clear of the home indicator (#429).
-					bottom: 'calc(5% + var(--safe-bottom, 0px))',
+					// In the middle of the dark band (title.css), or clear of the home indicator (#429).
+					bottom: 'max(var(--safe-bottom, 0px), calc(4.5vh - 1em))',
 					transform: 'translateX(-50%)',
-					padding: '6px 14px',
-					borderRadius: '6px',
-					background: 'rgba(20, 16, 10, 0.72)',
+					padding: '0.35em 0',
 					color: '#fff1c9',
-					font: '600 18px/1.3 system-ui, sans-serif',
+					font: '600 18px/1.3 var(--ui-text, system-ui, sans-serif)',
 					pointerEvents: 'none',
+					// Its own width, or half the screen is all it gets.
+					width: 'max-content',
 					maxWidth: '90vw',
 					textAlign: 'center',
+					textWrap: 'balance',
 					boxSizing: 'border-box',
 				});
 				c.overlay.appendChild(caption);
+				title = createTitle(c.overlay);
 			}
 			// The camera ended the shot: on time, or skipped. Either way the stage clears.
+			c.bus.on('cinematic:skipped', ({ id }) => {
+				if (bands?.id === id) bands.ms = Math.max(bands.ms, bands.end);
+				if (id !== ENTRANCE_ID || !entrance) return;
+				const { title: named, end } = ENTRANCE_BEATS[entrance.plan.form];
+				// Skipped before its name came up: it doesn't flash up on the way out.
+				entrance.nameless = entrance.plan.kind !== 'still' && entrance.ms < named;
+				entrance.ms = Math.max(entrance.ms, end);
+				entrance.struck = true;
+			});
 			c.bus.on('cinematic:ended', ({ id }) => {
+				if (id === ENTRANCE_ID) endEntrance();
+				if (id === FALL_ID && bands?.id === FALL_ID) dropBands();
 				if (id === SEAL_SHOT.id) endShow(true);
 				if (id === GIFT_SHOT.id) endGift(true);
 			});
 			c.bus.on('pouch:spent', ({ requestId }) => tollPaid(requestId));
 			c.bus.on('pouch:refused', ({ requestId }) => tollRefused(requestId));
 
-			c.bus.on('room:entered', ({ roomId, stateId, spawn }) => {
+			c.bus.on('room:entered', ({ roomId, stateId, spawn, fromRoomId }) => {
 				clear();
 				const room = rooms[roomId];
 				const state = room?.states[stateId] ?? room?.states.base;
@@ -847,11 +1056,13 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				}
 				if (guardian) holdAtDeck(guardian, spawn);
 				for (const p of state?.props ?? []) {
-					if (p.kind === 'seal-stone' && !seal) seal = placeSeal(roomId, p, gateOf(p, state?.blocks ?? []));
+					if (p.kind === 'seal-stone' && !seal) seal = placeSeal(roomId, p, gateOf(p, room, state?.blocks ?? []));
 					// The post belongs to the guardian here, if it charges one; no guardian (slain), no toll.
 					if (p.kind === 'toll-post' && !toll && guardian && TOLLS[guardian.guardianId]) toll = placeToll(roomId, p, guardian.guardianId);
 				}
 				// Walked past a friendly guardian to the seal it keeps: it let the heir pass.
+				// Only for a heir who walks in, not one a reload puts back here.
+				if (guardian && fromRoomId !== null && !c.options.skipIntro) startEntrance(guardian);
 				const left = leftFriendly;
 				leftFriendly = null;
 				if (left && seal && SEAL_KEEPERS[seal.sealId] === left.guardianId) resolve(left.guardianId, left.roomId, 'passed');
@@ -903,6 +1114,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					maxHealth: g.body?.maxHealth ?? null,
 					kneelTime: g.brain.kneelTime,
 					hittable: g.unregister !== null,
+					hunt: isTroll(g.brain) || !g.brain.hunt ? null : { charge: g.brain.hunt.charge, at: g.brain.hunt.at, fixed: fixed(g.brain) },
+					entrance: entrance ? { kind: entrance.plan.kind, ms: Math.round(entrance.ms) } : null,
 					x: g.brain.x,
 					z: g.brain.z,
 					...(isTroll(g.brain)
@@ -910,9 +1123,13 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 						: {}),
 				};
 			});
+			c.debug.action('hurtGuardian', ((amount = 1) => {
+				guardian?.body?.onHit?.({ amount, direction: { x: 0, y: 0, z: -1 }, knockback: 0, attackerId: 'player' } as never);
+				return guardian?.body?.health ?? null;
+			}) as never);
 			c.debug.expose('toll', () => (toll ? { guardianId: toll.guardianId, coins: toll.coins, open: tollOpen(), pending: toll.pending, gifting: gift !== null } : null));
 			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), way: sealWay(seal) } : null));
-			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.cards.map((x) => x.room.roomId) } : null));
+			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.lines.map((x) => x.room.roomId) } : null));
 			// Dev arena: put a guardian or a seal in the current room when its data has none.
 			c.debug.action('spawnGuardian', ((guardianId = 'old-stag', x = 0, z = 0) => {
 				const room = c.entities.currentRoomId;
@@ -950,27 +1167,56 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					ctx.bus.emit('fx:shake', { strength: 0.7, durationMs: 600 });
 					ctx.bus.emit('fx:rumble', { strong: 0.8, weak: 0.5, durationMs: 500 });
 				});
+				beat('land', STONE_LANDS_MS, () => {
+					ctx.bus.emit('fx:shake', { strength: 0.25, durationMs: 220 });
+					if (seal) ctx.bus.emit('fx:puff', { position: { x: seal.x, y: 0, z: seal.z + 0.6 }, strength: 0.7 });
+				});
 				// Without camera/ (or if it never ends the shot), the stage still clears on time.
 				if (show.ms >= BEATS.end + 500) endShow(true);
 			}
 			if (seal && seal.afterMs !== null) seal.afterMs += dt * 1000;
+			if (entrance) {
+				const { plan } = entrance;
+				const beats = ENTRANCE_BEATS[plan.form];
+				entrance.ms += dt * 1000;
+				if (!entrance.struck && entrance.ms >= beats.strike) {
+					entrance.struck = true;
+					const big = plan.form === 'troll';
+					ctx.bus.emit('fx:shake', { strength: big ? 0.7 : 0.3, durationMs: big ? 420 : 260 });
+					ctx.bus.emit('fx:rumble', { strong: big ? 0.8 : 0.4, weak: 0.4, durationMs: 260 });
+					if (big) ctx.bus.emit('fx:puff', { position: { x: entrance.g.brain.x, y: 0, z: entrance.g.brain.z + 0.6 }, strength: 1 });
+				}
+				// Without camera/ (or if it never ends the shot), the fight still starts.
+				if (entrance.ms >= beats.end + 2000) endEntrance();
+			}
 			if (gift) {
 				gift.ms += dt * 1000;
 				if (gift.ms >= GIFT_BEATS.land) grantGift(true);
 				// Without camera/ (or if it never ends the shot), it still ends on time.
 				if (gift.ms >= GIFT_BEATS.end + 500) endGift(true);
 			}
+			if (bands) {
+				bands.ms += dt * 1000;
+				// Without camera/ (or if it never ends the shot), the screen is given back.
+				if (bands.ms >= bands.end + 2000) dropBands();
+			}
 			watchHold(dt);
 			const g = guardian;
 			if (!g || !arena) return;
 			const b = g.brain;
+			if (!g.landed && !MERCY_MOTION.still && g.fallenFor >= fallBeats(b.form).land) landFall(g);
 			const heir = target();
 			watchFloor(g, heir);
 			tellFight(g);
+			tellHunt(g);
 			watchGift(g, heir);
 			if (b.state === 'kneel' && b.kneelTime >= KNEEL_GRACE) register(g);
 			// Handing its gift over, it stands where it is, turned to the heir.
-			if (gift?.g !== g) for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena)) act(g, action);
+			if (gift?.g !== g && !entrance) for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena, () => {
+				if (typeof document === 'undefined') return true;
+				const clear = clearNow(ctx.camera, ctx.overlay);
+				return SHOWS.every((s) => clear(b.x + b.fx * s.ahead, s.y, b.z + b.fz * s.ahead, s.room));
+			})) act(g, action);
 			keepOffHeir(b, heir, arena, dt);
 			g.solid?.setTranslation({ x: b.x, y: SOLID_HEIGHT / 2, z: b.z });
 		},
@@ -978,51 +1224,43 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			const g = guardian;
 			if (g) {
 				const b = g.brain;
+				// It goes down with the shot of it: slower in a slowed game, and not at all behind the menu.
+				const bodyDt = b.state === 'fallen' ? realDt * ctx.time.speed : realDt;
 				const speed = realDt > 0 ? Math.hypot(b.x - g.px, b.z - g.pz) / realDt : 0;
 				g.px = b.x;
 				g.pz = b.z;
 				g.view.group.position.set(b.x, 0, b.z);
-				g.view.group.rotation.y = Math.atan2(b.fx, b.fz);
+				g.view.group.rotation.y = g.fall ? turnAt(b.form, { x: b.fx, z: b.fz }, g.fall.f, MERCY_MOTION.still ? 60 : Math.max(0, g.fallenFor) + bodyDt) : Math.atan2(b.fx, b.fz);
 				if (isTroll(b)) {
 					const heir = ctx.entities.player?.position;
 					(g.view as TrollView).offer(gift?.g === g && heir ? { ...giftAt(gift.ms), to: { x: heir.x, y: GIFT_HANDS_Y, z: heir.z } } : null);
 				}
-				g.view.animate(realDt, b.state, tellProgress(b), speed);
+				dressEntrance(realDt);
+				dressHunt(g, realDt * ctx.time.speed);
+				g.view.animate(bodyDt, b.state, tellProgress(b), speed);
+				growBed(g, bodyDt);
 			}
-			for (let i = fallen.length - 1; i >= 0; i--) {
-				const view = fallen[i]!;
-				view.animate(realDt, 'fallen', null, 0);
-				if (view.gone()) {
-					view.group.removeFromParent();
-					view.dispose();
-					fallen.splice(i, 1);
-				}
-			}
-			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal));
-			if (show) {
-				let line: string | null = null;
-				// Screen shake off is the nearest reduced-motion switch: no flicker then.
-				const { screenShake, textScale } = ctx.settings.get();
-				const calm = screenShake === 0;
-				if (caption) caption.style.fontSize = `${18 * textScale}px`;
-				show.cards.forEach((c, i) => {
-					const appear = BEATS.montage + i * CARD_STAGGER_MS;
-					const local = show!.ms - appear;
-					const fadeIn = Math.min(1, Math.max(0, local / 220));
-					const fadeOut = Math.min(1, Math.max(0, 1 - (show!.ms - BEATS.fade) / 450));
-					c.diorama.setOpacity(fadeIn * fadeOut);
-					c.diorama.show(flickerState(local, calm));
-					c.diorama.group.position.y += Math.sin((show!.ms + i * 300) / 400) * 0.002;
-					if (local >= 0 && show!.ms < BEATS.fade) line = c.caption;
-				});
-				if (caption) {
-					caption.hidden = line === null;
-					if (line !== null) caption.textContent = line;
+			if (bands) title?.show('', 0, Math.min(1, bands.ms / 250, Math.max(0, 1 - (bands.ms - bands.end) / 350)), show ? foot : 0);
+			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal), MERCY_MOTION.still);
+			if (show && caption) {
+				const now = lineAt(show.ms, show.lines.length);
+				caption.hidden = !now;
+				if (now) {
+					const { text } = show.lines[now.index]!;
+					const fresh = caption.textContent !== text;
+					if (fresh) caption.textContent = text;
+					caption.style.opacity = String(now.up);
+					// The longest line there is keeps to two rows, or large text would cover the stone.
+					caption.style.fontSize = `min(${18 * ctx.settings.get().textScale}px, 4vw)`;
+					if (fresh || !foot) foot = caption.offsetHeight + parseFloat(getComputedStyle(caption).bottom);
 				}
 			}
 		},
 		dispose() {
 			clear();
+			ctx.entities.warnings = null;
+			title?.dispose();
+			offMotion();
 		},
 	};
 }

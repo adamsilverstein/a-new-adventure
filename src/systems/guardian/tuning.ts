@@ -69,6 +69,33 @@ export interface FormTuning {
 	knockback: number;
 	/** Share of incoming knockback it actually moves: it is heavy. */
 	knockScale: number;
+	/** Its second half (hunt.ts): once, it breaks off and charges out of the trees. */
+	hunt?: HuntTuning;
+}
+
+export interface HuntTuning {
+	/** Share of its health it breaks off at. The blow that takes it there takes no more. */
+	at: number;
+	/** Or, up to this share, with a stagger: it goes into the trees instead of bounding back to charge. */
+	early: number;
+	/** Speed of the bound into the trees. */
+	boundSpeed: number;
+	/** Seconds in the trees before a warning, and before the one after a charge that hit: the heir gets their breath back, and loses time. */
+	hush: number;
+	hushHit: number;
+	/** Each charge's warning, in order; there are as many charges. The aim is fixed for the last `lock` seconds. */
+	tells: readonly number[];
+	lock: number;
+	speed: number;
+	/** How far past the heir it runs. */
+	past: number;
+	/** Hearts a charge costs. */
+	damage: number;
+	/** Seconds it lies open after each charge that missed, and after one that hit. */
+	open: readonly number[];
+	openHit: readonly number[];
+	/** Seconds it circles after the last, before it attacks from afar again: an heir who was hit has time to close in. */
+	rest: number;
 }
 
 export const FORMS: Record<StagForm, FormTuning> = {
@@ -92,6 +119,7 @@ export const FORMS: Record<StagForm, FormTuning> = {
 		damage: 0.75,
 		knockback: 9,
 		knockScale: 0.15,
+		hunt: { at: 0.5, early: 0.6, boundSpeed: 14, hush: 0.6, hushHit: 1.5, tells: [1.5, 1.2], lock: 0.5, speed: 15, past: 0.6, damage: 0.25, rest: 2.6, open: [1.3, 3], openHit: [0.6, 1.6] },
 	},
 	fawn: {
 		health: 30,
@@ -128,11 +156,11 @@ export { SEAL_KEEPERS } from '../world/rooms/keepers';
 
 /**
  * After a seal breaks (#215): the caption that says where to go next and, for a
- * seal with a way on beyond it, the block in its room the light runs to (the
- * river seal's castle portcullis).
+ * seal with a way on beyond it, what in its room the light runs to: a block
+ * (the river seal's castle portcullis) or a door (the forest seal's, to the river).
  */
-export const SEAL_NEXT: Record<string, { caption: string; gate?: string }> = {
-	'seal-stone': { caption: 'seal.after.forest' },
+export const SEAL_NEXT: Record<string, { caption: string; gate?: string; door?: string }> = {
+	'seal-stone': { caption: 'seal.after.forest', door: 'river' },
 	'river-seal': { caption: 'seal.after.river', gate: 'portcullis' },
 };
 

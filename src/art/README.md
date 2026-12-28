@@ -82,17 +82,20 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 | File | What it does |
 |---|---|
 | `moods.ts` | One `Mood` per region: sun angle, five colours from shade to sun, mist, shafts, treetops, grade. `moodFor(place, distance)` blends them by distance from the village |
-| `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion |
+| `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion. `dimAir(amount, seconds)` takes a room's light out for a moment in a fight, on game time, down to `NIGHT` in `moods.ts` at 1; entering a room gives it back |
 | `atmosphere.ts` | Teaches three's built-in Standard and Lambert shaders the painted light, leaf light, lamps and mist, through uniforms shared like `RIM` |
 | `post.ts` | Contact shade and sun shafts at half size, glow round anything brighter than white, tone map and grade |
-| `beyond.ts` | The sea of mist and rows of treetops past the walls |
-| `sky.ts` | Draws the frame, at the level `core/quality.ts` picks: `full`, `glow` (no contact shade or shafts) or `plain` (no passes, smooth light) |
+| `beyond.ts` | The sea of mist and rows of treetops past the walls, and the sky a low camera sees over them |
+| `sky.ts` | Draws the frame, at the level `core/quality.ts` picks: `full`, `glow` (no contact shade, and shafts in the materials instead of a pass), `plain` (no glow either, smooth light) or `off` (three's own light, straight to the canvas, in the room's own tone: `toneOf`). Steps change values, never shaders: a rebuild stops the game |
+| `fades.ts` | What a step adds or takes away comes and goes over a second (#668) |
+| `footprints.ts` | Soft round shadows for the last step, which has no others: under what stands in a room, and any figure with `userData[FOOTPRINT]`. One draw call |
 
 - **Figures stay clear.** `withAir(material, 'figure')` gives enemies, guardians and villagers steady light, no dither and an edge light. Unlit see-through materials (warnings, exits, pins) get no mist and no contact shade.
 - **A material with its own `onBeforeCompile`** has to call `joinAtmosphere(material, shader)` in it and put `atmosphereKey(material)` in its cache key.
 - **To glow, be brighter than white**: a `MeshBasicMaterial` colour times 2 or more. Only flames, lamps and glints should.
 - **Figures come first.** Mist barely touches them, enemy outlines brighten as a place gets duller (`atmInk`), and mist parts at every doorway (`atmDoors`).
 - **Without a GPU** (a renderer that names itself SwiftShader, llvmpipe or Microsoft Basic Render, as on CI) the game keeps three's own light from `applyLighting`. `?air=1` forces the light and air on in a dev or test build.
+- **Each river room has one strong light** (#639): the seal's lamps, and everywhere else a lane of moonlight across the floor, from `KEY_LIGHTS` in world/'s `wildness.ts`, with paler water where it falls. It is cold, so that the heir's warm colours stand out in it; a warm one took them. Windows of houses by the river are lit too (`lamps.ts`, from the `panes` a building names).
 - **Lamps** are room data (`RoomStateDef.lamps`), drawn by world/'s `lamps.ts`. A room has at most `MAX_GLOWS` (8) lights.
 - The painted set pieces turn all of it off (`withPlainLight`), so the family keeps its colours.
 
@@ -103,10 +106,11 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 | Group | Pieces |
 |---|---|
 | Ground | `ground(rect, style)` (grass, forest floor or flagstones, colour patches sampled in room space), `scatter` (tufts, flowers, ferns, mushrooms, leaves), `pit` (inward faces only, so it never shows outside the room) |
-| Village | `house`, `stoneWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `flagpole` (the family chest's banner), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough`, `billets` and `mallet` (left by a door), `signpost` and `signArm`, `forestGate`, `crackedWall` and `wallRemains`, `sealSlab` |
+| Village | `house`, `neighbour` (inn, cottage, smithy), `stoneWall`, `yardWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `flagpole` (the family chest's banner), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough`, `billets` and `mallet` (left by a door), `signpost` and `signArm`, `forestGate`, `crackedWall` and `wallRemains`, `sealSlab` |
 | Family shield | `buildShield(tier, spent)` and `strapToArm(mesh)` (`shield.ts`, #589): plain boards, then an iron rim, then painted quarters. player/ straps it to the heir |
 | Nature | `tree`, `grove` (fills a block), `treeLine` (wooded boundary, with a landmark if asked), `woods` (what stands beyond a room's boundaries), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
-| Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` (open on top) and `stashLid` (hinges at `STASH_HINGE`) |
+| Ruins and river stone | `ruinWall`, `debris`, `spoil`, `fallenStone`, `marker`, `parapetStub`, `brokenFlags`, `bankStones`, `earthBank`, `menhir` (a standing stone of one of four shapes). `src/systems/world/block-names.ts` picks these by a block's name; an unnamed `rubble` block is still a `rockPile` |
+| Forest set pieces | `standingStone` (the plain one, which carries runes), `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` (open on top) and `stashLid` (hinges at `STASH_HINGE`) |
 
 Stone and wood are built from two sets of parts, so new pieces should start there:
 
@@ -121,6 +125,8 @@ The village's structures live in `kit/buildings/`, built from a few shared parts
 - Stones, tiles and timbers are each a little out of true and never overlap flat, so none share a plane (#442). Keep it that way: `npm run art:coplanar` finds the ones that do.
 - Backs and undersides the camera never sees are left off (`pillow`, `batten`, a boundary wall's `bare` side). Something closed must stay behind them: three.js draws shadows from back faces, so an open sheet casts none.
 - A house stays under 4,000 triangles however wide its footprint.
+- `house` is the family's, and `house(f, step)` shows it 0 to 3 steps mended (#700) with every door and window in the same place; `userData.lights` says where its lights go. `neighbour` builds the others through the same `raiseHouse(parts, footprint, look)`, each told apart by its roof: slate and dormers, thatch and a stork, a low plank wing. Parts marked `solidOnly` (decks, barge boards, wall cores) vanish while the piece is faded, so the heir behind is dimmed by the outside alone (tested). `Parts.origin` moves where parts land, to build a wing about its own middle.
+- `yardWall` is every boundary wall. It splits into stretches between piers, each with its own top (caps, tiles, raised, tumbled) and at most one big thing on its face (ivy, roses, a trained fruit tree, limewash; timbers or a hanging indoors). Nothing stands further into the room than ivy, and it stays under 300 triangles a metre (tested). `stoneWall` is the plain one, for walls inside a room.
 - A piece between the heir and the camera fades, and each camera-facing layer dims the heir by a fifth, hidden or not. Keep layers few: `sleeve` for a core that something covers, `flush` for timbers on an end wall, short laps on a roof.
 - `seen` drops the faces the camera can never see. Use it only on things already in shade, since it also thins their shadow.
 
@@ -171,6 +177,9 @@ Outdoor floors, what grows on them and the water. Built fresh for each room and 
 | `ground.ts` | `livingGround`: the floor as one mesh of flat facets at y = 0, coloured from the field. Decals (scuffs, tell rings, exit pools) still lie on it |
 | `grass.ts` | Tufts, flowers and ferns, instanced in patches of about 9 m. Roots take the ground's colour. `grow(ms)` brings them up over several frames; `setShare` thins them, by `GRASS_SHARE` per quality step |
 | `trample.ts` | What parts and cuts the grass, where a swing has mown, and where a warning needs it gone: two small textures the grass and the floor read. Only cells still moving are stepped |
+| `shore.ts` | `layShore`: where the ground is drawn to end round water and pits, and how the bank breaks down. Only drawn: what the heir stands on or falls into stays the room's rectangles, and ground never reaches further over a drop than the heir can stand (`OVERHANG`, tested) |
+| `dressing.ts` | Stones, reeds and turf along those edges. Nothing here has a collider |
+| `wave.ts` | `waveGrass(centre, radius, strength)`: a ring running out through the grass, for whoever calls it each frame. One at a time |
 | `clippings.ts` | The pool of cut blades |
 | `stream.ts` | `streamMaterial` (current, depth steps, foam, glints, rings) and `stream(layout)`, which points it at a room: distance to the nearest edge and the current's direction, in one small map |
 
@@ -193,7 +202,7 @@ const piece = riverKit.water({ w: 8, d: 3, seed });   // { group, along, stones 
 | `mill({ w, d, h, burnt? })` | `{ group, wheel }`. Coursed stone and a timber frame under shingles, an overshot wheel and flume on the +z face over the race (turn `wheel.rotation.x`). Burnt: bare rafters, paddles missing |
 | `bridge({ w, d, condition, gaps?, along?, burnt? })` | The troll's bridge, deck top at y = 0. `broken` (base): missing-board gaps at `gaps` (match the room's gap blocks), stringers snapped, rails broken. `mended`: the same gaps boarded with pale new wood, rope, flower boxes. `fallen`: abutments and a metre of deck each end, the span in the river. Pair with `water({ depth: BRIDGE_WATER_DEPTH })` |
 | `deckPlank({ w, d, weak? })` | A run of deck boards; `weak` is the marked board the slam breaks (dark, sagging, pale split), its own piece so world/ can remove it on `block:break` |
-| `tollPost`, `cairn({ troll? })`, `boat({ capsized? })`, `boulder` | The toll post (three coins on the sign), a cairn or the troll's larger one with flowers (`slain`), `trollClub()` beside it, a clinker boat or a capsized one, stove in (`died`), the lobbed boulder |
+| `tollPost`, `cairn({ troll? })`, `boat({ capsized?, loose? })`, `boulder` | The toll post (three coins on the sign), a cairn or the troll's larger one with flowers (`slain`), `trollClub()` beside it, a clinker boat or a capsized one, stove in (`died`), the lobbed boulder |
 | `troll()` | `{ group, rig, outlines, pose(name, t?), height, meshes }`: Old Tollan, about 2.9 m, seven meshes on a pivot rig, built in `troll-parts.ts`, with an outline hull for each in `outlines`. Poses `idle`, `heave` (club over head), `slam`, `stuck`, `lob`, `sweep`, `sit` (the yield, club dropped), `fall`; `t` eases from idle for wind-ups. guardian/ keeps the outline, tell ring and flash |
 | `reedCaster()` | `{ group, orb }`: the river caster in a reed cloak, one mesh; `orb` is where enemies/ grows its charging orb |
 

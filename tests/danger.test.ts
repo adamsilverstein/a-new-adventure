@@ -1,3 +1,4 @@
+import type { HitInfo } from '@core/entities';
 import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { EventBus } from '@core/bus';
@@ -12,7 +13,7 @@ import { MemoryStorage } from '@core/storage';
 import { vec3 } from '@core/types';
 import { createEnemiesSystem } from '../src/systems/enemies';
 import { itemDef } from '../src/systems/magic/rules';
-import { ROOMS, dangerSpawns } from '../src/systems/world/rooms';
+import { ROOMS, dangerSpawns, spawnsIn } from '../src/systems/world/rooms';
 
 /** enemies/ alone on a kingdom, walking from room to room. */
 function setup(seed = 7, storage = new MemoryStorage()) {
@@ -39,6 +40,8 @@ function setup(seed = 7, storage = new MemoryStorage()) {
 	return { nextHeir, kingdom, run, enter, breakSeal, find, foes };
 }
 
+const BLOW: HitInfo = { attackerId: 'player', amount: 9, direction: { x: 1, y: 0, z: 0 }, knockback: 4, position: { x: 0, y: 0, z: 0 } };
+
 describe('rising danger (#569)', () => {
 	it('counts only items the catalogue has', () => {
 		for (const id of DANGER.majorItems) expect(itemDef(id), id).toBeDefined();
@@ -54,28 +57,28 @@ describe('rising danger (#569)', () => {
 
 	it('adds its enemies once a seal breaks, where danger.ts puts them for the seed', () => {
 		const s = setup(42);
-		expect(s.enter('mill-race')).toHaveLength(2);
+		expect(s.enter('mushroom-ring')).toHaveLength(2);
 		s.nextHeir();
 		s.breakSeal('seal-stone');
 		expect(dangerLevel(s.kingdom.get())).toBe(1);
-		const [extra] = dangerSpawns(ROOMS['mill-race']!, 'base', 1, 42);
-		s.enter('mill-race');
-		const foe = s.foes().find((f) => f.id === `mill-race:${extra!.id}`)!;
+		const [extra] = dangerSpawns(ROOMS['mushroom-ring']!, 'base', 1, 42);
+		s.enter('mushroom-ring');
+		const foe = s.foes().find((f) => f.id === `mushroom-ring:${extra!.id}`)!;
 		expect(foe.subkind).toBe(extra!.kind);
 		expect(foe.position()).toMatchObject({ x: extra!.x, z: extra!.z });
 	});
 
 	it('does not refill a room the heir already fought through when the danger rises mid-run', () => {
 		const s = setup();
-		s.enter('mill-race');
-		for (const f of s.foes()) f.onDeath?.({} as never);
+		s.enter('mushroom-ring');
+		for (const f of s.foes()) f.onDeath?.(BLOW);
 		s.breakSeal('seal-stone');
 		s.find(...DANGER.majorItems);
 		expect(s.enter('woodcutter-camp').length).toBeGreaterThan(3);
-		expect(s.enter('mill-race')).toEqual([]);
+		expect(s.enter('mushroom-ring')).toEqual([]);
 		// The next heir meets it grown.
 		s.nextHeir();
-		expect(s.enter('mill-race').length).toBeGreaterThan(2);
+		expect(s.enter('mushroom-ring').length).toBeGreaterThan(2);
 	});
 
 	it('keeps a room at the level this heir met it at through a reload, until the next heir', () => {
@@ -107,8 +110,55 @@ describe('rising danger (#569)', () => {
 	it('keeps an extra enemy down for the rest of the run, like any other', () => {
 		const s = setup();
 		s.breakSeal('seal-stone');
+		s.enter('mushroom-ring');
+		s.foes().find((f) => f.id === 'mushroom-ring:danger-1')!.onDeath?.(BLOW);
+		expect(s.enter('mushroom-ring')).toHaveLength(2);
+	});
+});
+
+describe('a first look at the river (#783)', () => {
+	/** Everyone standing in a room at a danger level: id, kind and health. */
+	const stand = (roomId: string, level: number) => {
+		const s = setup(42);
+		if (level > 0) s.breakSeal('seal-stone');
+		if (level > 1) s.find('ember-charm', 'ancestor-blade');
+		expect(dangerLevel(s.kingdom.get())).toBe(level);
+		s.enter(roomId);
+		return s.foes().filter((f) => f.subkind !== 'swarm').map((f) => ({ id: f.id.slice(roomId.length + 1), kind: f.subkind, health: f.health }));
+	};
+	const river = Object.values(ROOMS).filter((r) => r.area === 'river' && !r.gentle);
+
+	it('has weak rushers only, and nobody added shoots', () => {
+		let weak = 0;
+		for (const room of river) {
+			const foes = stand(room.id, 1);
+			expect(foes.filter((f) => f.kind === 'rusher'), room.id).toEqual([]);
+			expect(foes.filter((f) => f.id.startsWith('danger-') && f.kind !== 'weak-rusher'), room.id).toEqual([]);
+			weak += foes.filter((f) => f.kind === 'weak-rusher').length;
+		}
+		expect(weak).toBeGreaterThan(6);
+	});
+
+	it('gives one that stands alone a second hit to take, and no other', () => {
+		expect(stand('weir', 1)).toContainEqual({ id: 'danger-1', kind: 'weak-rusher', health: 2 });
+		expect(stand('mill-race', 1).map((f) => f.health)).toEqual([1, 1]);
+	});
+
+	it('is over at the next danger level, and never was in the forest or in a gentle room', () => {
+		for (const room of river) {
+			const authored = spawnsIn(room, 'base', 2, 42).filter((s) => s.kind !== 'swarm' && s.kind !== 'guardian').map((s) => [s.id, s.kind]);
+			expect(stand(room.id, 2).map((f) => [f.id, f.kind]).sort(), room.id).toEqual(authored.sort());
+		}
+		expect(stand('willow-gate', 1).map((f) => f.kind)).toEqual(['rusher']);
+		expect(stand('mushroom-ring', 1).map((f) => f.kind)).toContain('rusher');
+	});
+
+	it('leaves the one with a fallen heir\'s cape full grown', () => {
+		const s = setup(42);
+		s.breakSeal('seal-stone');
+		s.kingdom.update((k) => void (k.grudge = { name: 'Bramblejaw', kind: 'rusher', roomId: 'mill-race', spawnId: 'race-rusher-1', heirName: 'Osric', generation: 1, relicId: null }));
+		s.nextHeir();
 		s.enter('mill-race');
-		s.foes().find((f) => f.id === 'mill-race:danger-1')!.onDeath?.({} as never);
-		expect(s.enter('mill-race')).toHaveLength(2);
+		expect(Object.fromEntries(s.foes().map((f) => [f.id, f.subkind]))).toEqual({ 'mill-race:race-rusher-1': 'rusher', 'mill-race:race-rusher-2': 'weak-rusher' });
 	});
 });

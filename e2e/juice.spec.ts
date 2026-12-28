@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, gotoGame, test } from './game';
+import { bootGame, expect, gotoGame, noPixels, test } from './game';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 interface JuiceState {
 	trauma: number;
@@ -86,4 +88,31 @@ test('screen shake respects the shake setting', async ({ page }) => {
 	await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 	const on = await juice(page);
 	expect(Math.hypot(on.shakeOffset.x, on.shakeOffset.y, on.shakeOffset.z)).toBeGreaterThan(0);
+});
+
+test('an attack pressed and let go inside a hit pause still swings', async ({ page }) => {
+	await bootGame(page, 'juice-pause-input');
+	const seen = await page.evaluate(() => {
+		const g = window.__game as unknown as {
+			press(a: string, on: boolean): void;
+			step(n: number): void;
+			emit(t: string, p: object): void;
+			bus: { log: { type: string }[] };
+			ctx: { time: { inHitStop: boolean } };
+		};
+		const swings = () => g.bus.log.filter((e) => e.type === 'player:attack').length;
+		g.step(1);
+		const before = swings();
+		// As long as the longest pause there is.
+		g.emit('fx:hitstop', { frames: 10 });
+		g.step(2);
+		g.press('attack', true);
+		g.step(2);
+		g.press('attack', false);
+		g.step(2);
+		const paused = { still: g.ctx.time.inHitStop, swings: swings() - before };
+		g.step(8);
+		return { paused, after: swings() - before };
+	});
+	expect(seen).toEqual({ paused: { still: true, swings: 0 }, after: 1 });
 });

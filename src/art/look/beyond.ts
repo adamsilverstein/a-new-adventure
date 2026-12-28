@@ -1,7 +1,10 @@
-import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from 'three';
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector2 } from 'three';
 import { Rng } from '@core/rng';
 import { ATMOSPHERE, ATMOSPHERE_GLSL } from './atmosphere';
 import type { Mood } from './moods';
+
+/** How far below the floor the sea of mist lies. */
+const SEA_Y = -13;
 
 const WORLD = /* glsl */ `
 varying vec3 vW;
@@ -23,17 +26,29 @@ varying vec3 vW;
 ${ATMOSPHERE_GLSL}
 uniform vec3 low;
 uniform vec3 high;
+uniform vec3 atmMistHigh;
 void main() {
+	vec3 way = vW - cameraPosition;
+	float far = length(way);
+	// Where the sea meets the sky, both are the colour of the mist the last trees stand in.
+	vec3 horizon = mix(high, atmMistHigh, 0.45);
+	if (vW.y > ${(SEA_Y + 0.5).toFixed(1)}) {
+		float up = clamp(way.y / far * 2.4, 0.0, 1.0);
+		gl_FragColor = vec4(mix(horizon, low * 0.45, 1.0 - (1.0 - up) * (1.0 - up)), 1.0 - atmPost);
+		#include <tonemapping_fragment>
+		#include <colorspace_fragment>
+		return;
+	}
 	vec2 at = vW.xz;
 	vec2 drift = vec2(0.5, 0.16) * atmTime;
 	float warp = texture2D(atmNoise, (at - drift * 0.5) / 90.0).r;
 	float n = texture2D(atmNoise, (at + drift + warp * 14.0) / vec2(150.0, 70.0)).r * 0.6 + texture2D(atmNoise, (at + drift * 2.0) / vec2(52.0, 26.0)).r * 0.4;
 	// Paler with distance, up the screen: the painted sky's gradient, laid on the mist below.
-	float away = clamp((length(vW - cameraPosition) - 20.0) / 34.0, 0.0, 1.0);
+	float away = clamp((far - 20.0) / 34.0, 0.0, 1.0);
 	float v = clamp(away * 0.7 + (n - 0.45) * 0.95 + 0.12, 0.0, 1.0);
 	vec2 p = at / atmCell;
 	v = atmBand(v, 9.0, p, fwidth(p));
-	gl_FragColor = vec4(mix(low, high, v), 1.0 - atmPost);
+	gl_FragColor = vec4(mix(mix(low, high, v), horizon, smoothstep(60.0, 130.0, far)) + atmBeam(vW), 1.0 - atmPost);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
@@ -59,7 +74,7 @@ void main() {
 	float lit = clamp(dot(n, atmSun), 0.0, 1.0);
 	vec3 body = tree * (0.7 + 0.8 * lit);
 	float m = atmBand(clamp(1.02 - rise * (1.0 - away * 0.5), 0.0, 1.0), 9.0, p, fw);
-	gl_FragColor = vec4(mix(body, mix(low, high, 0.1 + away * 0.7), m), 1.0 - atmPost);
+	gl_FragColor = vec4(mix(body, mix(low, high, 0.1 + away * 0.7), m) + atmBeam(vW), 1.0 - atmPost);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
@@ -92,9 +107,19 @@ function conifer(): BufferGeometry {
 	return geo;
 }
 
+/** The sea of mist and the sky over it, as one shape: from play the camera sees no sky, and a low one in a scene gets it for no extra draw call. */
+function seaAndSky(): BufferGeometry {
+	const sea = new PlaneGeometry(300, 300).rotateX(-Math.PI / 2).toNonIndexed();
+	// Inside the camera's 200 m from anywhere in a room.
+	const sky = new SphereGeometry(150, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed();
+	const geo = new BufferGeometry();
+	geo.setAttribute('position', new Float32BufferAttribute([...sea.getAttribute('position').array, ...sky.getAttribute('position').array], 3));
+	sea.dispose();
+	sky.dispose();
+	return geo;
+}
+
 const MOST = 900;
-/** How far below the floor the sea of mist lies. */
-const SEA_Y = -13;
 /** Rows of treetops from the room outwards: how far out they start, how high they stand and how much mist lies over them. */
 const ROWS = [
 	{ from: 7, to: 13, top: -3.2 },
@@ -113,7 +138,7 @@ export class Beyond {
 	constructor() {
 		this.group.name = 'beyond';
 		const material = (fragmentShader: string) => new ShaderMaterial({ vertexShader: WORLD, fragmentShader, side: DoubleSide, uniforms: { ...ATMOSPHERE, ...this.colours } });
-		const sea = new Mesh(new PlaneGeometry(220, 220).rotateX(-Math.PI / 2), material(SEA));
+		const sea = new Mesh(seaAndSky(), material(SEA));
 		sea.position.y = SEA_Y;
 		this.trees = new InstancedMesh(conifer(), material(TREES), MOST);
 		for (const m of [sea, this.trees]) {

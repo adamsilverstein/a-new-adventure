@@ -287,6 +287,7 @@ export function createSettingsSystem(): GameSystem {
 		for (const id of TABS) {
 			const button = el('button', { type: 'button', id: `tab-${id}`, className: 'ana-tab' }, t(`settings.tab.${id}`));
 			button.setAttribute('role', 'tab');
+			button.dataset.label = t(`settings.tab.${id}`);
 			button.setAttribute('aria-controls', `panel-${id}`);
 			button.addEventListener('click', () => showTab(id));
 			button.addEventListener('keydown', (e) => {
@@ -474,6 +475,7 @@ export function createSettingsSystem(): GameSystem {
 	function showTab(next: Tab, focus: 'tab' | 'content' = 'tab'): void {
 		const prev = tab;
 		tab = next;
+		dialog.dataset.tab = next;
 		nav.restReads();
 		// A New kingdom question left open would sit hidden on the Settings tab, and B would try to focus into it.
 		if (next !== 'settings') cancelReset(false);
@@ -696,12 +698,13 @@ export function createSettingsSystem(): GameSystem {
 		}
 		// Touch has no menu keys: everything in the menu is tapped.
 		footNav.hidden = device === 'touch';
-		footNav.textContent = device === 'touch' ? '' : device === 'gamepad' ? padHint(false) : t('settings.keysHint');
+		footNav.textContent = device === 'touch' ? '' : device === 'gamepad' ? padHint(false) : t(titled ? 'settings.fromTitle.keysHint' : 'settings.keysHint');
 		syncReads();
 	}
 
 	function padHint(reads: boolean): string {
-		return reads ? `${t('settings.padHint')} ${t('settings.padRead')}` : t('settings.padHint');
+		const hint = t(titled ? 'settings.fromTitle.padHint' : 'settings.padHint');
+		return reads ? `${hint} ${t('settings.padRead')}` : hint;
 	}
 
 	/** The Map tab's lines that scroll on a short screen, in reading order: the room's, then the goal's (#516). */
@@ -773,6 +776,9 @@ export function createSettingsSystem(): GameSystem {
 		sync();
 		announce('');
 		fillCredits();
+		// Over the title screen no game is paused, so there is none to resume.
+		dialog.querySelector('#settings-title')!.textContent = t(titled ? 'settings.fromTitle.title' : 'settings.title');
+		dialog.querySelector('#menu-resume')!.textContent = t(titled ? 'settings.fromTitle.resume' : 'settings.resume');
 		tab = 'settings';
 		// audio/ plays ui-open itself; the focus that opening sets is not a move.
 		quietFocus = true;
@@ -895,6 +901,7 @@ export function createSettingsSystem(): GameSystem {
 			const next = mapNeighbour(active, cmd as 'up' | 'down' | 'left' | 'right');
 			if (next) return next.focus();
 		}
+		if (active?.classList.contains('family-heir') && (cmd === 'up' || cmd === 'down') && readCard(active, cmd === 'down' ? 1 : -1)) return;
 		switch (cmd) {
 			case 'prevTab':
 			case 'nextTab':
@@ -940,6 +947,18 @@ export function createSettingsSystem(): GameSystem {
 			case 'close':
 				return close();
 		}
+	}
+
+	/** An heir's card can stand taller than the list, with their letter on it (#634): read to its end before the next one. False when there is no more of it that way. */
+	function readCard(card: HTMLElement, dir: 1 | -1): boolean {
+		const list = card.closest<HTMLElement>('.ana-menu-body');
+		if (!list) return false;
+		const view = list.getBoundingClientRect();
+		const box = card.getBoundingClientRect();
+		const more = dir > 0 ? box.bottom - view.bottom : view.top - box.top;
+		if (more <= 1) return false;
+		list.scrollBy({ top: dir * Math.min(more, view.height * 0.75) });
+		return true;
 	}
 
 	/**
@@ -1072,6 +1091,11 @@ export function createSettingsSystem(): GameSystem {
 			c.bus.on('generation:started', () => minimap.block('card', !c.options.skipIntro));
 			c.bus.on('intro:finished', () => minimap.block('card', false));
 			c.bus.on('run:continue', () => minimap.block('card', false));
+			// A new life's map comes after the letter and the line, unless the player wants it always (#726).
+			c.bus.on('doorstep:stage', ({ stage }) => {
+				minimap.block('doorstep', stage !== null && !c.settings.get().minimap);
+				if (stage === null && c.entities.currentRoomId === START_ROOM) minimap.flash();
+			});
 			c.bus.on('player:died', () => minimap.block('dead', true));
 			c.bus.on('run:started', () => minimap.block('dead', false));
 			c.debug.expose('minimap', () => ({

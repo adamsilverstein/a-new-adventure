@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, Fog, HemisphereLight, type Scene } from 'three';
+import { Color, DirectionalLight, Fog, HemisphereLight, type Scene, Vector3 } from 'three';
 import { PALETTE } from './palette';
 import { RIM } from './rim';
 
@@ -94,4 +94,23 @@ export function applyLighting(scene: Scene, area: LightingArea): void {
 	RIM.rimStrength.value = p.rim.strength;
 	RIM.rimPower.value = p.rim.power;
 	scene.userData.lighting = area;
+}
+
+const painted = new Vector3();
+
+/** Run `draw` with the area's own sun and heir rim, which the mood of a room moves and strengthens (#573). */
+export function withPresetLight(scene: Scene, draw: () => void): void {
+	const { sun: at, rim } = LIGHTING[(scene.userData.lighting as LightingArea | undefined) ?? 'village'];
+	const sun = scene.getObjectByName(LIGHT_NAMES.sun);
+	const [strength, power] = [RIM.rimStrength.value, RIM.rimPower.value];
+	if (sun instanceof DirectionalLight) {
+		painted.copy(sun.position);
+		placeSun(sun, at.azimuth, at.elevation);
+	}
+	RIM.rimStrength.value = rim.strength;
+	RIM.rimPower.value = rim.power;
+	draw();
+	if (sun instanceof DirectionalLight) sun.position.copy(painted);
+	RIM.rimStrength.value = strength;
+	RIM.rimPower.value = power;
 }

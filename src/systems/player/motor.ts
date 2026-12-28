@@ -28,6 +28,9 @@ export interface MotorStep {
 	swing: Swing | null;
 }
 
+/** Metres a second below which a throw counts as over. What is left of it then carries the heir a few centimetres. */
+const THROWN = 0.5;
+
 const len = (v: Vec2): number => Math.hypot(v.x, v.z);
 const norm = (v: Vec2): Vec2 => {
 	const l = len(v);
@@ -58,6 +61,9 @@ export class HeirMotor {
 	sinceSwing = Infinity;
 	/** The family's item bonuses (magic:changed). Survives `reset()`; the owner sets it. */
 	mods: HeirMods = noMods();
+	/** Run speed as a share of the tuned one: over 1 once the heir has hit their stride. Dashes and lunges take no notice. */
+	pace = 1;
+	private quick = false;
 	private dashBuffer = 0;
 	private attackBuffer = 0;
 
@@ -70,6 +76,11 @@ export class HeirMotor {
 
 	get dashing(): boolean {
 		return this.dashLeft > 0;
+	}
+
+	/** A blow is carrying the heir. */
+	get thrown(): boolean {
+		return len(this.knockback) >= THROWN;
 	}
 
 	/** Dashes ready now and the most there can be (two with the kingfisher feather). */
@@ -146,11 +157,18 @@ export class HeirMotor {
 			}
 		} else {
 			const scale = this.recovery > 0 ? t.attackMoveScale : 1;
-			const target = { x: move.x * t.runSpeed * scale, z: move.z * t.runSpeed * scale };
+			const top = t.runSpeed * this.pace;
+			const target = { x: move.x * top * scale, z: move.z * top * scale };
 			const k = 1 - Math.exp(-t.runResponse * dt);
 			// Lunges decay through the same approach, so they read as a quick step.
 			this.velocity.x += (target.x - this.velocity.x) * k;
 			this.velocity.z += (target.z - this.velocity.z) * k;
+			// Easing off lags behind the pace; losing the stride mustn't.
+			if (this.quick && len(this.velocity) > top) {
+				const { x, z } = norm(this.velocity);
+				this.velocity = { x: x * top, z: z * top };
+			}
+			this.quick = this.pace > 1;
 			if (len(this.velocity) < 0.01 && !moving) this.velocity = { x: 0, z: 0 };
 			out.delta.x += this.velocity.x * dt;
 			out.delta.z += this.velocity.z * dt;

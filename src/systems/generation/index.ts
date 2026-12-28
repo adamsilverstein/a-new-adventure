@@ -1,26 +1,30 @@
 import { atAge, lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
-import { isAdded } from '@core/danger';
+import { dangerLevel, isAdded } from '@core/danger';
+import { FALL_SECONDS, FALL_SLOW } from '@core/fall';
 import { registerStrings, t } from '@core/strings';
-import type { HeirGift, RegionEvent } from '@core/kingdom';
+import type { Grudge, HeirGift, RegionEvent } from '@core/kingdom';
 import type { HeirLook, RoomId } from '@core/types';
-import { ROOMS, changeableRooms } from '../world/rooms';
+import { ROOMS, changeableRooms, settleGrudge, spawnsIn, wearerFor } from '../world/rooms';
 import { giftFrom, giftTier, mayStay, nearlyBetter, readGift } from './gift';
+import { grudgeAfter, killerId } from './grudge';
 import { createHome, HOME_STRINGS } from './home';
 import { HEIRLOOM, STRINGS, guardianForms, heirNote, sealsBrokenBy, tellTurn } from './notes';
+import { SHORT_STRINGS, openingOf, shortNote } from './notes-short';
 import { planHandoff } from './region';
 import { GUARDIAN_ROOMS, ageFor, emptyDeeds, guardianDeed, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
 import { STASH_STRINGS, createStashes } from './stashes';
 
-/** Seconds from death to the next heir's run. The 3 s generation card follows, well under the 10 s budget. */
-export const HANDOFF_DELAY_S = 2;
+/** Game seconds from death to the handoff: 1.85 on the clock, as the fall plays in slow motion. The 3 s generation card follows, well under the 10 s budget. */
+export const HANDOFF_DELAY_S = FALL_SECONDS * FALL_SLOW;
 
 /** The next heir, decided the moment the last one dies so a reload can't reroll it. */
 interface Handoff {
 	generation: number;
 	heirName: string;
 	changes: RoomChange[];
-	note: { text: string; author: string };
+	/** `short` is absent in handoffs saved before #634. */
+	note: { text: string; short?: string; author: string };
 	/** The fallen heir's run, so `run:ended` still fires if a reload lands mid-handoff. */
 	ended: { runId: string; durationMs: number };
 	/** The river's turn at this handoff, decided with the heir. Absent in handoffs saved before M3a. */
@@ -52,6 +56,8 @@ interface GenerationSlice {
 	 * Absent the rest of the time.
 	 */
 	untold?: Applied;
+	/** Every name an enemy with an heir's cape has had (#638), so none comes round again too soon. Absent until the first. */
+	grudgeNames?: string[];
 }
 
 /** What a handoff did, for `announceChanges`. */
@@ -68,6 +74,19 @@ interface RunSoFar {
 	/** This heir has been told the fire is lit at home (#589). */
 	offered?: boolean;
 }
+
+/** What a life ended with, to plan by: where the heir fell or that they grew old at home, coins in the pouch, and who had their cape. */
+interface Ending {
+	roomId: RoomId | null;
+	home: boolean;
+	coins: boolean;
+	grudge: Grudge | null;
+	/** The one that felled them stood where nobody can walk (#725). */
+	stoodOff: boolean;
+}
+
+/** A plan's changes as the family tree keeps them. */
+const recorded = (changes: Required<RoomChange>[]) => changes.map(({ roomId, from, stateId, reason }) => ({ roomId, from, to: stateId, reason }));
 
 /** A saved run as far as it makes sense: a hand-edited save can hold anything, and a bad count is a run just begun. */
 function readRun(raw: unknown): RunSoFar {
@@ -155,30 +174,82 @@ export function createGenerationSystem(): GameSystem {
 		handoffAt = ctx.time.elapsed + HANDOFF_DELAY_S;
 	}
 
-	/** Write this heir's history and decide the next one, the rooms that change and the note. `home`: they grew old by the fire. */
-	function endLife(roomId: RoomId | null, home?: { giver: HeirLook; gift: HeirGift }): void {
+	/** The one that felled this heir stood where nobody can walk, so somebody must have the cape whatever its room turns into (#725). */
+	let stoodOff = false;
+
+	/** Whoever felled the heir keeps their cape (#638). Before the letter is written, so it can say who. */
+	function holdGrudge(roomId: RoomId, sourceId: string): void {
 		const save = ctx.kingdom.get();
-		for (const id of ctx.run.roomsVisited) deedsIn(id).visited = true;
-		const generation = save.generation + 1;
+		const names = (slice.grudgeNames ??= []);
+		const room = ROOMS[roomId];
+		const stateId = save.rooms[roomId]?.stateId ?? 'base';
+		const killer = killerId(sourceId);
+		const spawns = room ? spawnsIn(room, stateId, dangerLevel(save), save.seed) : [];
+		const wearer = room && wearerFor(room, stateId, spawns, killer.slice(roomId.length + 1));
+		// A rusher that is only weak on a first look at the river takes a cape like any other.
+		const full = spawns.find((s) => `${roomId}:${s.id}` === killer)?.kind === 'rusher';
+		const next = grudgeAfter(save, { roomId, area: room?.area, sourceId, wearer, kind: full ? 'rusher' : ctx.entities.damageables.get(killer)?.subkind }, names);
+		if (next === (save.grudge ?? null)) return;
+		stoodOff = !!wearer;
+		if (next) names.push(next.name);
+		setGrudge(next);
+	}
+
+	function setGrudge(grudge: Grudge | null): void {
+		ctx.kingdom.update((s) => {
+			if (grudge) s.grudge = grudge;
+			else delete s.grudge;
+		});
+	}
+
+	/** How this session's last heir fell, until the handoff. */
+	let ending: Ending | null = null;
+
+	/** Decide the rooms that change for the next heir, and the note. */
+	function plan({ roomId, home, coins, grudge, stoodOff }: Ending): Pick<Handoff, 'region' | 'note'> & { changes: Required<RoomChange>[] } {
+		const save = ctx.kingdom.get();
 		const { changes, region } = planHandoff({
 			rooms: ROOMS,
 			records: save.rooms,
 			deeds: deeds(),
 			seed: save.seed,
-			generation,
+			generation: save.generation + 1,
 			regionEvents: save.regionEvents,
 			riverReachedIn: slice.riverReachedIn ?? null,
-			peaceful: home !== undefined,
+			peaceful: home,
 		});
+		const turn = region?.changes ?? [];
+		// A grudge ends where none of its kind will stand (#638). An heir who comes home leaves theirs to the next.
+		const den = grudge && ROOMS[grudge.roomId];
+		if (grudge) {
+			const stateId = [...changes, ...turn].filter((c) => c.roomId === grudge.roomId).at(-1)?.stateId ?? save.rooms[grudge.roomId]?.stateId ?? 'base';
+			// loot/ may have given it the relic since the ending was written.
+			const held = { ...grudge, relicId: save.grudge?.relicId ?? grudge.relicId };
+			setGrudge(den ? settleGrudge(held, den, stateId, dangerLevel(save), save.seed, save.systems, stoodOff) : null);
+		}
+		// Only this heir's own: an older one has been told already.
+		const thief = save.grudge?.generation === save.generation ? { name: save.grudge.name, coins } : undefined;
+		// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).
+		const boat = save.rooms['fishers-hut']?.firstVisitedIn === save.generation;
+		const letter = heirNote(ROOMS, roomId, changes, tellTurn(turn, save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home, thief, boat);
+		const short = shortNote(ROOMS, { fellIn: roomId, home, changes, turn: turn.filter((c) => save.rooms[c.roomId]?.visited), seals: sealsBrokenBy(save), stashes: save.stashes, generation: save.generation, boat, thief: thief?.name });
+		return { region, changes, note: { text: letter, short, author: save.heir.name } };
+	}
+
+	/** Write this heir's history and decide the next one. `home`: they grew old by the fire. */
+	function endLife(roomId: RoomId | null, home?: { giver: HeirLook; gift: HeirGift }): void {
+		const save = ctx.kingdom.get();
+		for (const id of ctx.run.roomsVisited) deedsIn(id).visited = true;
+		const generation = save.generation + 1;
+		ending = { roomId, home: home !== undefined, coins: ctx.run.pouch > 0, grudge: save.grudge ?? null, stoodOff };
+		stoodOff = false;
+		const next = plan(ending);
 		slice.pending = {
 			generation,
-			region,
 			heirName: heirNameFor(save.seed, generation),
 			...(home && { gift: home.gift }),
 			ended: { runId: ctx.run.runId, durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) },
-			changes,
-			// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).
-			note: { text: heirNote(ROOMS, roomId, changes, tellTurn(region?.changes ?? [], save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home !== undefined), author: save.heir.name },
+			...next,
 		};
 		ctx.kingdom.update((s) => {
 			s.history.push({
@@ -191,8 +262,20 @@ export function createGenerationSystem(): GameSystem {
 				// What this heir's deeds changed for the next one, for the family tree.
 				look: home?.giver ?? s.heir.look,
 				...(home && { gift: { tier: home.gift.tier, to: heirNameFor(s.seed, generation) } }),
-				changes: changes.map(({ roomId, from, stateId, reason }) => ({ roomId, from, to: stateId, reason })),
+				changes: recorded(next.changes),
+				letter: next.note.text,
 			});
+		});
+	}
+
+	/** Something came to light after the heir fell: a guardian slain by what was still in the air (#659), or coins in the pile. Plan again, so the letter tells it. */
+	function retell(): void {
+		if (!ending || !slice.pending) return;
+		const next = plan(ending);
+		Object.assign(slice.pending, next);
+		ctx.kingdom.update((s) => {
+			const record = s.history.at(-1);
+			if (record?.generation === s.generation) Object.assign(record, { changes: recorded(next.changes), letter: next.note.text });
 		});
 	}
 
@@ -220,6 +303,7 @@ export function createGenerationSystem(): GameSystem {
 		});
 		slice.changes[next.generation] = made;
 		slice.pending = null;
+		ending = null;
 		// The fallen heir's deeds and run are spent; the next heir starts with none.
 		slice.deeds = {};
 		delete slice.run;
@@ -269,14 +353,14 @@ export function createGenerationSystem(): GameSystem {
 		ctx.kingdom.save();
 		// magic/ records the grant in kingdom.items and .finds.
 		if (itemId) ctx.bus.emit('item:granted', { itemId, source: 'inherited-chest' });
-		if (note) ctx.bus.emit('note:shown', note);
+		if (note) ctx.bus.emit('note:shown', { text: note.short ?? openingOf(note.text), author: note.author });
 	}
 
 	return {
 		id: 'generation',
 		init(c) {
 			ctx = c;
-			registerStrings({ ...STRINGS, ...STASH_STRINGS, ...HOME_STRINGS });
+			registerStrings({ ...STRINGS, ...SHORT_STRINGS, ...STASH_STRINGS, ...HOME_STRINGS });
 			stashes = createStashes(c, () => (slice.pendingGrants ??= []));
 			slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 			if (c.kingdom.get().gift !== undefined) c.kingdom.update((s) => void (s.gift = readGift(s.gift)));
@@ -391,6 +475,7 @@ export function createGenerationSystem(): GameSystem {
 				const deed = guardianDeed(outcome);
 				if (!deed || behindCard()) return;
 				for (const id of [roomId, ...(GUARDIAN_ROOMS[guardianId] ?? [])]) deedsIn(id).guardian = deed;
+				if (handoffAt !== null) retell();
 				// guardian/ saved before it sent this, so save again: a reload right after must not lose the deed.
 				c.kingdom.save();
 			});
@@ -400,10 +485,13 @@ export function createGenerationSystem(): GameSystem {
 				// loot/ saved the bank before it sent this, so the count goes out with the next save.
 				unsaved = true;
 			});
-			c.bus.on('player:died', ({ roomId }) => {
+			c.bus.on('player:died', ({ roomId, sourceId }) => {
 				if (home.staying) return;
 				home.reset();
-				if (handoffAt === null && awaitingContinue === null) recordDeath(roomId || c.entities.currentRoomId);
+				if (handoffAt !== null || awaitingContinue !== null) return;
+				const fellIn = roomId || c.entities.currentRoomId;
+				if (fellIn) holdGrudge(fellIn, sourceId);
+				recordDeath(fellIn);
 			});
 			// loot/ turns the pouch and any loose coins into the relic after recordDeath, so its count is the true one (#212).
 			c.bus.on('relic:dropped', ({ coins }) => {
@@ -411,6 +499,11 @@ export function createGenerationSystem(): GameSystem {
 					const record = s.history.at(-1);
 					if (record?.generation === s.generation && record.cause === 'died') record.coinsLost = coins;
 				});
+				// Coins the pouch didn't hold at the fall: loose ones, or a late kill's. The letter speaks of coins or doesn't, so write it again.
+				if (!ending || ending.coins || coins <= 0) return;
+				ending.coins = true;
+				retell();
+				saveNextStep = true;
 			});
 			// The Family tab says who brought an heir's coins back.
 			c.bus.on('relic:recovered', ({ coins, fromGeneration }) => {
@@ -421,10 +514,22 @@ export function createGenerationSystem(): GameSystem {
 				// loot/ saved the relic gone just before this; keep the two together.
 				c.kingdom.save();
 			});
+			// The Family tab says who took the cape back, and from what.
+			c.bus.on('grudge:beaten', ({ name, heirName, fromGeneration }) => {
+				c.bus.emit('bark:show', { id: 'grudge.home', text: t('grudge.home', { heir: heirName }), speaker: null, position: null, durationMs: 3500, channel: 'bark' });
+				c.kingdom.update((s) => {
+					const record = [...s.history].reverse().find((r) => r.generation === fromGeneration);
+					if (record) record.cape = { by: s.heir.name, from: name };
+				});
+				c.kingdom.save();
+			});
 			c.bus.on('chest:opened', ({ kind }) => {
 				if (kind === 'inherited') openInheritedChest();
 			});
 
+			c.bus.on('heir:hurried', () => {
+				if (handoffAt !== null) handoffAt = c.time.elapsed;
+			});
 			c.bus.on('run:continue', ({ generation }) => continueRun(generation));
 			c.debug.action('continueRun', (() => c.bus.emit('run:continue', { generation: c.kingdom.get().generation })) as never);
 			c.debug.expose('awaitingContinue', () => awaitingContinue);

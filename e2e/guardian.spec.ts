@@ -49,7 +49,7 @@ async function bringLow(page: Page): Promise<void> {
 		const g = window.__game as GuardianHook;
 		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
 			const { x, z, state } = g.guardian!;
-			if (state === 'recover' || state === 'dazed') g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			if (['recover', 'dazed', 'skid'].includes(state ?? '')) g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
 			else {
 				// Hold the heir inside the ring, so a charge's knockback can't shove them out of a door
 				// (leaving would spare it), and keep them alive for the rest of the test.
@@ -111,6 +111,29 @@ test('spared in generation 1, the stag is friendly in generation 2', async ({ pa
 	await page.waitForTimeout(2500);
 	expect((await hook(page)).events.filter((e) => e === 'enemy:attack').length).toBe(before);
 	expect((await guardian(page))?.x).toBeLessThan(-3);
+});
+
+test('while the stag waits, the door the star led to still has its arrow, clear of the words', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await bootGame(page, 'guardian-choice-arrow', 'room=guardian-glade&renderer=none');
+	await enterGlade(page);
+	await bringLow(page);
+	await expect(page.locator('.hud-guardian-yield')).toBeVisible();
+	for (const [x, z] of [[5, 0], [0, 4], [0, -4], [-5, 2]] as const) {
+		const seen = await page.evaluate(
+			async ([x, z]) => {
+				const g = window.__game as GuardianHook & { ctx: { scene: { getObjectByName(n: string): { visible: boolean } | undefined }; camera: object } };
+				g.emit('goal:point', { target: { doorId: 'south' } });
+				g.ctx.entities.player.teleport({ x, y: 0, z });
+				// Long enough for the camera to settle and the boxes to be read again.
+				g.step(120);
+				for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+				return { state: g.guardian?.state, star: (g as unknown as { world: { pointer: object | null } }).world.pointer, arrow: g.ctx.scene.getObjectByName('exit-pin:south')?.visible };
+			},
+			[x, z] as const,
+		);
+		expect(seen, `heir at ${x}, ${z}`).toEqual({ state: 'kneel', star: null, arrow: true });
+	}
 });
 
 test('slain in generation 1, its fawn guards the glade in generation 2', async ({ page }) => {

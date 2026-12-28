@@ -15,7 +15,9 @@ import { withPrizes } from './prizes';
 import { withVariants } from './variants';
 
 export type * from './types';
-export { DANGER_BODY_CAP, DANGER_SLOTS, bodiesOf, dangerSpawns, type DangerKind, type DangerSlot, type DangerSlots } from './danger';
+export { DANGER_BODY_CAP, DANGER_SLOTS, bodiesOf, dangerSpawns, isFirstLook, onFirstLook, type DangerKind, type DangerSlot, type DangerSlots } from './danger';
+export { AMBUSH_WAVES, ambushWave, cutOff, fitsAmbush, landInSight, outOfReach, type Ambusher } from './ambush';
+export { canReach, settleGrudge, spawnsIn, stayedSpot, thiefSpawn, wearerFor } from './thief';
 export { barringKeeper, LEAVES_NO_HEIR, SEAL_KEEPERS } from './keepers';
 export { deriveState, type StatePatch } from './derive';
 export { VARIANTS, withVariants } from './variants';
@@ -263,3 +265,5 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 	}
 	return problems;
 }
+
+export { GIVE_SPOTS, PATH_POSTS, riverLamps, signSpot } from './family-works';

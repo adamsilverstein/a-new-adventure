@@ -277,7 +277,7 @@ Object.assign(PIECES, PLANTS);
 
 /** Villagers as story/ places them, front and back, shot with `KIT_SET=villagers`. */
 const VILLAGERS: Record<string, () => Object3D> = {};
-const ROLES = ['elder', 'child', 'shopkeeper', 'widow', 'woodcutter', 'ferryman', 'miller', 'miller-child', 'fisher-child'];
+const ROLES = ['elder', 'child', 'shopkeeper', 'widow', 'woodcutter', 'ferryman', 'miller', 'miller-child', 'fisher-child', 'traveller', 'traveller-hurt'];
 for (const role of ROLES) {
 	VILLAGERS[role] = () => villager(role, 0, 0.35);
 	VILLAGERS[`${role} back`] = () => villager(role, 0, Math.PI * 0.8);

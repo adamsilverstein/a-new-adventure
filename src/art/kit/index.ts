@@ -1,17 +1,19 @@
 import type { Group } from 'three';
+import { banner, boots, column, crackedWall, door, fence, forestGate, house, neighbour, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well, yardWall } from './buildings';
+export type { HouseLights, Mended } from './buildings';
 import { lanternPost } from './lantern';
-import { banner, column, crackedWall, door, fence, forestGate, house, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well } from './buildings';
 import { cached } from './cache';
 import { burntTent } from './burnt';
 import { fallenCrown, rootBall } from './fallen';
 import { toadstool } from './fungi';
-import { ground, pit, scatter } from './ground';
+import { doorstepFlowers, ground, pit, scatter } from './ground';
 import { campfire, log, planks, rottenLog, stump, woodpile } from './logs';
 import { type GlowPiece, sealStone, shrine } from './monuments';
 import { bramble, grove, thicket, tree, treeLine, woods } from './nature';
-import { bank, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
+import { bank, coinSign, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
 import { cinders, torch } from './thresholds';
 import { banks, outcrop, rock, rockPile, standingStone, stones } from './rocks';
+import { bankStones, brokenFlags, debris, earthBank, fallenStone, marker, menhir, parapetStub, ruinWall, spoil } from './ruins';
 
 /** Caches a piece with a glowing part: each call gets its own clones, so one can pulse without the rest. */
 function cachedGlow(name: string, build: (o?: { seed?: number }) => GlowPiece): (o?: { seed?: number }) => GlowPiece {
@@ -41,10 +43,14 @@ export const kit = {
 	// Ground.
 	ground: cached('ground', ground),
 	scatter: cached('scatter', scatter),
+	doorstepFlowers: cached('doorstepFlowers', doorstepFlowers),
 	pit: cached('pit', pit),
 	// Village.
 	house: cached('house', house),
+	boots: cached('boots', boots),
 	stoneWall: cached('stoneWall', stoneWall),
+	yardWall: cached('yardWall', yardWall),
+	neighbour: cached('neighbour', neighbour),
 	column: cached('column', column),
 	platform: cached('platform', platform),
 	fence: cached('fence', fence),
@@ -53,6 +59,7 @@ export const kit = {
 	barrel: cached('barrel', barrel),
 	chest,
 	bank: cached('bank', bank),
+	coinSign: cached('coinSign', coinSign),
 	well: cached('well', well),
 	door,
 	plank: cached('plank', plank),
@@ -96,6 +103,16 @@ export const kit = {
 	// Forest set pieces.
 	standingStone: cached('standingStone', standingStone),
 	outcrop: cached('outcrop', outcrop),
+	ruinWall: cached('ruinWall', ruinWall),
+	debris: cached('debris', debris),
+	spoil: cached('spoil', spoil),
+	fallenStone: cached('fallenStone', fallenStone),
+	marker: cached('marker', marker),
+	bankStones: cached('bankStones', bankStones),
+	earthBank: cached('earthBank', earthBank),
+	parapetStub: cached('parapetStub', parapetStub),
+	brokenFlags: cached('brokenFlags', brokenFlags),
+	menhir: cached('menhir', menhir),
 	planks: cached('planks', planks),
 	banks: cached('banks', banks),
 	shrine: cachedGlow('shrine', shrine),
@@ -108,7 +125,7 @@ export type { Area, Footprint, Habitat, Side } from './nature';
 export type { Landmark } from './landmarks';
 export { type Region, type Species, speciesNamed } from './trees';
 export type { FloorStyle, Rect } from './ground';
-export type { DoorPiece } from './buildings';
+export type { DoorPiece, Neighbour } from './buildings';
 export type { ChestPiece } from './props';
 export { wellWater } from './buildings';
 export { crackShape, runeShape } from './marks';

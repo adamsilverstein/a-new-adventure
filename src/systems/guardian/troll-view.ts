@@ -1,7 +1,12 @@
 import { bridgeIronGeometry } from '@art/loot';
+import { WARNING_ORDER } from '@art/strokes';
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
+import { type Side, trollFallAt } from './fall';
+import { createMercy, MERCY_MOTION } from './mercy';
+import type { EntrancePose } from './entrance';
 import type { GuardianView } from './views';
 import { landing, LANDING_OPENS, type TrollBrain, type TrollState } from './troll';
+import { placeSweepRing } from './sweep-ring';
 import { createTrollBody, loadTrollKit, type TrollBody } from './troll-body';
 
 /** The gift as the view shows it this frame (see gift.ts `giftAt`), and where the heir stands. */
@@ -31,9 +36,8 @@ export interface TrollView extends GuardianView {
  * also shows where it lands: a dark shadow ring on the deck and a red ring
  * closing on it. Sitting drops the club and the outline.
  */
-const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.85, side: DoubleSide, depthWrite: false });
+const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.85, side: DoubleSide, depthWrite: false, fog: false });
 const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
-const MERCY = new MeshBasicMaterial({ color: 0xfff1c9, transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
 const ringGeometry = new RingGeometry(0.9, 1, 48);
 const discGeometry = new CircleGeometry(1, 32);
 
@@ -67,16 +71,20 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	const group = new Group();
 	group.name = 'guardian:troll';
 
-	// Tipped over and sunk as one when it is slain, whichever body it wears.
 	const pose = new Group();
 	group.add(pose);
 	let body: TrollBody & { kitBody: boolean } = createTrollBody();
 	pose.add(body.root);
+	// Sitting, it wears the gold light every guardian brought low does.
+	const mercy = createMercy();
+	mercy.dress(body.root);
+	group.add(mercy.light);
 	let flying: Object3D = body.boulder();
 	flying.visible = false;
 	group.add(flying);
 	let disposed = false;
 	let fallen = -1;
+	let side: Side = 1;
 	// The kit's chunk arrived after this troll was built: change into it, unless it is already falling.
 	if (!body.kitBody) {
 		void loadTrollKit().then(() => {
@@ -88,6 +96,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 			body.dispose();
 			body = next;
 			pose.add(body.root);
+			mercy.dress(body.root);
 			flying = body.boulder();
 			flying.visible = false;
 			group.add(flying);
@@ -100,18 +109,15 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	shadow.scale.set(1.3, 1.1, 1);
 	group.add(shadow);
 
-	// Its own tell ring round its feet, as every enemy has.
+	// Its own tell ring round its feet, as every enemy has; a sweep's lies where the club lands.
 	const ring = new Mesh(ringGeometry, TELL);
+	// Over the fight's drawn strokes: a warning is never hidden by an effect.
+	ring.renderOrder = WARNING_ORDER;
 	ring.rotation.x = -Math.PI / 2;
 	ring.position.y = 0.03;
 	ring.visible = false;
 	group.add(ring);
 
-	const mercy = new Mesh(ringGeometry, MERCY);
-	mercy.rotation.x = -Math.PI / 2;
-	mercy.position.y = 0.025;
-	mercy.visible = false;
-	group.add(mercy);
 
 	// Where a slam or a boulder lands, in deck space: a shadow disc and a closing red ring.
 	const target = new Group();
@@ -122,6 +128,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	targetShadow.position.y = 0.02;
 	target.add(targetShadow);
 	const targetRing = new Mesh(ringGeometry, TELL);
+	targetRing.renderOrder = WARNING_ORDER;
 	targetRing.rotation.x = -Math.PI / 2;
 	targetRing.position.y = 0.035;
 	target.add(targetRing);
@@ -131,6 +138,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	let offer: TrollOffer | null = null;
 	const at = new Vector3();
 
+	let entering: EntrancePose | null = null;
 	let clock = 0;
 	let flashLeft = 0;
 
@@ -146,26 +154,32 @@ export function createTrollView(brain: TrollBrain): TrollView {
 
 	return {
 		group,
+		rings: [ring, targetRing],
 		offer(o) {
 			offer = o;
 		},
 		kitBody: () => body.kitBody,
 		animate(realDt, anyState, tell, speed) {
-			const state = anyState as TrollState;
+			const state = entering?.state ?? (anyState as TrollState);
 			clock += realDt;
 			if (flashLeft > 0) flashLeft -= realDt;
 
-			body.pose({ realDt, clock, state, tell, speed, reach: offer?.reach ?? 0 });
+			if (state === 'fallen') fallen = MERCY_MOTION.still ? 60 : Math.max(0, fallen) + realDt;
+			body.pose({ realDt, clock, state, tell: entering?.tell ?? tell, speed, reach: offer?.reach ?? 0, ...(fallen < 0 ? {} : { fallen, side }) });
 
 			ring.visible = tell !== null;
-			if (tell !== null) ring.scale.setScalar(1.9 + (1 - tell) * 1.6);
+			if (tell !== null) {
+				ring.position.z = 0;
+				ring.scale.setScalar(1.9 + (1 - tell) * 1.6);
+				if (state === 'sweep-tell') placeSweepRing(ring, brain.tuning.sweep, tell);
+			}
 			if (flashLeft > 0) body.tint(FLASH_WHITE, 1);
 			else if (tell !== null) body.tint(TELL_RED, 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18)));
 			else body.tint(0, 0);
 
 			// The landing ring: through a slam or lob wind-up, and under a boulder in the air.
 			const lands = landing(brain);
-			target.visible = lands !== null;
+			target.visible = targetRing.visible = lands !== null;
 			if (lands) {
 				const p = local(lands.x, lands.z);
 				target.position.set(p.x, 0, p.z);
@@ -182,9 +196,14 @@ export function createTrollView(brain: TrollBrain): TrollView {
 				flying.rotation.set(k * 6, k * 4, 0);
 			}
 
-			body.outline(state !== 'kneel' && state !== 'friendly' && state !== 'fallen');
-			mercy.visible = state === 'kneel';
-			if (mercy.visible) mercy.scale.setScalar(2.4 + Math.sin(clock * 2) * 0.12);
+			// Up out of the river and over the rail to its spot.
+			if (entering) {
+				const { x, y, z } = entering.offset;
+				pose.position.set(x, y, z);
+				shadow.visible = y < 0.1 && Math.abs(x) < 0.1;
+			}
+			body.outline(entering ? entering.outline : state !== 'kneel' && state !== 'friendly' && state !== 'fallen');
+			mercy.animate(realDt, state === 'kneel', 2.8);
 
 			// The gift: in its open hand, then across to the heir in a low arc.
 			iron.group.visible = !!offer?.shown;
@@ -204,20 +223,27 @@ export function createTrollView(brain: TrollBrain): TrollView {
 			}
 
 			if (state === 'fallen') {
-				if (fallen < 0) fallen = 0;
-				fallen += realDt;
-				pose.position.y = Math.max(0, fallen - 2.5) * -0.4;
-				shadow.visible = fallen < 2.5;
+				const { over } = trollFallAt(fallen);
+				shadow.position.z = -1.35 * over;
+				shadow.scale.set(1.3 - 0.2 * over, 1.1 + 0.25 * over, 1);
 			}
 		},
 		flash() {
 			flashLeft = 0.09;
 		},
-		gone() {
-			return fallen > 4.5;
+		leanTo(to) {
+			side = to;
+		},
+		enter(p) {
+			if (entering && !p) {
+				pose.position.set(0, 0, 0);
+				shadow.visible = true;
+			}
+			entering = p;
 		},
 		dispose() {
 			disposed = true;
+			mercy.dispose();
 			body.dispose();
 			iron.dispose();
 		},

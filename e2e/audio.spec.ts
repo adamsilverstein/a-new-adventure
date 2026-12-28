@@ -50,9 +50,7 @@ test('smashing a pot asks audio/ for its smash cue, and only audio/ makes a cont
 });
 
 test('music and effects sliders drive the buses and persist across a reload', async ({ page }) => {
-	// Two boots of the game; give it the budget of two tests.
-	test.setTimeout(60_000);
-	await bootGame(page, 'audio-sliders');
+	await bootGame(page, 'audio-sliders', 'renderer=none');
 	await page.evaluate(() => window.__game!.do('openMenu'));
 	const music = page.getByLabel('Music', { exact: true });
 	const effects = page.getByLabel('Effects', { exact: true });
@@ -68,7 +66,7 @@ test('music and effects sliders drive the buses and persist across a reload', as
 	expect(buses.music).toBeCloseTo(0.3);
 	expect(buses.sfx).toBeCloseTo(0.5);
 
-	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=audio-sliders');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=audio-sliders&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.evaluate(() => window.__game!.do('openMenu'));
 	await expect(page.getByLabel('Music', { exact: true })).toHaveValue('0.3');
@@ -108,7 +106,6 @@ const STEP_FLOOR = 0.05;
 const floorOf = (cue: string, bus: keyof typeof PEAK_FLOOR) => QUIET_FLOOR[cue] ?? (cue.startsWith('step-') ? STEP_FLOOR : PEAK_FLOOR[bus]);
 
 test('every cue renders inside its length budget, never clips and is loud enough to hear', async ({ page }) => {
-	test.setTimeout(60_000);
 	await bootGame(page, 'audio-measure', 'renderer=none');
 	const cues = await page.evaluate(() => window.__game!.do('measureCues') as Promise<{ cue: string; bus: 'sfx' | 'ui' | 'music'; peak: number; length: number; maxLength: number }[]>);
 	expect(cues.length).toBeGreaterThan(20);
@@ -129,7 +126,6 @@ interface MusicSnap {
 const music = (page: Page) => page.evaluate(() => (window.__game as unknown as { music: MusicSnap }).music);
 
 test('music follows the game: forest raises exploration, enemies bring the drums within a second, the slider mutes it', async ({ page }) => {
-	test.setTimeout(60_000);
 	await bootGame(page, 'audio-music', 'renderer=none');
 	// The first key press starts the context, and the music with it. F10 does nothing in the game (Shift dashes, and could carry the heir out of forest-edge).
 	await page.keyboard.press('F10');
@@ -163,7 +159,6 @@ test('music follows the game: forest raises exploration, enemies bring the drums
 });
 
 test('the guitars render their notes ahead in a worker, so a note is ready when it is scheduled (#262)', async ({ page }) => {
-	test.setTimeout(60_000);
 	await bootGame(page, 'audio-strings', 'renderer=none');
 	await page.keyboard.press('F10');
 	type Strings = { notes: number; ahead: number; inline: number; pending: number; worker: boolean };
@@ -186,7 +181,6 @@ test('the guitars render their notes ahead in a worker, so a note is ready when 
 });
 
 test('the river brings in its own music layer and its water bed, and leaving lets them go (#283)', async ({ page }) => {
-	test.setTimeout(60_000);
 	await bootGame(page, 'audio-river', 'renderer=none');
 	await page.keyboard.press('F10');
 	await page.waitForFunction(() => ((window.__game as unknown as { music: MusicSnap }).music.notes ?? 0) > 0);
@@ -215,7 +209,6 @@ test('the river brings in its own music layer and its water bed, and leaving let
 });
 
 test('the Old Stag fight plays its cues, with no unknown ones (QA H4)', async ({ page }) => {
-	test.setTimeout(60_000);
 	const warnings: string[] = [];
 	page.on('console', (m) => m.text().includes('unknown cue') && warnings.push(m.text()));
 	await bootGame(page, 'audio-guardian', 'room=guardian-glade&renderer=none');
@@ -243,7 +236,7 @@ test('the Old Stag fight plays its cues, with no unknown ones (QA H4)', async ({
 		};
 		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
 			const { x, z, state } = g.guardian!;
-			if (state === 'recover' || state === 'dazed') g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			if (['recover', 'dazed', 'skid'].includes(state ?? '')) g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
 			else {
 				g.ctx.entities.player.teleport({ x: 5, y: 0, z: 0 });
 				g.do('healPlayer', 3);

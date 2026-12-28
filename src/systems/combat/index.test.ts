@@ -363,6 +363,18 @@ describe('combat', () => {
 		expect(healed).toEqual([0.25, 0.75]);
 	});
 
+	it('lets an heir give a heart only if a whole one is left', () => {
+		const s = setup();
+		const given: number[] = [];
+		s.bus.on('hearts:given', ({ hearts }) => given.push(hearts));
+		for (const health of [1, 1.25, 1.75, 2, 3]) {
+			s.heir.health = health;
+			s.bus.emit('hearts:give', { hearts: 1, to: 'traveller' });
+		}
+		expect(given).toEqual([1, 2]);
+		expect(s.heir.health).toBe(2);
+	});
+
 	it('refills the hearts when the heir walks home from a trip past the rooms next to the village, and only then', () => {
 		const s = setup();
 		const healed: number[] = [];

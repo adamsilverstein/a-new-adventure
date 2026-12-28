@@ -6,14 +6,16 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { MemoryStorage } from '@core/storage';
 import { kit } from '@art/kit/index';
+import { MAX_GLOWS } from '@art/look/atmosphere';
 import { finish } from '@art/kit/living/field';
 import { WOODS_REACH } from '@art/kit/nature';
 import * as RiverKit from '@art/kit/river/index';
-import { Box3, Mesh, type Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { Box3, Mesh, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type BuiltRoom, buildRoom, type BuildEnv } from './build';
 import { floorPlan, groundInput } from './floor-plan';
 import { prepareGround } from './living';
+import { lightRoom } from './lamps';
 import { createMaterials } from './materials';
 import { ROOMS } from './rooms';
 import { LANDMARKS } from './wildness';
@@ -22,11 +24,12 @@ const physics = await createPhysics();
 const mats = createMaterials();
 
 /** Build a room as the game does, every door unchanged. */
-function build(roomId: string, stateId = 'base', opts: { changed?: Record<string, string>; env?: Partial<BuildEnv> } = {}): { room: BuiltRoom; ctx: GameContext } {
+function build(roomId: string, stateId = 'base', opts: { changed?: Record<string, string>; causes?: ('died' | 'banked')[]; env?: Partial<BuildEnv> } = {}): { room: BuiltRoom; ctx: GameContext } {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'build-test', 1);
-	const ctx = { scene: new Scene(), camera: new PerspectiveCamera(), physics, bus, kingdom, entities: new Entities(), overlay: { querySelector: () => null } } as unknown as GameContext;
+	const ctx = { scene: new Scene(), camera: new PerspectiveCamera(), physics, bus, kingdom, entities: new Entities(), overlay: { querySelector: () => null, querySelectorAll: () => [] } } as unknown as GameContext;
 	for (const [id, state] of Object.entries(opts.changed ?? {})) kingdom.room(id).stateId = state;
+	for (const [i, cause] of (opts.causes ?? []).entries()) kingdom.update((s) => void s.history.push({ generation: i + 1, heirName: 'Aldric', cause, roomId: null, coinsBanked: 0, coinsLost: 0 }));
 	const def = ROOMS[roomId]!;
 	const room = buildRoom({ ctx, mats, smashedThisRun: new Set(), inheritedOpened: () => false, markInheritedOpened: () => {}, attackOrigin: () => null, waystoneLit: () => false, river: RiverKit, ...opts.env }, def, def.states[stateId]!);
 	return { room, ctx };
@@ -45,7 +48,53 @@ const landmarkOf = (o: Object3D): unknown => {
 	return found;
 };
 
+describe("the family's doorstep", () => {
+	const flowers = (...causes: ('died' | 'banked')[]) => {
+		const { room } = build('village', 'base', { causes });
+		const found = room.group.getObjectByName('kit:doorstep-flowers') ?? null;
+		if (found) {
+			room.group.updateMatrixWorld(true);
+			const box = new Box3().setFromObject(found);
+			// On the step before the door, which is 1.36 m wide about x -7.35, and as wide as an heir's shoulders.
+			expect(box.min.x).toBeGreaterThan(-7.35 - 0.68);
+			expect(box.max.x).toBeLessThan(-7.35 + 0.68);
+			expect(box.max.x - box.min.x).toBeGreaterThan(0.6);
+			expect(box.min.z).toBeGreaterThan(-4.6);
+		}
+		room.dispose();
+		return found !== null;
+	};
+
+	it("has flowers while the last heir's life ended in a fall, as story/'s place.home line says (#666)", () => {
+		expect(flowers()).toBe(false);
+		expect(flowers('died')).toBe(true);
+		expect(flowers('banked', 'died')).toBe(true);
+		expect(flowers('died', 'banked')).toBe(false);
+	});
+});
+
 describe('buildRoom', () => {
+	it.each(['base', 'mended', 'fallen'])("draws the ruined bridge's boards as far as its floor carries, and no further than a splinter over the holes (#688): %s", (stateId) => {
+		const { room } = build('ruined-bridge', stateId);
+		room.group.updateMatrixWorld(true);
+		const down = new Vector3(0, -1, 0);
+		/** Something drawn at floor height there. The seams between boards are narrower than a hand, so it looks to both sides of one. */
+		const deck = new Box3(new Vector3(-2.5, -0.15, -11), new Vector3(2.5, 0.3, 11));
+		const boards = shown(room.group).filter((m) => new Box3().setFromObject(m).intersectsBox(deck));
+		const boarded = (x: number, z: number, near = [[0, 0], [0, -0.06], [0, 0.06], [-0.06, 0], [0.06, 0]]) => near.some(([dx, dz]) => new Raycaster(new Vector3(x + dx!, 0.3, z + dz!), down, 0, 0.45).intersectObjects(boards, false).length > 0);
+		const bare: string[] = [];
+		const afloat: string[] = [];
+		const { dry } = room;
+		for (let x = -2.35; x < 2.4; x += 0.47)
+			for (let z = -10.95; z < 11; z += 0.1) {
+				if (dry(x, z) && dry(x, z - 0.05) && dry(x, z + 0.05) && dry(x - 0.05, z) && dry(x + 0.05, z) && !boarded(x, z)) bare.push(`${x.toFixed(2)},${z.toFixed(2)}`);
+				if (!dry(x, z) && !dry(x, z - 0.4) && !dry(x, z + 0.4) && !dry(x - 0.4, z) && !dry(x + 0.4, z) && boarded(x, z, [[0, 0]])) afloat.push(`${x.toFixed(2)},${z.toFixed(2)}`);
+			}
+		expect(bare).toEqual([]);
+		if (stateId === 'base') expect(afloat).toEqual([]);
+		room.dispose();
+	});
+
 	it("draws the troll's club by his cairn, clear of the heir's body wherever they can stand", () => {
 		const { room } = build('bridge-foot', 'cairn');
 		room.group.updateMatrixWorld(true);
@@ -68,6 +117,17 @@ describe('buildRoom', () => {
 			}
 		}
 		expect(clipped).toBe(0);
+		room.dispose();
+	});
+
+	it.each([
+		['bridge-foot', 'abutment'],
+		['river-seal', 'gate-tower'],
+	])('gives the two pillars at %s\'s door the same shaft', (roomId, name) => {
+		const { room } = build(roomId);
+		const [west, east] = ['w', 'e'].map((side) => shown(room.group.getObjectByName(`block:${name}-${side}`)!)[0]!.geometry.getAttribute('position').count);
+		expect(west).toBeGreaterThan(0);
+		expect(east).toBe(west);
 		room.dispose();
 	});
 
@@ -142,6 +202,22 @@ describe('buildRoom', () => {
 		room.dispose();
 	});
 
+	it('knows its dry ground from water, holes and planks that broke (#661)', () => {
+		const shallows = build('reed-shallows').room;
+		expect(shallows.dry(0, 6.2), 'the shallows').toBe(false);
+		expect(shallows.dry(0, 2.75), 'the deep pool').toBe(false);
+		expect(shallows.dry(0, 4), 'the bank between them').toBe(true);
+		shallows.dispose();
+		const bridge = build('ruined-bridge').room;
+		expect(bridge.dry(-1.5, -6), 'the missing planks').toBe(false);
+		expect(bridge.dry(4.8, 0), 'the river beside the deck').toBe(false);
+		expect(bridge.dry(1.5, -6), 'the deck').toBe(true);
+		expect(bridge.dry(0, 1), 'a weak plank').toBe(true);
+		bridge.breakPlank('plank-1');
+		expect(bridge.dry(0, 1), 'the plank, broken').toBe(false);
+		bridge.dispose();
+	});
+
 	// The models are drawn in code from each block's size, so a state nobody has walked into can still throw or
 	// fold a mesh into NaN: all of them, not only the base ones the e2e walks through.
 	const everyState = Object.entries(ROOMS).flatMap(([id, def]) => Object.keys(def.states).map((stateId) => [id, stateId] as const));
@@ -204,6 +280,21 @@ describe('buildRoom', () => {
 		}
 	});
 
+	it('takes the goal star away while a guardian waits to be spared or slain', () => {
+		let choosing = false;
+		const { room } = build('guardian-glade', 'base', { env: { choosing: () => choosing } });
+		room.point({ doorId: 'north' });
+		room.animate(0, { x: 0, z: 0 });
+		expect(room.pointer()).not.toBeNull();
+		choosing = true;
+		room.animate(0.1, { x: 0, z: 0 });
+		expect(room.pointer()).toBeNull();
+		choosing = false;
+		room.animate(0.2, { x: 0, z: 0 });
+		expect(room.pointer()).not.toBeNull();
+		room.dispose();
+	});
+
 	describe('a changed room\'s label at its door', () => {
 		const changed = { 'bridge-foot': 'garden' };
 		const icon = (room: BuiltRoom) => room.group.getObjectByName('door:south')!.getObjectByName('tell-icon-anchor')!;
@@ -232,5 +323,12 @@ describe('buildRoom', () => {
 			expect(icon(room).visible).toBe(true);
 			room.dispose();
 		});
+	});
+});
+
+describe('room lights in the rooms as built', () => {
+	it('leaves the shader room for the lit river windows beside every lamp the coins bought', () => {
+		for (const def of Object.values(ROOMS).filter((r) => r.area === 'river'))
+			for (const [id, state] of Object.entries(def.states)) for (const given of [0, 750]) expect(lightRoom(def, state, build(def.id, id).room.group, given).glows.length, `${def.id} ${id} ${given}`).toBeLessThanOrEqual(MAX_GLOWS);
 	});
 });

@@ -66,6 +66,14 @@ export function nearestInteractable<T extends Spot>(items: readonly T[], at: { x
 	return best;
 }
 
+/**
+ * Whether the bubble over what Interact would use is worth its place on screen (#703). Never in a fight. On touch the Use
+ * button already says it, so there it needs words of its own (`labelled`), or a second thing in reach to tell apart.
+ */
+export function showsPrompt(at: { fight: boolean; touch: boolean; labelled: boolean; inReach: number }): boolean {
+	return !at.fight && (!at.touch || at.labelled || at.inReach > 1);
+}
+
 const PAD_GLYPHS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'Home'];
 
 /** Short glyph text for a binding: `KeyE` -> `E`, `Enter` -> `Enter`, pad 3 -> `Y`. */
@@ -89,12 +97,41 @@ export function keyboardGlyph(codes: readonly string[]): string {
 export type Cap = string | { control: TouchControl; spell?: string | null };
 
 /** The pad button a hint falls back on when the action has none bound. */
-const PAD_FALLBACK = { interact: 3, cast: 4 } as const;
+const PAD_FALLBACK = { interact: 3, cast: 4, attack: 2 } as const;
 
-/** The cap for Use or Cast on `device`: the first binding, so remaps show, or the on-screen button on touch, which has no bindings. */
-export function actionCap(bindings: Bindings, device: InputDevice, action: 'interact' | 'cast', spell?: string | null): Cap {
+/** The cap for Use, Cast or Attack on `device`: the first binding, so remaps show, or the on-screen button on touch, which has no bindings. */
+export function actionCap(bindings: Bindings, device: InputDevice, action: 'interact' | 'cast' | 'attack', spell?: string | null): Cap {
 	if (device === 'touch') return action === 'cast' ? { control: action, spell } : { control: action };
 	return device === 'gamepad' ? bindingGlyph(bindings.gamepad[action][0] ?? PAD_FALLBACK[action]) : keyboardGlyph(bindings.keyboard[action]);
+}
+
+/** How long the heir stands against a bramble before the hint says to cut it. */
+export const LEAN_SECONDS = 0.5;
+/** Past the bramble's own radius: the heir's, and a little for the gap between the two. */
+const LEAN_REACH = 0.5;
+/** How much nearer, in metres, another bramble must be to take over from the one the heir leans on. */
+const LEAN_KEEP = 0.3;
+
+/**
+ * The bramble the heir stands against, or null: the nearest in touch, unless they are walking off or along it.
+ * `move` is the way they are pressing, (0, 0) for standing still. `was` is the last frame's: between two hedges as
+ * near, the nearest changed on every frame and the key with it (#741).
+ */
+export function leanedOn<T extends { radius: number; position(): { x: number; z: number } }>(brambles: readonly T[], heir: { x: number; z: number }, move: { x: number; y: number }, was: T | null = null): T | null {
+	let best: T | null = null;
+	let bestD = Infinity;
+	for (const b of brambles) {
+		const p = b.position();
+		const [dx, dz] = [p.x - heir.x, p.z - heir.z];
+		const off = Math.hypot(dx, dz);
+		const d = off - (b === was ? LEAN_KEEP : 0);
+		if (off > b.radius + LEAN_REACH || d >= bestD) continue;
+		const speed = Math.hypot(move.x, move.y);
+		if (speed > 0 && off > 0 && (move.x * dx + move.y * dz) / (speed * off) < 0.5) continue;
+		best = b;
+		bestD = d;
+	}
+	return best;
 }
 
 /** Tells two caps apart, so a hint is redrawn only when what it shows changes. */
@@ -256,9 +293,129 @@ export function clearAbove(left: number, right: number, clear: ScreenRect[], bot
 	return clear.reduce((high, r) => (r.left < right && left < r.right ? Math.min(high, r.top - gap) : high), bottom);
 }
 
+/** The span between the top corners of a screen `width` wide, `gap` px in from each. Where it is too narrow for a box, that goes under them (`clearBelow`). */
+export function headRoom(corners: ScreenRect[], width: number, gap: number): { left: number; right: number } {
+	const middle = width / 2;
+	return {
+		left: Math.max(0, ...corners.filter((c) => c.left < middle).map((c) => c.right)) + gap,
+		right: Math.min(width, ...corners.filter((c) => c.left >= middle).map((c) => c.left)) - gap,
+	};
+}
+
 /** Whether two boxes share any ground. */
 export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/** The middle, top and most width of a box at the head of the screen: between the top corners where they leave it `least`, else under them, and there beside the `bodies` it would cover. */
+export function headSpot(size: { width: number; height: number }, corners: ScreenRect[], width: number, edge: number, em: number, least: number, bodies: ScreenRect[] = []): { x: number; y: number; width: number } {
+	const { left, right } = headRoom(corners, width, em);
+	if (right - left >= Math.min(size.width, least)) {
+		const w = Math.min(size.width, right - left);
+		return { x: Math.min(right - w / 2, Math.max(left + w / 2, width / 2)), y: edge, width: w };
+	}
+	const under = (from: number, to: number) => {
+		const w = Math.min(size.width, to - from);
+		const x = Math.min(to - w / 2, Math.max(from + w / 2, width / 2));
+		return { x, y: clearBelow(x - w / 2, x + w / 2, corners, edge, em / 2), width: w };
+	};
+	const middle = under(edge, width - edge);
+	const box = { left: middle.x - middle.width / 2, right: middle.x + middle.width / 2, top: middle.y, bottom: middle.y + size.height };
+	if (!bodies.some((b) => crosses(box, b))) return middle;
+	const before = Math.min(...bodies.map((b) => b.left)) - em / 2;
+	const after = Math.max(...bodies.map((b) => b.right)) + em / 2;
+	const [from, to] = before - edge > width - edge - after ? [edge, before] : [after, width - edge];
+	return to - from >= Math.min(size.width, least) ? under(from, to) : middle;
+}
+
+/** Where the ancestor's letter stands (#634), or a fighting lesson's line (#664). */
+export interface LetterPlace {
+	at: 'foot' | 'head';
+	shown: boolean;
+	/** Out of sight: seconds this end has been free without a break. */
+	free: number;
+	/** Out of sight: seconds since it was put at this end. */
+	waited: number;
+}
+
+/** Out of sight, the letter returns once its end has stayed free this long, and tries the other end this often. */
+export const LETTER_RETURN_SECONDS = 0.3;
+/** An end that was free and is taken again is left this soon. */
+const LETTER_FLICKER_SECONDS = 0.1;
+
+/**
+ * The letter's next place. In sight, it swaps ends when something is under it, and goes out of sight with both ends
+ * taken. From there it returns only to an end that stays free, so that it doesn't blink in a fight. `freeAt` lays the
+ * letter out at the end it is asked about, so out of sight only one end is asked about per frame.
+ */
+export function placeLetter(was: LetterPlace, dt: number, freeAt: (at: LetterPlace['at']) => boolean): LetterPlace {
+	const { at } = was;
+	const other = at === 'head' ? 'foot' : 'head';
+	if (was.shown) {
+		if (freeAt(at)) return was;
+		return { at: other, shown: freeAt(other), free: 0, waited: 0 };
+	}
+	// Free frames count too: an end that flickers would otherwise hold it for as long as the fight lasts.
+	const waited = was.waited + dt;
+	if (freeAt(at)) {
+		const free = was.free + dt;
+		return { at, shown: free >= LETTER_RETURN_SECONDS, free, waited };
+	}
+	return waited >= (was.free > 0 ? LETTER_FLICKER_SECONDS : LETTER_RETURN_SECONDS) ? { at: other, shown: false, free: 0, waited: 0 } : { at, shown: false, free: 0, waited };
+}
+
+/** Where a line said in a guardian's fight stands (#711): one of a few fixed places, or null while none is clear. */
+export interface FightLinePlace {
+	slot: number | null;
+	/** Out of sight: seconds since a place was last clear for long enough, or since it went. */
+	waited: number;
+	/** The top left corner, in px. Kept while it is out of sight. */
+	at?: { x: number; y: number };
+}
+
+/** The middle of the foot and the head first, then the sides. The foot's corners come last: on a phone the thumbs are there. */
+const FIGHT_SLOTS = [
+	['foot', 'middle'],
+	['head', 'middle'],
+	['half', 'left'],
+	['half', 'right'],
+	['head', 'left'],
+	['head', 'right'],
+	['foot', 'left'],
+	['foot', 'right'],
+] as const;
+
+/**
+ * The place for a line of `size`. It stays put while its place is clear of `fight` (the bodies, and the warnings on
+ * the ground), and else takes the first that is clear by an em, so that it doesn't hop from one near thing to the
+ * next. `hud` are the boxes it stands above at the foot and under at the head. Gone, it is back as soon as a place
+ * has been clear for a moment.
+ */
+export function placeFightLine(was: FightLinePlace, dt: number, size: { width: number; height: number }, screen: { width: number; height: number }, hud: ScreenRect[], fight: ScreenRect[], em: number): FightLinePlace {
+	const edge = em / 2;
+	const low = hud.filter((r) => r.top + r.bottom > screen.height);
+	const high = hud.filter((r) => r.top + r.bottom <= screen.height);
+	const spot = (slot: number, room: number): { x: number; y: number } | null => {
+		const [row, side] = FIGHT_SLOTS[slot]!;
+		const x = side === 'middle' ? (screen.width - size.width) / 2 : side === 'left' ? edge : screen.width - edge - size.width;
+		const [left, right] = [x, x + size.width];
+		const y = row === 'half' ? Math.max((screen.height - size.height) / 2, clearBelow(left, right, high, edge, edge)) : row === 'foot' ? clearAbove(left, right, low, screen.height - edge, edge) - size.height : clearBelow(left, right, high, edge, edge);
+		const box = { left, right, top: y, bottom: y + size.height };
+		const near = { left: left - room, right: right + room, top: y - room, bottom: box.bottom + room };
+		if (y < 0 || box.bottom > screen.height || x < 0 || hud.some((r) => crosses(box, r)) || fight.some((r) => crosses(near, r))) return null;
+		return { x, y };
+	};
+	if (was.slot !== null) {
+		const at = spot(was.slot, 0);
+		if (at) return { slot: was.slot, waited: 0, at };
+	}
+	for (let slot = 0; slot < FIGHT_SLOTS.length; slot++) {
+		const at = spot(slot, em);
+		if (!at) continue;
+		const waited = was.waited + dt;
+		return was.slot !== null || waited >= LETTER_RETURN_SECONDS ? { slot, waited: 0, at } : { slot: null, waited, at: was.at };
+	}
+	return { slot: null, waited: 0, at: was.at };
 }
 
 /**
@@ -292,12 +449,133 @@ export function capBeside(cap: ScreenRect, by: ScreenRect[], avoid: ScreenRect[]
 	const bottom = Math.max(...hit.map((r) => r.bottom));
 	const w = cap.right - cap.left;
 	const h = cap.bottom - cap.top;
-	const y = Math.max(h, (top + bottom + h) / 2);
+	const y = Math.max(edge + h, (top + bottom + h) / 2);
 	for (const x of [Math.max(...hit.map((r) => r.right)) + gap + w / 2, Math.min(...hit.map((r) => r.left)) - gap - w / 2]) {
 		const box = { left: x - w / 2, right: x + w / 2, top: y - h, bottom: y };
 		if (box.left >= edge && box.right <= width - edge && ![...by, ...avoid].some((r) => crosses(box, r))) return { x, y };
 	}
 	return null;
+}
+
+/**
+ * The key cap off the heir (#665, #703): `cap` is where it would hang over its bramble, door or chest, which an heir
+ * south of a hedge or at a north door stands under. Returns its foot centre over their head, beside them or under
+ * their feet: the nearest that fits on `screen` clear of `avoid`. Null when it isn't on them, or nothing fits.
+ */
+export function capOffHeir(cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[], screen: { width: number; height: number }, gap: number, edge: number): { x: number; y: number } | null {
+	if (!crosses(cap, heir)) return null;
+	const [w, h] = [cap.right - cap.left, cap.bottom - cap.top];
+	const x = (cap.left + cap.right) / 2;
+	const level = Math.max(edge + h, Math.min(screen.height - edge, (heir.top + heir.bottom + h) / 2));
+	const spots = [
+		{ x, y: heir.top - gap },
+		{ x: heir.right + gap + w / 2, y: level },
+		{ x: heir.left - gap - w / 2, y: level },
+		{ x, y: heir.bottom + gap + h },
+	];
+	const fits = (at: { x: number; y: number }) => {
+		const box = { left: at.x - w / 2, right: at.x + w / 2, top: at.y - h, bottom: at.y };
+		return box.left >= edge && box.right <= screen.width - edge && box.top >= edge && box.bottom <= screen.height - edge && !avoid.some((r) => crosses(box, r));
+	};
+	const far = (at: { x: number; y: number }) => Math.hypot(at.x - x, at.y - cap.bottom);
+	return spots.filter(fits).sort((a, b) => far(a) - far(b))[0] ?? null;
+}
+
+interface Point {
+	x: number;
+	y: number;
+}
+
+/** The way from `a` to `b` round the box `m`: the points to go by, `b` last, or null when no way by corners that are `free` is open. */
+function wayRound(a: Point, b: Point, m: ScreenRect, free: (p: Point) => boolean): Point[] | null {
+	const crossed = (from: Point, to: Point) => {
+		let [enter, leave] = [0, 1];
+		for (const [start, run, low, high] of [[from.x, to.x - from.x, m.left, m.right], [from.y, to.y - from.y, m.top, m.bottom]] as const) {
+			// Along an edge is not across.
+			const ends = [low + 0.01 - start, high - 0.01 - start] as const;
+			if (Math.abs(run) < 1e-6) {
+				if (ends[0] >= 0 || ends[1] <= 0) return false;
+				continue;
+			}
+			enter = Math.max(enter, Math.min(ends[0] / run, ends[1] / run));
+			leave = Math.min(leave, Math.max(ends[0] / run, ends[1] / run));
+		}
+		return enter < leave;
+	};
+	const long = (way: Point[]) => way.reduce((sum, p, i) => sum + Math.hypot(p.x - (way[i - 1] ?? a).x, p.y - (way[i - 1] ?? a).y), 0);
+	const ways = (from: Point, corners: Point[]): Point[][] =>
+		crossed(from, b) ? corners.filter((c) => !crossed(from, c)).flatMap((c) => ways(c, corners.filter((o) => o !== c)).map((way) => [c, ...way])) : [[b]];
+	const corners = [m.left, m.right].flatMap((x) => [m.top, m.bottom].map((y) => ({ x, y }))).filter(free);
+	return ways(a, corners).sort((p, q) => long(p) - long(q))[0] ?? null;
+}
+
+/** How far off, in px, an heir coming at the key cap makes it move when it has no room beside it. */
+const CAP_NOTICE = 100;
+/** Room in px the key cap wants above it while it is over the heir. */
+const CAP_HEADROOM = 40;
+
+/**
+ * Where the key cap goes this frame (#741): its foot centre was at `was`, and it would hang at `cap`. While the heir is
+ * there it stays put, pushed along if they walk into it. Once they are gone it slides back round them, `step` px at
+ * most (Infinity for reduced motion: one jump). It starts at `capOffHeir`'s nearest free place, and goes there at once
+ * when its own is no longer free of `avoid` and `screen`'s edge.
+ */
+export function steadyCap(was: Point | null, cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[], screen: { width: number; height: number }, gap: number, edge: number, step: number): Point {
+	const [w, h] = [cap.right - cap.left, cap.bottom - cap.top];
+	const place = { x: (cap.left + cap.right) / 2, y: cap.bottom };
+	const start = capOffHeir(cap, heir, avoid, screen, gap, edge) ?? place;
+	if (!was) return start;
+	// Its foot is off the heir anywhere outside this.
+	const m = { left: heir.left - gap - w / 2, right: heir.right + gap + w / 2, top: heir.top - gap, bottom: heir.bottom + gap + h };
+	const inside = (p: Point, r: ScreenRect) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom;
+	const on = (p: Point) => inside(p, m);
+	const free = (p: Point) => {
+		const box = { left: p.x - w / 2, right: p.x + w / 2, top: p.y - h, bottom: p.y };
+		return box.left >= edge && box.right <= screen.width - edge && box.top >= edge && box.bottom <= screen.height - edge && !avoid.some((r) => crosses(box, r));
+	};
+	const far = (p: Point) => Math.hypot(p.x - was.x, p.y - was.y);
+	// Out of the heir, and of any HUD box the scrolling room has carried it into, by the shortest way.
+	const taken = [m, ...avoid.map((r) => ({ left: r.left - w / 2 - 0.01, right: r.right + w / 2 + 0.01, top: r.top - 0.01, bottom: r.bottom + h + 0.01 }))].filter((r) => inside(was, r));
+	const out = taken.flatMap((r) => [{ ...was, x: r.left }, { ...was, x: r.right }, { ...was, y: r.top }, { ...was, y: r.bottom }]);
+	const pushed = (taken.length ? out : [was]).filter((p) => !on(p) && free(p)).sort((a, b) => far(a) - far(b))[0];
+	if (!pushed) return start;
+	// By a wall or the HUD there is no room to be pushed aside, so it makes way over or under them while they come.
+	const aside = place.x + Math.sign(place.x - (m.left + m.right) / 2) * (m.right - m.left);
+	const near = place.x > m.left - CAP_NOTICE && place.x < m.right + CAP_NOTICE && place.y > m.top && place.y < m.bottom;
+	const over = near && !free({ x: aside, y: place.y }) ? [m.top, m.bottom].map((y) => ({ x: place.x, y })).filter(free).sort((a, b) => far(a) - far(b))[0] : null;
+	// Over an heir on their way up to the top of the screen, it makes way beside them.
+	const above = on(place) ? pushed : place;
+	const squeezed = above.x > m.left && above.x < m.right && above.y <= m.top + 1 && above.y > m.top - CAP_HEADROOM && !free({ x: above.x, y: above.y - CAP_HEADROOM });
+	const beside = squeezed ? [m.left, m.right].map((x) => ({ x, y: above.y })).filter(free).sort((a, b) => far(a) - far(b))[0] : null;
+	const goal = beside ?? over ?? (on(place) ? null : place);
+	if (!goal) return pushed;
+	let at = pushed;
+	const room = Math.max(step * 0.6, step - far(pushed));
+	let left = room;
+	const way = wayRound(at, goal, m, free) ?? [goal];
+	for (const next of way) {
+		const length = Math.hypot(next.x - at.x, next.y - at.y);
+		if (length > left) {
+			at = { x: at.x + ((next.x - at.x) * left) / length, y: at.y + ((next.y - at.y) * left) / length };
+			break;
+		}
+		at = next;
+		left -= length;
+	}
+	// Past a corner of the HUD one way at a time.
+	const along = (from: number, to: number) => from + Math.max(-room, Math.min(room, to - from));
+	const { x, y } = pushed;
+	const steps = [at, { x, y: along(y, way[0]!.y) }, { x: along(x, way[0]!.x), y }].filter((p, i) => i === 0 || p.x !== x || p.y !== y);
+	return steps.find((p) => !on(p) && free(p)) ?? start;
+}
+
+/** How much of the river's turn the card has room for: the mark with its name, the name alone, or neither on screen. */
+export const TURN_FITS = ['full', 'name', 'heard'] as const;
+
+/** Whether the card's parts, top to bottom in `height`, are whole on screen and off each other. */
+export function cardFits(parts: readonly { top: number; bottom: number }[], height: number): boolean {
+	const down = [...parts].sort((a, b) => a.top - b.top);
+	return down.every((p, i) => p.top >= 0 && p.bottom <= height && (i === 0 || p.top >= down[i - 1]!.bottom));
 }
 
 /**
@@ -325,18 +603,20 @@ export function bubbleOverCap(anchorY: number, left: number, right: number, heig
  * when it would cover it: under the cap or over it, whichever is nearer and
  * has the height, between `top` and `foot`. `y` is where it would sit
  * (bubbleSideY) and `left` to `right` its span. `off` is how many px that
- * leaves past `foot`: with no room either way it goes under the cap.
+ * leaves past `foot`: with no room either way it goes under the cap. `onCap`
+ * is the lowest it can sit and still be whole on screen, across the cap.
  */
-export function bubbleSideClearOfCap(y: number, left: number, right: number, height: number, cap: ScreenRect | null, top: number, foot: number, gap: number): { y: number; off: number } {
+export function bubbleSideClearOfCap(y: number, left: number, right: number, height: number, cap: ScreenRect | null, top: number, foot: number, gap: number): { y: number; off: number; onCap: number } {
+	const onCap = Math.max(top, foot - height) + height / 2;
 	const off = (low: number) => Math.max(0, low + height - foot);
-	if (!cap || !crosses(cap, { left, right, top: y - height / 2, bottom: y + height / 2 })) return { y, off: off(top) };
+	if (!cap || !crosses(cap, { left, right, top: y - height / 2, bottom: y + height / 2 })) return { y, off: off(top), onCap };
 	const below = Math.max(top, cap.bottom + gap);
 	const above = Math.min(foot, cap.top - gap);
 	const spots = [
 		...(foot - below >= height ? [Math.max(y, below + height / 2)] : []),
 		...(above - top >= height ? [Math.min(y, above - height / 2)] : []),
 	].sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
-	return spots.length ? { y: spots[0]!, off: 0 } : { y: below + height / 2, off: off(below) };
+	return spots.length ? { y: spots[0]!, off: 0, onCap } : { y: below + height / 2, off: off(below), onCap };
 }
 
 /**
@@ -413,17 +693,12 @@ export function wantsDeflectHint(lessons: DeflectLessons, generation: number): b
 	return !lessons.deflected && lessons.generation !== generation && lessons.shown < DEFLECT_HINT_RUNS;
 }
 
-/** What the family knows about breaking a tank open, saved beside it. */
+/** What the family knows about breaking a tank open, saved beside it. Until `broken`, every tank that gets up brings the hint. */
 export interface ArmourLessons {
 	shown: number;
 	/** A dash strike has knocked a tank's boat off at least once. */
 	broken: boolean;
 	generation?: number;
-}
-
-/** Whether a tank getting up should bring up the armour hint: once an heir, by the deflect hint's rule. */
-export function wantsArmourHint({ broken, ...seen }: ArmourLessons, generation: number): boolean {
-	return wantsDeflectHint({ ...seen, deflected: broken }, generation);
 }
 
 /** Finds an ancestor left: handed down, not found. */
@@ -443,21 +718,6 @@ export function teachesCast(source: ItemSource, before: string | null, now: stri
  */
 export function parleyEnded(wasOpen: boolean, talkOpen: boolean | null, heirUp: boolean): boolean {
 	return wasOpen && talkOpen === false && heirUp;
-}
-
-/** A note's sentences, each keeping its closing punctuation; rejoining them gives the text back. */
-export function splitSentences(text: string): string[] {
-	return text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? (text ? [text] : []);
-}
-
-/**
- * How many sentences from `from` make the next page of a long note: as many as `fits` allows,
- * and always at least one, so a single over-long sentence still shows.
- */
-export function pageEnd(sentences: readonly string[], from: number, fits: (text: string) => boolean): number {
-	let end = from + 1;
-	while (end < sentences.length && fits(sentences.slice(from, end + 1).join(''))) end++;
-	return Math.min(end, sentences.length);
 }
 
 /**

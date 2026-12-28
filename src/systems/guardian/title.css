@@ -1,0 +1,54 @@
+/* A guardian's name as it comes on (#635), between two dark bands. guardian/ fades it by --up. */
+.guardian-title {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	align-items: end;
+	justify-items: start;
+	pointer-events: none;
+	--band: 9vh;
+}
+
+.guardian-title[hidden] {
+	display: none;
+}
+
+.guardian-title::before,
+.guardian-title::after {
+	content: '';
+	position: absolute;
+	inset-inline: 0;
+	block-size: var(--band);
+	background: #0b0a0d;
+	transform: scaleY(var(--bands));
+}
+
+.guardian-title::before {
+	inset-block-start: 0;
+	transform-origin: top;
+}
+
+.guardian-title::after {
+	inset-block-end: 0;
+	block-size: max(var(--band), var(--foot));
+	transform-origin: bottom;
+	transition: block-size 0.2s;
+}
+
+.guardian-title p {
+	position: relative;
+	margin: 0;
+	padding-inline: max(1em, var(--safe-left)) max(1em, var(--safe-right));
+	margin-inline-start: 0.4em;
+	margin-block-end: calc(var(--band) + 0.35em);
+	color: var(--ui-gold);
+	font: 400 clamp(2.6em, 11vh, 5.5em) / 1 var(--ui-names);
+	text-shadow: 0 0.04em 0 #110d11, 0.05em 0.05em 0 #110d11, 0 0 0.6em #000c;
+	opacity: var(--up);
+	transform: translateX(calc((var(--up) - 1) * 0.5em));
+}
+
+/* The hearts, coins and bars wait until the name has been read. */
+#overlay:has(> .guardian-title:not([hidden])) > .ana-hud {
+	visibility: hidden;
+}

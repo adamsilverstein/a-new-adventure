@@ -74,7 +74,8 @@ for (const textScale of [1.5, 2]) {
 		await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&room=back-alley${RENDERER ? `&${RENDERER}` : ''}`);
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		await page.addStyleTag({ content: `:root { --safe-top: ${INSETS.top}px; --safe-right: ${INSETS.right}px; --safe-bottom: ${INSETS.bottom}px; --safe-left: ${INSETS.left}px; }` });
-		await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
+		// Unhurt: the alley's enemies could fell an heir left standing, and the next heir's line took this one's place.
+		await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s, damageTaken: 0 }), textScale);
 		await page.touchscreen.tap(SMALL.width * 0.6, SMALL.height * 0.3);
 		await expect(page.locator('#touch-controls')).toBeVisible();
 		await expect(caption(page)).toContainText(GATE);
@@ -148,4 +149,24 @@ test("the first heir's moves still tick while the panel steps aside for the open
 	expect(seen.teach.tried).toContain('move');
 	// Its time waits all the same.
 	expect(seen.teach.left).toBe(20);
+});
+
+test('when an item\'s toast goes, the Cast line makes way for a waiting place line without a flash', async ({ page }) => {
+	await bootGame(page, 'captions-cast', 'renderer=none');
+	await page.touchscreen.tap(SMALL.width * 0.6, SMALL.height * 0.3);
+	await expect(caption(page)).toBeVisible();
+	// What is in the column on each frame, from the find until the place line has gone.
+	const seen = await page.evaluate(() => new Promise<string[]>((done) => {
+		const shown = (sel: string) => (document.querySelector(sel)?.getBoundingClientRect().height ?? 0) > 0;
+		const states: string[] = [];
+		(window.__game as unknown as Hook).emit('item:granted', { itemId: 'ember-charm', source: 'chest' });
+		const tick = () => {
+			const now = [shown('.hud-item') && 'toast', shown('#hud-teach') && 'cast', shown('.hud-bark[data-anchor="caption"]') && 'place'].filter(Boolean).join('+');
+			if (now !== states.at(-1)) states.push(now);
+			if (states.includes('place') && states.at(-1) === 'cast') done(states);
+			else requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	}));
+	expect(seen.slice(seen.indexOf('toast+cast'), seen.indexOf('toast+cast') + 2)).toEqual(['toast+cast', 'place']);
 });

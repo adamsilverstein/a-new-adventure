@@ -6,11 +6,13 @@ import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import type { Vec3 } from '@core/types';
 import { type BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
-import { inMagnetRange, pullStep, sprayVelocity, type Pull } from './rules';
+import { inMagnetRange, pullStep, sprayVelocity, throwVelocity, type Pull } from './rules';
 import { LOST_BELOW_Y, MAGNET, SPRAY } from './tuning';
 
 interface Coin {
 	dropId: string;
+	/** The river's own, lying on its bed only until it comes back (#717). */
+	river: boolean;
 	value: number;
 	mesh: Mesh;
 	/** Loose coins bounce as Rapier balls; pulled coins fly on rails and have no body. */
@@ -26,7 +28,21 @@ export interface SpawnOptions {
 	/** Seconds before the magnet may take these coins. */
 	settle?: number;
 	speedScale?: number;
+	/** Throw them to land about here, instead of the usual spray. */
+	to?: { x: number; z: number };
+	/** They are the river's: it takes back what the heir leaves on its bed. */
+	river?: boolean;
 }
+
+/** A stretch of ground, room-local metres. */
+export interface Stretch {
+	x0: number;
+	x1: number;
+	z0: number;
+	z1: number;
+}
+
+const inside = (p: { x: number; z: number }, { x0, x1, z0, z1 }: Stretch) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1;
 
 /** Coin radius by denomination: bigger coins read as worth more without relying on hue. */
 const coinRadius = (value: number) => (value >= 50 ? 0.26 : value >= 10 ? 0.21 : value >= 5 ? 0.17 : 0.13);
@@ -62,12 +78,17 @@ export class CoinField {
 		return this.coins.reduce((sum, c) => sum + c.value, 0);
 	}
 
+	/** Value of the river's own coins on this stretch, which nobody has until they pick them up. */
+	riverValue(bed: Stretch): number {
+		return this.coins.reduce((sum, c) => (c.river && c.body && inside(c.body.translation(), bed) ? sum + c.value : sum), 0);
+	}
+
 	spawn(dropId: string, origin: Vec3, values: number[], opts: SpawnOptions = {}): Vec3[] {
 		const { rapier, world } = this.ctx.physics;
 		const out: Vec3[] = [];
 		for (const value of values) {
 			const p = { x: origin.x, y: Math.max(origin.y, SPRAY.spawnHeight), z: origin.z };
-			const v = sprayVelocity(this.rng, opts.direction ?? null, opts.speedScale);
+			const v = opts.to ? throwVelocity(this.rng, p, opts.to) : sprayVelocity(this.rng, opts.direction ?? null, opts.speedScale);
 			const body = world.createRigidBody(
 				rapier.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setLinvel(v.x, v.y, v.z).lockRotations().setLinearDamping(0.6).setCcdEnabled(true),
 			);
@@ -82,7 +103,7 @@ export class CoinField {
 			mesh.rotation.order = 'YXZ';
 			mesh.rotation.set(Math.PI / 2, this.rng.range(0, Math.PI), 0);
 			this.group.add(mesh);
-			this.coins.push({ dropId, value, mesh, body, pull: null, age: 0, settle: opts.settle ?? MAGNET.settle, spin: this.rng.range(5, 9) });
+			this.coins.push({ dropId, river: opts.river ?? false, value, mesh, body, pull: null, age: 0, settle: opts.settle ?? MAGNET.settle, spin: this.rng.range(5, 9) });
 			out.push(p);
 		}
 		return out;
@@ -125,8 +146,27 @@ export class CoinField {
 		for (const coin of this.coins) {
 			const p = coin.body ? coin.body.translation() : coin.pull!.position;
 			// Stand big coins on the floor: the ball is smaller than their rim.
-			coin.mesh.position.set(p.x, p.y + (coin.body ? coinRadius(coin.value) - SPRAY.radius : 0), p.z);
+			coin.mesh.position.set(p.x, p.y + (coin.body ? coinRadius(coin.value) - SPRAY.radius : 0) + (this.ctx.entities.ground?.(p.x, p.z) ?? 0), p.z);
 			coin.mesh.rotation.y += coin.spin * realDt * (coin.pull ? 2.5 : 1);
+		}
+	}
+
+	/**
+	 * The river takes this stretch back: its own coins there are lost, and everyone else's drop out of the spray on the
+	 * bank, where `washed` says. Those already flying to the heir are theirs.
+	 */
+	wash(stretch: Stretch, washed: ((at: { x: number; z: number }) => { x: number; z: number }) | null): void {
+		for (let i = this.coins.length - 1; i >= 0; i--) {
+			const coin = this.coins[i]!;
+			const p = coin.body?.translation();
+			if (!coin.body || !p || !inside(p, stretch)) continue;
+			if (coin.river) this.remove(i);
+			else if (washed) {
+				const to = washed(p);
+				coin.body.setTranslation({ x: to.x, y: SPRAY.spawnHeight * this.rng.range(1, 2.5), z: to.z }, true);
+				// Never back towards the water.
+				coin.body.setLinvel({ x: this.rng.range(-0.8, 0.8), y: 0, z: this.rng.range(0, 0.6) }, true);
+			}
 		}
 	}
 

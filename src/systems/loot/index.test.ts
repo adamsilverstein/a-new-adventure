@@ -3,6 +3,7 @@ import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
 import { Entities, newRunState, type PlayerHandle } from '@core/entities';
 import type { GameEvents } from '@core/events';
+import { Fall } from '@core/fall';
 import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { Rng } from '@core/rng';
@@ -12,7 +13,7 @@ import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createLootSystem } from '.';
 import { ROOMS } from '../world/rooms';
-import { MAGNET } from './tuning';
+import { enemyLoot, MAGNET } from './tuning';
 
 const DT = 1 / 60;
 
@@ -37,6 +38,7 @@ async function setup(storage = new MemoryStorage()) {
 		entities,
 		rng: new Rng(1),
 		debug: new Debug(),
+		time: { fall: new Fall() },
 	} as unknown as GameContext;
 	const loot = createLootSystem();
 	loot.init(ctx);
@@ -192,6 +194,67 @@ describe('loot', () => {
 		expect(JSON.parse(storage.getItem('ana:kingdom:loot-test')!).bank).toBe(17);
 	});
 
+	it('never offers to take coins where anything else is in reach, the chest above all (#700)', async () => {
+		const { ctx, position, enter, kingdom } = await setup();
+		enter('village');
+		const own = new Set(['village:give-house', 'village:give-lamps', 'village:bank']);
+		// The rest of the village's things to use, each in reach from as far as any here is.
+		const REACH = 1.8;
+		const WAYSTONE = { x: -3.3, z: -2.3 };
+		const others = [...village.props.filter((p) => p.kind === 'inherited-chest' || p.kind === 'house'), WAYSTONE, ...(village.npcs ?? [])];
+		others.forEach((at, i) => ctx.entities.interactables.add({ id: `village:other-${i}`, roomId: 'village', radius: REACH, prompt: '', position: () => ({ x: at.x, y: 0, z: at.z }), enabled: () => true, interact: () => {} }));
+		for (const given of [0, 150]) {
+			kingdom.update((s) => (s.given = given));
+			let offered = 0;
+			for (let x = -14; x <= 14; x += 0.2) for (let z = -9; z <= 9; z += 0.2) {
+				position.set(x, 0, z);
+				const near = ctx.entities.interactables.all().filter((i) => i.enabled() && Math.hypot(i.position().x - x, i.position().z - z) <= i.radius);
+				if (!near.some((i) => i.id.includes(':give-'))) continue;
+				offered++;
+				expect(near.filter((i) => !own.has(i.id) || i.id === 'village:bank'), `${x}, ${z}`).toEqual([]);
+			}
+			// There is still plenty of room left to give from.
+			expect(offered).toBeGreaterThan(20);
+		}
+	});
+
+	it('gives banked coins to the village in one press, saved at once (#700)', async () => {
+		const { ctx, kingdom, storage, enter, of } = await setup();
+		enter('village');
+		const house = ctx.entities.interactables.get('village:give-house')!;
+		const lamps = ctx.entities.interactables.get('village:give-lamps')!;
+		expect([house.prompt, house.enabled(), lamps.enabled()]).toEqual(['prompt.give.house.none', true, false]);
+		house.interact();
+		expect(of('village:given')).toEqual([]);
+
+		kingdom.update((s) => (s.bank = 170));
+		expect([house.prompt, house.promptParams]).toEqual(['prompt.give.house', { coins: 150 }]);
+		house.interact();
+		expect(of('village:given')).toEqual([{ amount: 150, given: 150, firstMs: 420, landMs: expect.any(Number) }]);
+		expect([house.enabled(), lamps.enabled()]).toEqual([false, true]);
+		// One project an heir (#749): the lamps are the next one's.
+		lamps.interact();
+		expect([lamps.prompt, kingdom.get().bank]).toEqual(['prompt.give.next', 20]);
+		const again = await setup(storage);
+		expect([again.kingdom.get().bank, again.kingdom.get().given]).toEqual([20, 150]);
+		again.enter('village');
+		const later = again.ctx.entities.interactables.get('village:give-lamps')!;
+		expect(later.prompt).toBe('prompt.give.next');
+		again.kingdom.update((s) => (s.generation = 2));
+		expect([later.prompt, later.promptParams]).toEqual(['prompt.give.lamps', { coins: 20 }]);
+	});
+
+	it('takes no savings while the ancestor’s letter hides the sign (#726)', async () => {
+		const { ctx, bus, kingdom, enter } = await setup();
+		enter('village');
+		kingdom.update((s) => (s.bank = 170));
+		const house = ctx.entities.interactables.get('village:give-house')!;
+		bus.emit('doorstep:stage', { stage: 'letter' });
+		expect([house.enabled(), ctx.entities.interactables.get('village:bank')!.enabled()]).toEqual([false, true]);
+		bus.emit('doorstep:stage', { stage: 'line' });
+		expect(house.enabled()).toBe(true);
+	});
+
 	it('has no bank outside the village', async () => {
 		const { ctx, enter } = await setup();
 		enter('village');
@@ -228,6 +291,56 @@ describe('loot', () => {
 		expect(state().coins).toBe(0);
 	});
 
+	it('saves a relic from a bare river bed on the bank, also when the killer has the coins', async () => {
+		const { bus, ctx, kingdom, position, enter, state } = await setup();
+		ctx.entities.washed = ({ x }) => ({ x: x - 4, z: -2 });
+		ctx.entities.ground = () => -0.7;
+		enter('willow-gate');
+		position.set(0, 0, -5);
+		ctx.run.pouch = 9;
+		bus.emit('player:died', { position: { x: 0, y: 0, z: -5 }, roomId: 'willow-gate', sourceId: 'e' });
+		const [first] = kingdom.get().relics;
+		expect(first).toMatchObject({ coins: 9, position: { x: -4, y: 0, z: -2 } });
+		// Drawn beside the body while the fall is watched.
+		expect(ctx.scene.getObjectByName(`loot:relic:${first!.id}`)!.position).toMatchObject({ x: 0, y: -0.7, z: -5 });
+
+		// The next one's killer takes the cape and the coins: no marker, until the grudge ends some other way.
+		kingdom.update((s) => {
+			s.generation = 2;
+			s.grudge = { generation: 2, relicId: null } as unknown as NonNullable<typeof s.grudge>;
+		});
+		ctx.run.pouch = 5;
+		bus.emit('player:died', { position: { x: 0, y: 0, z: -5 }, roomId: 'willow-gate', sourceId: 'e' });
+		const second = kingdom.get().relics.at(-1)!;
+		expect(second).toMatchObject({ coins: 5, position: { x: -4, y: 0, z: -2 } });
+		expect(state().relics).toEqual([first!.id]);
+		bus.emit('room:exited', { roomId: 'willow-gate' });
+		ctx.entities.washed = ctx.entities.ground = null;
+		kingdom.update((s) => void delete s.grudge);
+		enter('willow-gate');
+		expect(state().relics).toEqual([first!.id, second.id]);
+		expect(ctx.scene.getObjectByName(`loot:relic:${second.id}`)!.position).toMatchObject({ x: -4, y: 0, z: -2 });
+	});
+
+	it.each([23, 0])("adds the coins of a troll slain after the fall to the heir's pile (%i carried)", async (pouch) => {
+		const { bus, ctx, kingdom, position, enter, of, state } = await setup();
+		enter('ruined-bridge');
+		position.set(1, 0, 2);
+		ctx.run.pouch = pouch;
+		bus.emit('player:died', { position: { x: 1, y: 0.85, z: 2 }, roomId: 'ruined-bridge', sourceId: 'ruined-bridge:troll' });
+		const slay = () => bus.emit('enemy:died', { id: 'ruined-bridge:troll', kind: 'troll', roomId: 'ruined-bridge', position: { x: 0, y: 1, z: 0 } });
+		slay();
+		const own = enemyLoot('troll', false);
+		expect(own).toBeGreaterThan(0);
+		expect(kingdom.get().relics).toMatchObject([{ coins: pouch + own, position: { x: 1, y: 0, z: 2 }, generation: 1 }]);
+		expect(state()).toMatchObject({ coins: 0, relics: ['relic-1'] });
+		expect(of('relic:dropped').at(-1)).toMatchObject({ relicId: 'relic-1', coins: pouch + own });
+		// With the next heir on the card it is nobody's any more.
+		kingdom.update((s) => void (s.generation = 2));
+		slay();
+		expect(kingdom.get().relics).toMatchObject([{ coins: pouch + own }]);
+	});
+
 	it('leaves the pouch as a relic that only the next heir can recover', async () => {
 		const { bus, ctx, kingdom, position, step, enter, of, state } = await setup();
 		enter('pot-corridor');
@@ -240,18 +353,23 @@ describe('loot', () => {
 		expect(relics).toEqual([{ id: 'relic-1', roomId: 'pot-corridor', position: { x: 2, y: 0, z: 1 }, coins: 23, generation: 1, heirName: 'Aldric' }]);
 		expect(of('relic:dropped')).toEqual([{ relicId: 'relic-1', roomId: 'pot-corridor', position: { x: 2, y: 0, z: 1 }, coins: 23 }]);
 		expect(state().relics).toEqual(['relic-1']);
-		// The fallen heir is standing on it: nothing happens.
+		// The fallen heir is standing on it: nothing happens. Its light would stand across the close-up of them.
+		const lit = () => ctx.scene.getObjectByName('loot:relic:beam')!.visible;
+		ctx.time.fall.start();
 		step(10);
+		expect(lit()).toBe(false);
 		expect(of('relic:recovered')).toEqual([]);
 
 		// Next generation, back in that room.
 		kingdom.update((s) => (s.generation = 2));
 		bus.emit('room:exited', { roomId: 'pot-corridor' });
 		expect(state().relics).toEqual([]);
+		ctx.time.fall.wake();
 		position.set(-3, 0, 0);
 		enter('pot-corridor');
 		expect(state().relics).toEqual(['relic-1']);
 		step(10);
+		expect(lit()).toBe(true);
 		expect(of('relic:recovered')).toEqual([]);
 		position.set(2.5, 0, 1);
 		step(2);
@@ -305,6 +423,27 @@ describe('loot', () => {
 			expect(second.of('relic:recovered')).toEqual([{ relicId: 'relic-1-left', roomId: 'pot-corridor', coins: 36, fromGeneration: 1 }]);
 			second.step(120);
 			expect(second.ctx.run.pouch).toBe(36);
+		});
+
+		it('leaves out the river\'s own coins, on its bed and once it has taken them', async () => {
+			const { bus, kingdom, position, step, enter, state } = await setup();
+			enter('willow-gate');
+			position.set(8, 0, 4);
+			const bed = { x0: -10, x1: 10, z0: -9, z1: -3 };
+			bus.emit('river:drained', { roomId: 'willow-gate', drained: true, bed, gold: ['river'] });
+			const strew = (sourceId: string, value: number, z: number) => bus.emit('loot:strew', { sourceId, settle: 0, piles: [{ position: { x: 0, y: 0, z }, value }] });
+			const carried = () => kingdom.slice<{ carried: { coins: number } | null }>('loot', () => ({ carried: null })).carried;
+			// The river's own on its bed is nobody's yet; on the bank it is the heir's to pick up.
+			strew('river', 4, -5);
+			step(5);
+			expect(carried()).toBeNull();
+			strew('river', 2, 0);
+			strew('someone', 1, -5);
+			step(5);
+			expect(carried()?.coins).toBe(3);
+			bus.emit('loot:wash', bed);
+			expect(state().looseValue).toBe(3);
+			expect(carried()?.coins).toBe(3);
 		});
 
 		it('moves a carried pouch to the new room as soon as the heir walks in', async () => {

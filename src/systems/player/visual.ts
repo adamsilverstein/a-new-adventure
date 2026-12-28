@@ -1,23 +1,51 @@
-import { buildHeir, buildShield, strapToArm, type HeirClip, type HeirModel } from '@art/index';
+import { buildHeir, buildShield, cutFrames, dashLines, groundFrames, heavyFrames, type HeirClip, type HeirModel, STROKE_ORDER, strapToArm, strokeMaterial, thrustFrames } from '@art/index';
+import { CONTACT } from '@art/heir/clips';
+import { HEIR_ORDER } from '@art/strokes';
+import { prefersReducedMotion } from '@core/motion';
 import type { HeirGift } from '@core/kingdom';
 import type { HeirLook } from '@core/types';
-import { type AnimationAction, BoxGeometry, DoubleSide, Group, LoopOnce, Mesh, MeshBasicMaterial, type MeshStandardMaterial, Quaternion, RingGeometry, Vector3 } from 'three';
+import { type AnimationAction, type BufferGeometry, Group, LoopOnce, LoopRepeat, Mesh, type MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
+import { Ghosts } from './ghosts';
 
 /** Body half-height plus radius: the collider's centre sits this high above the feet. */
 export const BODY_CENTRE = 0.85;
 
-const SWING_TIME = 0.11;
-const FLASH_TIME = 0.09;
+/** Seconds each drawn frame of a swing holds: two screen frames at 60 Hz, as drawn animation is shot. */
+const STEP = 1 / 30;
+/** Longer than any mark stays up once its pause ends. */
+const OVER_TIME = 0.4;
+/**
+ * How far the second drawing of the heir comes towards the camera while a guardian in front is faded, in depth
+ * steps: about 6 m from the game camera, past the top of a raised club. Only the depth moves, so nothing shifts on screen.
+ */
+const LIFT_UNITS = -60000;
+/** Game seconds a dying heir takes to reach the ground, and then the cape. Both are seen at a quarter of the speed. */
+export const FALLS_IN = 0.18;
+const CAPE_SETTLES = 0.24;
+/** Half a lying body's thickness, metres: they tip about their feet, which would leave that much of them in the ground. */
+const LIES_UP = 0.2;
+/** How far the cape billows, radians. */
+const CAPE_LIFT = 0.9;
+const FLASH_TIME = 0.05;
+/** Length of the speed lines at full stretch, metres, and how fast they catch up once the dash ends. */
+const LINES = { length: 2.8, catchUp: 26 } as const;
+/** Metres into a dash each silhouette is left at, and the seconds it stands. */
+const GHOSTS = { at: [0, 1.1, 2.2], hold: 0.17 } as const;
+/** Lying flat in front of the heir between swings. */
+const SWING_Y = 0.6;
 /** Ground covered by one walk cycle, in leg lengths. Sets the walk's playback rate from speed so feet don't skate. */
 const STRIDE_LEGS = 4.4;
 /** Forward lean at full run speed, radians. */
 const RUN_LEAN = 0.12;
+/** At full stride (#640): how much further forward they lean and how far the cape flies out, radians, and how fast both come and go. */
+const STRIDE = { lean: 0.09, cape: 0.75, flap: 0.12, rate: 7 } as const;
 /** Seconds a replaced one-shot takes to fade out under the next, so a dash into a swing doesn't pop. */
 const CROSSFADE = 0.08;
 /** Size of the art heir on screen: 1.15x art's true size (1.48-1.73 m) so it reads at the game camera. The collider never changes with it. */
 export const HEIR_SCALE = 1.15;
 
 const ROLL = new Quaternion();
+const X_AXIS = new Vector3(1, 0, 0);
 const Z_AXIS = new Vector3(0, 0, 1);
 
 /** One-shot clips layered over the idle and walk blend. */
@@ -31,11 +59,27 @@ type OneShotClip = Exclude<HeirClip, 'idle' | 'walk'>;
 const ONE_SHOTS: Record<OneShotClip, { start: number; rate: number; length: number; fadeIn: number; fadeOut: number }> = {
 	// The clip's lunge is in by 0.07 s; skip most of it. Ends early on dash end.
 	dash: { start: 0.05, rate: 1.6, length: 0.3, fadeIn: 0.03, fadeOut: 0.1 },
-	// Just before the sweep, so the blade crosses with the swing arc.
-	attack: { start: 0.11, rate: 1.5, length: 0.23, fadeIn: 0.02, fadeOut: 0.12 },
+	// A swing hits on the step it is pressed, so its first frame is the blade meeting its mark: the hit pause
+	// holds that pose, and the follow-through after it is the weight. Recovery outlasts each one.
+	attack: { start: 0.42 * CONTACT - 0.016, rate: 1.1, length: 0.23, fadeIn: 0.02, fadeOut: 0.12 },
+	backhand: { start: 0.42 * CONTACT - 0.016, rate: 1.1, length: 0.23, fadeIn: 0.02, fadeOut: 0.12 },
+	slam: { start: 0.6 * CONTACT - 0.016, rate: 1.1, length: 0.34, fadeIn: 0.02, fadeOut: 0.14 },
+	thrust: { start: 0.5 * CONTACT - 0.016, rate: 1, length: 0.27, fadeIn: 0.02, fadeOut: 0.13 },
+	hurt: { start: 0, rate: 1, length: 0.3, fadeIn: 0.016, fadeOut: 0.12 },
+	guard: { start: 0, rate: 1, length: 0.3, fadeIn: 0.016, fadeOut: 0.12 },
 	// Down over 0.48 s, held, then up.
 	kneel: { start: 0, rate: 1, length: 1.2, fadeIn: 0.08, fadeOut: 0.3 },
+	// Over and over, for as long as they are in the boat. In and out at once: the picture is dark at one end, and the step aboard is at the other.
+	row: { start: 0, rate: 1, length: Infinity, fadeIn: 0.05, fadeOut: 0.01 },
 };
+
+/** How a swing is drawn: the clip, its frames, and the arc's roll about facing. */
+interface SwingArt {
+	clip: OneShotClip;
+	frames: BufferGeometry[];
+	mirror: boolean;
+	roll: number;
+}
 
 interface OneShot {
 	clip: OneShotClip;
@@ -49,9 +93,9 @@ const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /**
  * The heir on screen: src/art's parametric heir (#51) for this generation's
- * look, with its clips driven from the motor's state, plus the swing arc, the
- * dash streak and squash. All motion here is cosmetic and runs in real time;
- * the clips alone freeze through hit-stop, so the blow lands on a held pose.
+ * look, with its clips driven from the motor's state, plus the drawn
+ * swings, the dash's lines and silhouettes, and squash. All motion here is cosmetic and runs in
+ * real time; the clips and the swing hold through hit-stop, so the blow lands on a held pose.
  */
 export class HeirVisual {
 	/** Child of the player root; offset for interpolation and squash. */
@@ -66,10 +110,20 @@ export class HeirVisual {
 	/** The shield on the heir's arm (#589), and what it was drawn from. */
 	private shield: Mesh | null = null;
 	private shieldKey = '';
+	/** Split by the blow now held in the hit pause. */
+	private splitting = false;
+	/** The shield's part of `over`. */
+	private shieldOver: Mesh | null = null;
 	private idle: AnimationAction | null = null;
 	private walk: AnimationAction | null = null;
 	/** Walk playback rate per metre per second, for this heir's legs and gait. */
 	private walkRate = 0;
+	/** How fast the game runs, so that whoever rows keeps time with the boat. */
+	pace = 1;
+	/** The model's own geometry, sword and all, once it has been swapped. */
+	private armed: BufferGeometry | null = null;
+	/** At the oars, whatever clip plays: a blow there plays its own over the row. */
+	private seated = false;
 	private oneShot: OneShot | null = null;
 	/** Two actions per one-shot (the second on a copy of the clip), so a clip can restart while its last play fades out. */
 	private shots: Record<OneShotClip, [AnimationAction, AnimationAction]> | null = null;
@@ -77,19 +131,52 @@ export class HeirVisual {
 	private fading: { action: AnimationAction; weight: number }[] = [];
 	/** The last few one-shots started, newest last: dashes and swings are over between test polls. */
 	readonly played: HeirClip[] = [];
+	private readonly strokes = strokeMaterial();
+	private readonly cut = cutFrames();
+	private readonly heavy = heavyFrames();
+	private readonly lance = thrustFrames();
+	private readonly ground = groundFrames();
 	private readonly swing: Mesh;
-	private readonly swingMat = new MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false });
+	private readonly slam: Mesh;
 	private readonly streak: Mesh;
-	private readonly streakMat = new MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, depthWrite: false });
+	private readonly ghosts = new Ghosts();
+	/** Combo hits 1 to 3, then the dash strike. */
+	private readonly arts: Record<number, SwingArt> = {
+		0: { clip: 'attack', frames: this.cut, mirror: false, roll: 0.2 },
+		1: { clip: 'backhand', frames: this.cut, mirror: true, roll: -0.2 },
+		2: { clip: 'slam', frames: this.heavy, mirror: false, roll: 0.45 },
+		[-1]: { clip: 'thrust', frames: this.lance, mirror: false, roll: 0 },
+	};
+	private art = this.arts[0]!;
+	/** Seconds into the swing's frames, or Infinity between swings. */
+	private swingAt = Infinity;
+	/** Metres into the dash. */
+	private dashed = 0;
+	private readonly here = new Vector3();
+	/** The heir's own mesh a second time, drawn after the marks. Shares its geometry, bones and flash. */
+	private over: SkinnedMesh | null = null;
+	private overLeft = 0;
+	/** A faded guardian stands in front (camera/): the heir is drawn over it, whole, for as long as it does. */
+	behindFigure = false;
+	private ghostsLeft = 0;
+	private lines = 0;
+	/** Drawn far too small to see on the first frame, so the first swing doesn't wait for a shader. */
+	private warmed = false;
 	private yaw = 0;
 	private moving = 0;
+	/** 0 at the ordinary run, 1 at full stride, eased. */
+	private stride = 0;
+	/** How the clip has the cape, before the stride lifts it. */
+	private readonly capeRest = new Quaternion();
+	private flap = 0;
 	/** Squash (<1) or stretch (>1) along the up axis, springing back to 1. */
 	private squash = 1;
 	private squashVel = 0;
-	private swingLeft = 0;
 	private flashLeft = 0;
 	private fallen = 0;
 	dead = false;
+	/** Seconds since the body came to rest. */
+	private lain = 0;
 
 	constructor() {
 		this.rig.name = 'heir-rig';
@@ -100,18 +187,23 @@ export class HeirVisual {
 		this.upright.name = 'heir-upright';
 		this.turn.add(this.upright);
 
-		// Flat arc in front of the heir, facing +z in the turn group's space.
-		this.swing = new Mesh(new RingGeometry(0.45, 1.5, 20, 1, Math.PI / 2 - 1.1, 2.2), this.swingMat);
-		this.swing.rotation.x = Math.PI / 2;
-		this.swing.position.y = 0.6;
-		this.swing.renderOrder = 2;
-		this.swing.name = 'heir-swing';
-		this.turn.add(this.swing);
-
-		this.streak = new Mesh(new BoxGeometry(0.5, 0.9, 2.4), this.streakMat);
-		this.streak.position.set(0, BODY_CENTRE, -1.3);
-		this.streak.name = 'heir-streak';
-		this.turn.add(this.streak);
+		const stroke = (name: string, geometry: BufferGeometry, y: number) => {
+			const m = new Mesh(geometry, this.strokes);
+			m.name = name;
+			m.position.y = y;
+			m.renderOrder = STROKE_ORDER;
+			m.visible = false;
+			// Its frames differ in size, and it is never far from the heir the camera follows.
+			m.frustumCulled = false;
+			this.turn.add(m);
+			return m;
+		};
+		this.swing = stroke('heir-swing', this.cut[1]!, SWING_Y);
+		this.slam = stroke('heir-slam', this.ground[0]!, 0.06);
+		// Not in `turn`, whose lean would dip the far side of the marks into the ground.
+		this.rig.add(this.slam);
+		this.streak = stroke('heir-streak', dashLines(), BODY_CENTRE);
+		this.rig.add(this.ghosts.group);
 	}
 
 	/** This generation's heir, or null before the first `setLook()`. */
@@ -133,17 +225,40 @@ export class HeirVisual {
 		this.key = key;
 		this.disposeModel();
 		const model = buildHeir(look);
+		this.stride = 0;
 		// Own copy of the shared material for the hit flash.
 		this.material = model.ownMaterial();
 		model.group.scale.setScalar(HEIR_SCALE);
+		// After everything else solid, so an enemy's shape showing through a tank never covers them (enemies/hidden.ts).
+		model.mesh.renderOrder = 1;
 		this.upright.add(model.group);
 		this.model = model;
+		this.armed = null;
+		this.seated = false;
+		this.ghosts.setHeir(model.mesh);
+		const front = this.material.clone();
+		// clone() leaves these behind; without them the copy would be lit differently.
+		front.onBeforeCompile = this.material.onBeforeCompile;
+		front.customProgramCacheKey = this.material.customProgramCacheKey;
+		front.emissive = this.material.emissive;
+		// Sorted with the see-through things, at full strength. Only what the camera could see of the heir passes the depth test.
+		Object.assign(front, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+		this.over = new SkinnedMesh(model.mesh.geometry, front);
+		this.over.name = 'heir-over';
+		this.over.bind(model.mesh.skeleton, model.mesh.bindMatrix);
+		this.over.renderOrder = HEIR_ORDER;
+		this.over.receiveShadow = model.mesh.receiveShadow;
+		this.over.frustumCulled = false;
+		this.over.userData.noCutaway = true;
+		this.over.visible = false;
+		model.mesh.add(this.over);
+		this.drawOver();
 		this.idle = model.mixer.clipAction(model.clips.idle).play();
 		this.walk = model.mixer.clipAction(model.clips.walk).play();
 		this.walk.setEffectiveWeight(0);
 		this.walkRate = model.clips.walk.duration / (model.body.legLen * STRIDE_LEGS);
 		const pair = (clip: OneShotClip): [AnimationAction, AnimationAction] => [model.mixer.clipAction(model.clips[clip]), model.mixer.clipAction(model.clips[clip].clone())];
-		this.shots = { dash: pair('dash'), attack: pair('attack'), kneel: pair('kneel') };
+		this.shots = { dash: pair('dash'), attack: pair('attack'), backhand: pair('backhand'), slam: pair('slam'), thrust: pair('thrust'), hurt: pair('hurt'), guard: pair('guard'), kneel: pair('kneel'), row: pair('row') };
 		this.oneShot = null;
 		this.fading = [];
 	}
@@ -156,17 +271,37 @@ export class HeirVisual {
 		if (!key || !gift || !this.model) return;
 		this.shieldKey = key;
 		this.shield = strapToArm(buildShield(gift.tier, gift.tier - gift.left));
+		this.shield.renderOrder = this.model.mesh.renderOrder;
+		// A blow it turns in the boat leaves it more worn, and still put away.
+		this.shield.visible = !this.seated;
 		this.model.rig.bones['LowerArm.L'].add(this.shield);
+		if (!this.over) return;
+		this.shieldOver = new Mesh(this.shield.geometry, this.over.material);
+		this.shieldOver.name = 'shield-over';
+		this.shieldOver.renderOrder = HEIR_ORDER;
+		this.shieldOver.receiveShadow = this.shield.receiveShadow;
+		this.shieldOver.userData.noCutaway = true;
+		this.shieldOver.visible = false;
+		this.shield.add(this.shieldOver);
+		// Drawn now, so its shader isn't built on the first blow.
+		this.drawOver();
+	}
+
+	/** The last blow it could take: still held up through the hit pause, then gone. */
+	splitShield(): void {
+		this.splitting = this.shield !== null;
 	}
 
 	private dropShield(): void {
+		this.splitting = false;
 		this.shield?.removeFromParent();
 		this.shield?.geometry.dispose();
 		this.shield = null;
+		this.shieldOver = null;
 		this.shieldKey = '';
 	}
 
-	private play(clip: OneShotClip, reverse = false): void {
+	private play(clip: OneShotClip): void {
 		if (!this.model || !this.shots) return;
 		const def = ONE_SHOTS[clip];
 		const last = this.oneShot;
@@ -176,16 +311,15 @@ export class HeirVisual {
 		const busy = (a: AnimationAction) => a === last?.action || this.fading.some((f) => f.action === a);
 		const action = this.shots[clip].find((a) => !busy(a)) ?? this.shots[clip][0];
 		this.fading = this.fading.filter((f) => f.action !== action);
-		action.reset().setLoop(LoopOnce, 1);
+		if (clip === 'row') action.reset().setLoop(LoopRepeat, Infinity);
+		else action.reset().setLoop(LoopOnce, 1);
 		action.clampWhenFinished = true;
-		const duration = this.model.clips[clip].duration;
-		// Reverse plays the clip back from its start point: the attack's sweep runs the other way (a backhand).
-		action.time = reverse ? Math.min(duration, def.start + 0.14) : def.start;
-		action.timeScale = reverse ? -def.rate : def.rate;
+		action.time = def.start;
+		action.timeScale = def.rate;
 		action.setEffectiveWeight(0).play();
 		this.played.push(clip);
 		if (this.played.length > 8) this.played.shift();
-		this.oneShot = { clip, action, weight: 0, left: reverse ? (action.time / def.rate) : def.length };
+		this.oneShot = { clip, action, weight: 0, left: def.length };
 	}
 
 	/** Swings and dashes snap the body round so the arc and streak point the right way on their first frame. */
@@ -197,13 +331,17 @@ export class HeirVisual {
 	/** @param radius Hit radius; the arc scales with it so bigger hits look bigger. */
 	onSwing(combo: number, dir: { x: number; z: number }, radius: number): void {
 		this.snapTo(dir);
-		this.swingLeft = SWING_TIME;
-		// Alternate sides so a combo reads as three distinct swings; the blade follows the arc.
-		this.swing.scale.set(combo === 1 ? -1 : 1, 1, 1);
-		const big = combo === 2 || combo === -1;
-		this.swing.scale.multiplyScalar(radius);
-		this.play('attack', combo === 1);
-		this.kick(big ? 0.75 : 0.85);
+		this.art = this.arts[combo] ?? this.arts[0]!;
+		// A hair in, so three frame times never round down to a third drawing of the first frame.
+		this.swingAt = 1e-3;
+		this.swing.scale.set(this.art.mirror ? -radius : radius, radius, radius);
+		this.swing.rotation.z = this.art.roll;
+		const heavy = combo === 2 || combo === -1;
+		// The slam's marks fill the circle it hits, which sits this far ahead.
+		this.slam.scale.setScalar(radius);
+		this.slam.position.set(dir.x * 0.85, 0.06, dir.z * 0.85);
+		this.play(this.art.clip);
+		this.kick(heavy ? 0.75 : 0.85);
 	}
 
 	/** A spell cast (magic/, #64): the attack's forward sweep without the arc. */
@@ -216,6 +354,10 @@ export class HeirVisual {
 	onDash(dir: { x: number; z: number }): void {
 		this.snapTo(dir);
 		this.play('dash');
+		this.dashed = 0;
+		// Held silhouettes are stills, but a trail of them is a lot of motion: one is enough to show where from.
+		this.ghostsLeft = prefersReducedMotion() ? 1 : GHOSTS.at.length;
+		this.lines = 0;
 		this.kick(0.7);
 	}
 
@@ -243,17 +385,53 @@ export class HeirVisual {
 		} else if (this.oneShot?.clip === 'kneel') this.oneShot.left = 0;
 	}
 
+	/** At the oars, the sword and the shield put away, until set false (a cinematic whose id ends `:row`, #724). */
+	get rowing(): boolean {
+		return this.seated;
+	}
+
+	set rowing(on: boolean) {
+		if (on === this.seated || !this.model) return;
+		this.seated = on;
+		if (on) this.play('row');
+		else if (this.oneShot?.clip === 'row') this.oneShot.left = 0;
+		const { mesh } = this.model;
+		this.armed ??= mesh.geometry;
+		mesh.geometry = on ? this.model.emptyHanded() : this.armed;
+		if (this.over) this.over.geometry = mesh.geometry;
+		if (this.shield) this.shield.visible = !on;
+	}
+
+	/** Draw the heir over the fight's marks for a moment: a blow landed, and its star may lie between them and the camera. */
+	drawOver(seconds = OVER_TIME): void {
+		this.overLeft = seconds;
+	}
+
 	onHit(): void {
 		this.flashLeft = FLASH_TIME;
-		this.kick(1.25);
+		if (!this.dead) this.play('hurt');
+		this.kick(0.8);
+	}
+
+	/** The shield took a blow travelling along `dir`: turned to it, board up, with no flash, as nothing landed. */
+	onBlock(dir: { x: number; z: number }): void {
+		if (!this.shield) return this.onHit();
+		if (dir.x || dir.z) this.snapTo({ x: -dir.x, z: -dir.z });
+		this.play('guard');
+		this.kick(0.92);
 	}
 
 	reset(): void {
+		this.rowing = false;
 		this.dead = false;
 		this.fallen = 0;
+		if (this.stride > 0) this.model?.rig.bones.Cape.quaternion.copy(this.capeRest);
+		this.stride = 0;
 		this.squash = 1;
 		this.squashVel = 0;
-		this.swingLeft = 0;
+		this.swingAt = Infinity;
+		this.lines = 0;
+		this.ghosts.clear();
 		this.flashLeft = 0;
 		this.stopOneShots();
 	}
@@ -270,11 +448,29 @@ export class HeirVisual {
 		this.squashVel = 0;
 	}
 
+	/** The hit pause lands on the step the blow does, before its clip has faded in: go straight to the pose, so contact is what's held. */
+	private holdPose(): void {
+		const shot = this.oneShot;
+		if (!shot || shot.weight >= 1 || shot.left <= 0) return;
+		shot.weight = 1;
+		shot.action.setEffectiveWeight(1);
+		for (const f of this.fading) f.action.stop();
+		this.fading = [];
+		this.idle!.setEffectiveWeight(0);
+		this.walk!.setEffectiveWeight(0);
+		this.model!.mixer.update(0);
+	}
+
 	/** Blend idle and walk by speed, layer the one-shot over them, and step the mixer. */
-	private animate(dt: number, speed: number, frozen: boolean): void {
-		if (!this.model || !this.idle || !this.walk || frozen) return;
+	private animate(dt: number, speed: number, frozen: boolean, stride: number): void {
+		if (!this.model || !this.idle || !this.walk) return;
+		if (frozen) {
+			this.holdPose();
+			return;
+		}
 		this.moving = this.dead ? 0 : smooth((speed - 0.3) / 2.2);
 		this.walk.timeScale = Math.max(0.5, speed * this.walkRate);
+		if (this.seated && !this.oneShot) this.play('row');
 		const shot = this.oneShot;
 		let over = 0;
 		// Replaced one-shots fade out underneath the current one (crossfade).
@@ -283,6 +479,7 @@ export class HeirVisual {
 		this.fading = this.fading.filter((f) => f.weight > 0);
 		if (shot) {
 			const def = ONE_SHOTS[shot.clip];
+			if (shot.clip === 'row') shot.action.timeScale = this.pace;
 			shot.weight = shot.left > 0 ? Math.min(1, shot.weight + dt / def.fadeIn) : Math.max(0, shot.weight - dt / def.fadeOut);
 			shot.left -= dt;
 			if (shot.weight <= 0 && shot.left <= 0) {
@@ -301,7 +498,25 @@ export class HeirVisual {
 		over = Math.min(1, over);
 		this.idle.setEffectiveWeight((1 - this.moving) * (1 - over));
 		this.walk.setEffectiveWeight(this.moving * (1 - over));
+		// The mixer leaves a bone alone while its pose holds, so the cape goes back to the clip's first.
+		const cape = this.model.rig.bones.Cape;
+		if (this.stride > 0) cape.quaternion.copy(this.capeRest);
 		this.model.mixer.update(dt);
+		this.capeRest.copy(cape.quaternion);
+		this.stride += (stride - this.stride) * (1 - Math.exp(-STRIDE.rate * dt));
+		if (stride === 0 && this.stride < 0.005) this.stride = 0;
+		this.flap += dt * 17;
+		if (this.stride > 0) cape.rotateX(this.stride * (1 - over) * (STRIDE.cape + STRIDE.flap * Math.sin(this.flap)));
+		if (this.dead) this.drawCape(dt);
+	}
+
+	/** The cape goes up as the heir goes down, and comes to rest last, after one slow flutter. */
+	private drawCape(dt: number): void {
+		this.lain = this.fallen < 1 ? 0 : this.lain + dt;
+		const u = Math.min(1, this.lain / CAPE_SETTLES);
+		const lift = this.fallen < 1 ? CAPE_LIFT * this.fallen : CAPE_LIFT * (1 - u) ** 2 * (0.55 + 0.45 * Math.cos(u * Math.PI * 3));
+		const { rest, bones } = this.model!.rig;
+		bones.Cape.quaternion.copy(rest.Cape.quaternion).multiply(ROLL.setFromAxisAngle(X_AXIS, lift));
 	}
 
 	/**
@@ -309,16 +524,20 @@ export class HeirVisual {
 	 * @param facing Unit facing on XZ.
 	 * @param speed Planar speed, drives the walk.
 	 * @param frozen True in hit-stop: the clips hold their pose.
+	 * @param stride 0 to 1: how far into their stride they are. With less motion asked for, only their speed shows it.
 	 */
-	update(realDt: number, offset: Vector3, facing: Vector3, speed: number, dashing: boolean, frozen = false): void {
+	update(realDt: number, offset: Vector3, facing: Vector3, speed: number, dashing: boolean, frozen = false, stride = 0): void {
 		const dt = Math.min(realDt, 0.05);
 		const targetYaw = Math.atan2(facing.x, facing.z);
 		let dy = targetYaw - this.yaw;
 		dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+		// Braced behind the shield, the body stays turned to the blow; a swing or a dash ends it.
+		if (this.oneShot?.clip === 'guard' && this.oneShot.left > 0) dy = 0;
+		if (this.splitting && !frozen) this.dropShield();
 		this.yaw += dy * (1 - Math.exp(-35 * dt));
 		this.turn.rotation.y = this.yaw;
 
-		this.animate(dt, speed, frozen);
+		this.animate(dt, speed, frozen, prefersReducedMotion() ? 0 : stride);
 
 		// Critically damped-ish spring back to 1.
 		const k = 380;
@@ -329,23 +548,79 @@ export class HeirVisual {
 		const stretch = dashing ? 0.9 : this.squash;
 		this.turn.scale.set(1 / Math.sqrt(stretch), stretch, dashing ? 1.18 : 1 / Math.sqrt(stretch));
 
-		this.swingLeft = Math.max(0, this.swingLeft - dt);
-		this.swingMat.opacity = this.swingLeft > 0 ? 0.25 + 0.6 * (this.swingLeft / SWING_TIME) : 0;
-		this.swing.visible = this.swingLeft > 0;
-
-		this.streakMat.opacity = dashing ? 0.35 : Math.max(0, this.streakMat.opacity - dt * 6);
-		this.streak.visible = this.streakMat.opacity > 0;
-
+		this.drawSwing(dt, frozen);
+		this.overLeft = Math.max(0, this.overLeft - dt);
+		// A fallen heir is never lost under what felled them.
+		const lifted = this.behindFigure || this.dead;
+		const over = lifted || this.overLeft > 0;
+		if (this.over) {
+			this.over.visible = over;
+			// Lifted clear of the heir's own depth, it has to sort its near side from its far side itself.
+			// Its material is its own: the shield's is the whole room's, and must never be lifted.
+			const lift = lifted ? { depthWrite: true, polygonOffsetFactor: 0, polygonOffsetUnits: LIFT_UNITS } : { depthWrite: false, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
+			Object.assign(this.over.material, lift);
+		}
+		if (this.shieldOver) this.shieldOver.visible = over;
 		this.flashLeft = Math.max(0, this.flashLeft - dt);
 		this.material?.emissive.setScalar(this.flashLeft > 0 ? 0.9 : 0);
 
-		if (this.dead) this.fallen = Math.min(1, this.fallen + dt * 4);
-		this.turn.rotation.x = this.fallen * (Math.PI / 2) * 0.95 + RUN_LEAN * this.moving * Math.min(1, speed / 7) * (1 - this.fallen);
+		if (this.dead) this.fallen = Math.min(1, this.fallen + dt / FALLS_IN);
+		// Slow to tip, then quick to the ground.
+		this.turn.rotation.x = this.fallen * this.fallen * (Math.PI / 2) * 0.95 + (RUN_LEAN * this.moving * Math.min(1, speed / 7) + STRIDE.lean * this.stride) * (1 - this.fallen);
+
+		this.turn.position.y = LIES_UP * this.fallen * this.fallen;
 
 		this.rig.position.copy(offset);
+		this.drawDash(dt, speed, dashing, frozen);
 		// A roll about world z, carried into turn's frame: turn^-1 * Rz * turn.
-		if (this.screenRoll === 0) this.upright.quaternion.identity();
-		else this.upright.quaternion.copy(this.turn.quaternion).invert().multiply(ROLL.setFromAxisAngle(Z_AXIS, this.screenRoll)).multiply(this.turn.quaternion);
+		// None for one who lies there: it would lift their head off the ground or sink it.
+		const roll = this.screenRoll * (1 - this.fallen);
+		if (roll === 0) this.upright.quaternion.identity();
+		else this.upright.quaternion.copy(this.turn.quaternion).invert().multiply(ROLL.setFromAxisAngle(Z_AXIS, roll)).multiply(this.turn.quaternion);
+	}
+
+	/** Step the swing's drawn frames. The hit pause holds the full sweep on screen. */
+	private drawSwing(dt: number, frozen: boolean): void {
+		const { frames } = this.art;
+		const frame = Math.floor(this.swingAt / STEP);
+		const on = frame < frames.length;
+		this.swing.visible = on;
+		if (on) this.swing.geometry = frames[frame]!;
+		else {
+			this.swing.rotation.z = 0;
+			if (!this.warmed) {
+				this.warmed = true;
+				this.swing.visible = true;
+				this.swing.scale.setScalar(1e-4);
+			}
+		}
+		const slam = this.art.clip === 'slam' ? this.ground[frame] : undefined;
+		this.slam.visible = slam !== undefined;
+		if (slam) this.slam.geometry = slam;
+		this.swingAt = frozen ? Math.max(this.swingAt, Math.min(this.swingAt + dt, STEP * 1.5)) : this.swingAt + dt;
+	}
+
+	/** The speed lines grow out of the dash's start, then run to catch the heir up; silhouettes stay where they fell. */
+	private drawDash(dt: number, speed: number, dashing: boolean, frozen: boolean): void {
+		const { here } = this;
+		if (this.model) this.rig.getWorldPosition(here);
+		if (this.model && this.ghostsLeft > 0 && dashing) {
+			const n = GHOSTS.at.length - this.ghostsLeft;
+			if (this.dashed >= GHOSTS.at[n]!) {
+				this.ghostsLeft--;
+				this.rig.updateWorldMatrix(true, true);
+				this.ghosts.drop(this.model.mesh, GHOSTS.hold, here.x, here.z);
+			}
+		}
+		if (!dashing) this.ghostsLeft = 0;
+		if (!frozen) {
+			if (dashing) this.dashed += speed * dt;
+			this.ghosts.update(dt, here.x, here.z);
+			this.lines = dashing ? Math.min(LINES.length, this.lines + speed * dt) : Math.max(0, this.lines - LINES.catchUp * dt);
+		} else this.ghosts.update(0, here.x, here.z);
+		this.streak.visible = this.lines > 0.05;
+		// Thinner as they go, so they are drawn into the heir and not wiped away.
+		this.streak.scale.set(dashing ? 1 : 0.35 + 0.65 * (this.lines / LINES.length), 1, Math.max(0.01, this.lines));
 	}
 
 	/** Roll the body (only) about world z, radians: player/upright.ts's angle that stands it upright on screen. */
@@ -359,6 +634,10 @@ export class HeirVisual {
 		this.dropShield();
 		this.upright.remove(this.model.group);
 		// Also frees the material copy from ownMaterial().
+		this.ghosts.clearHeir();
+		(this.over?.material as MeshStandardMaterial | undefined)?.dispose();
+		this.over?.removeFromParent();
+		this.over = null;
 		this.model.dispose();
 		this.model = null;
 		this.shots = null;
@@ -370,9 +649,8 @@ export class HeirVisual {
 	dispose(): void {
 		this.disposeModel();
 		this.key = '';
-		this.swing.geometry.dispose();
-		this.streak.geometry.dispose();
-		this.swingMat.dispose();
-		this.streakMat.dispose();
+		for (const g of [...this.cut, ...this.heavy, ...this.lance, ...this.ground, this.streak.geometry]) g.dispose();
+		this.strokes.dispose();
+		this.ghosts.dispose();
 	}
 }

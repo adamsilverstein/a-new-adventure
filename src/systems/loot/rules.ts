@@ -33,6 +33,9 @@ export function splitValue(value: number, maxCoins = MAX_COINS_PER_DROP): number
 	return DENOMINATIONS.flatMap((d, i) => Array<number>(counts[i]).fill(d));
 }
 
+/** The physics world's, metres a second squared. */
+const GRAVITY = 20;
+
 /** Launch velocity for one sprayed coin: a fountain biased along `direction` (XZ). */
 export function sprayVelocity(rng: Rng, direction: Vec3 | null, speedScale = 1): Vec3 {
 	const angle = rng.range(0, Math.PI * 2);
@@ -48,6 +51,16 @@ export function sprayVelocity(rng: Rng, direction: Vec3 | null, speedScale = 1):
 	}
 	const speed = rng.range(SPRAY.horizontal[0], SPRAY.horizontal[1]) * speedScale;
 	return { x: x * speed, y: rng.range(SPRAY.up[0], SPRAY.up[1]), z: z * speed };
+}
+
+/** Launch velocity for a coin thrown high from `from` to land about `to`. A long throw goes higher. */
+export function throwVelocity(rng: Rng, from: Vec3, to: { x: number; z: number }): Vec3 {
+	const dx = to.x - from.x + rng.range(-0.3, 0.3);
+	const dz = to.z - from.z + rng.range(-0.3, 0.3);
+	const up = SPRAY.up[0] + Math.min(5, Math.hypot(dx, dz) * 0.6) + rng.range(0, 0.8);
+	const seconds = (up + Math.sqrt(up * up + 2 * GRAVITY * from.y)) / GRAVITY;
+	// A little hard, for the drag on the way.
+	return { x: (dx / seconds) * 1.2, y: up, z: (dz / seconds) * 1.2 };
 }
 
 export interface Pull {
@@ -90,10 +103,15 @@ export function spillAmount(pouch: number): number {
 	return Math.min(pouch, SPILL.max, Math.max(SPILL.min, Math.round(pouch * SPILL.fraction)));
 }
 
-/** Add a relic, dropping the oldest beyond the cap. Returns the relics that were lost. */
-export function addRelic(relics: Relic[], relic: Relic, cap = MAX_RELICS): Relic[] {
+/** Add a relic, dropping the oldest beyond the cap, but never the one an enemy carries (`held`, #638). Returns the relics that were lost. */
+export function addRelic(relics: Relic[], relic: Relic, cap = MAX_RELICS, held: string | null = null): Relic[] {
 	relics.push(relic);
-	return relics.length > cap ? relics.splice(0, relics.length - cap) : [];
+	const lost: Relic[] = [];
+	while (relics.length > cap) {
+		const oldest = relics.findIndex((r) => r.id !== held);
+		lost.push(...relics.splice(oldest, 1));
+	}
+	return lost;
 }
 
 /** An id not yet used by any relic: `base`, then `base-2`, `base-3`... */
@@ -138,4 +156,15 @@ export function canSpend(pouch: number, coins: number): boolean {
 /** Coins a recovered relic pays with `bonus` (`HeirMods.relicBonus`), to the nearest coin and never fewer than it held. */
 export function relicPayout(coins: number, bonus: number): number {
 	return Number.isFinite(bonus) ? Math.max(coins, Math.round(coins * bonus)) : coins;
+}
+
+/** How far a killing blow throws a body at most, and how high its head and horns get, metres. */
+const THROWN = { by: 2.1, head: 3.1 };
+
+/** Over the head of an enemy the heir has just struck down at `from`, wherever its throw takes it: the further up the screen (-z) of its two ends. */
+export function overThrown(from: { x: number; z: number }, heir: { x: number; z: number }): { x: number; y: number; z: number } {
+	const dx = from.x - heir.x;
+	const dz = from.z - heir.z;
+	const far = Math.hypot(dx, dz) || 1;
+	return { x: from.x + (dx / far) * THROWN.by * 0.5, y: THROWN.head, z: Math.min(from.z, from.z + (dz / far) * THROWN.by) };
 }

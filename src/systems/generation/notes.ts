@@ -15,8 +15,12 @@ export const STRINGS: Record<string, string> = {
 	'note.founder.author': 'the founder',
 	'note.founder': 'These gauntlets sealed the treasure. Smash whatever stands in your way, and bring the coins home.',
 	'note.died': 'I fell in the {room}.',
+	'grudge.home': "{heir}'s cape comes home.",
+	'note.grudge': '{name} did it, and took my cape and my coins. Bring them home.',
+	'note.grudge.bare': '{name} did it, and took my cape. Bring it home.',
 	'note.home': 'I came home, and grew old by the fire. The shield is for you.',
 	'note.keep': 'The gauntlets are yours now.',
+	'note.boat': "Minnow leaves a boat at the willow gate for us now. It rows to the fisher's hut.",
 	'note.seal.seal-stone': 'I broke the forest seal. The waystone in the village square takes you there now.',
 	'note.seal.river-seal': 'I broke the river seal. The castle gate beyond it is still shut.',
 	'note.change': 'The {room} has changed since I passed.',
@@ -59,11 +63,17 @@ function firstKnown(keys: string[]): string {
 	return keys.find((k) => t(k) !== k) ?? keys[keys.length - 1]!;
 }
 
-function roomName(rooms: Record<RoomId, RoomDef>, id: RoomId | null): string {
+export function roomName(rooms: Record<RoomId, RoomDef>, id: RoomId | null): string {
 	if (!id) return '';
 	const key = rooms[id]?.name;
 	const name = key && t(key) !== key ? t(key) : id.replace(/-/g, ' ');
 	return name.toLowerCase();
+}
+
+/** A guardian's own room tells its deed first, so the bridge foot's cairn never comes before "I felled the troll" (#340). */
+export function guardianRoomsFirst(rooms: Record<RoomId, RoomDef>, changes: readonly RoomChange[]): RoomChange[] {
+	const rank = (c: RoomChange): number => (deedReasons.includes(c.reason) && rooms[c.roomId]?.states.base?.spawns.some((sp) => sp.kind === 'guardian') ? 0 : 1);
+	return [...changes].sort((a, b) => rank(a) - rank(b));
 }
 
 /** One line per changed room, in the heir's voice, most remembered first. */
@@ -140,6 +150,8 @@ export function sealsBrokenBy(save: Pick<KingdomSave, 'seals' | 'generation'>): 
  * and `forms` says which guardian it was when not the first (`note.deed.<room>.<deed>.<form>`).
  * `seals` are the seals this heir broke, told after their own changes (`note.seal.<seal>`, #517).
  * `home`: they did not fall but grew old by the fire (#589).
+ * `thief`: the enemy that felled them and has their cape, and whether they had coins to lose (#638).
+ * `boat`: they were the first at the fisher's hut, so Minnow's boat is the next heir's (#724).
  */
 export function heirNote(
 	rooms: Record<RoomId, RoomDef>,
@@ -152,8 +164,11 @@ export function heirNote(
 	forms: Readonly<Record<RoomId, string>> = {},
 	seals: readonly string[] = [],
 	home = false,
+	thief?: { name: string; coins: boolean },
+	boat = false,
 ): string {
 	const lines = home ? [t('note.home')] : diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
+	if (thief) lines.push(t(thief.coins ? 'note.grudge' : 'note.grudge.bare', { name: thief.name }));
 	// A deed the room's own change doesn't tell still gets its line: sparing a troll whose bridge was
 	// already mended (#340), or the Old Stag, whose glade has no state for it (#360).
 	for (const [roomId, d] of Object.entries(deeds)) {
@@ -163,11 +178,10 @@ export function heirNote(
 		const key = firstKnown([`${base}.${forms[roomId]}`, base]);
 		if (!told && t(key) !== key) lines.push(t(key));
 	}
-	// A guardian's own room tells its deed first, so the bridge foot's cairn never comes before "I felled the troll" (#340).
-	const guardianFirst = (c: RoomChange): number => (deedReasons.includes(c.reason) && rooms[c.roomId]?.states.base?.spawns.some((sp) => sp.kind === 'guardian') ? 0 : 1);
-	const ordered = [...changes].sort((a, b) => guardianFirst(a) - guardianFirst(b));
+	const ordered = guardianRoomsFirst(rooms, changes);
 	const sealLines = seals.map((id) => `note.seal.${id}`).filter((key) => t(key) !== key).map((key) => t(key));
 	lines.push(...ordered.map((c) => changeLine(rooms, c)), ...sealLines, ...turnLines(rooms, Array.isArray(turn) ? { changes: turn, named: true } : turn));
+	if (boat) lines.push(t('note.boat'));
 	// The grandfather's chest: tell the child it's there, and the grandchild it's theirs.
 	for (const s of stashes.filter((x) => !x.opened)) {
 		if (s.hiddenBy.generation === generation) lines.push(t('note.stash.hidden', { room: roomName(rooms, s.roomId) }));

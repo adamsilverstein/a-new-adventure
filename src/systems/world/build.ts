@@ -1,15 +1,19 @@
-import { crackShape, isShared, kit, runeShape, speciesNamed, wellWater } from '@art/kit/index';
-import type { Habitat, Landmark } from '@art/kit/index';
+import { type Neighbour, crackShape, isShared, kit, runeShape, speciesNamed, wellWater } from '@art/kit/index';
+import type { Habitat, HouseLights, Landmark, Mended } from '@art/kit/index';
 import type { Clippings } from '@art/kit/living/clippings';
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
+import { lyingRelics } from '@core/kingdom';
+import { nameplateBox, screenBoxOf } from '@core/nameplate';
 import type { GameEvents } from '@core/events';
 import { groups, Layer } from '@core/physics';
 import type { RoomId } from '@core/types';
+import { nextProject, projectStep, type VillageProjectId } from '@core/village';
 import {
 	AdditiveBlending,
-	type BufferGeometry,
+	BufferAttribute,
+	BufferGeometry,
 	CylinderGeometry,
 	Group,
 	type Material,
@@ -35,19 +39,22 @@ import {
 	wallPieceRect,
 	wallSpans,
 	yRotation,
+	inRect,
 } from './geometry';
-import { namedPiece } from './block-names';
+import { framesDoor, namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
-import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { doorBlocked, RIVER_OPEN, ROOMS, signSpot, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { BOAT_ID } from './rooms/boats';
 import { buildGlint } from './glint';
-import { floorPlan, groundInput, seedFor } from './floor-plan';
+import { floorPlan, groundInput, pitDepth, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
-import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
-import { buildGoalPin, clearSpot, type GoalPin } from './goal-pin';
+import { buildBarredMarker, buildExitMarker, buildExitPin, exitPinSize } from './exit-markers';
+import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
 import { INDOOR_ROOMS } from './indoors';
-import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
-import { placeClearOfHeir } from './caption-clear';
-import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
+import { homeLights } from './lamps';
+import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, nextClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
+import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
+import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, wholeInView, type Animator } from './tells';
 import { showsSeal } from './seals';
 import { LANDMARKS, wildness } from './wildness';
 import { waystonesIn, type WaystoneDef } from './waystones';
@@ -69,8 +76,15 @@ const PLANK_FALL_SECONDS = 0.8;
 /** How far below the floor walkable river shallows sit: just under the heir's feet, so they wade. */
 const SHALLOWS_DEPTH = 0.06;
 
+/** How far down the water in a stream's deep channel lies, metres. */
+const CHANNEL_LEVEL = -0.24;
+
 /** Radians a second the mill wheel turns. */
 const MILL_WHEEL_SPEED = 0.6;
+
+/** How long the chest's picture hangs over the door back, and how long it takes to come and go. */
+const CHEST_PIN_SECONDS = 4;
+const CHEST_PIN_EASE = 0.25;
 
 /** A plank's id: its block id, or its place for an unnamed one. */
 export const plankId = (b: BlockDef): string => b.id ?? `plank:${b.x}:${b.z}`;
@@ -104,8 +118,14 @@ export interface BuildEnv {
 	attackOrigin(): { x: number; z: number } | null;
 	/** Door the heir walked in through, if any. Its tell gets no screen-edge pin, and no label until they walk away from it: they've just been there. */
 	viaDoor?: string | null;
-	/** True while a cinematic runs: exit markers, edge pins and door labels hide. */
+	/** True while a cinematic runs, an heir lies fallen, or the camera is off on a view of its own (`entities.view`): exit markers, edge pins and door labels hide. */
 	inCinematic?(): boolean;
+	/** True while the ancestor's letter is up: a door's words wait, its picture stays (#726). */
+	reading?(): boolean;
+	/** True while a guardian kneels and the heir has yet to spare or slay it: the goal star goes, and any door's arrow that would sit on the choice. */
+	choosing?(): boolean;
+	/** True while a guardian hunts from the trees: no arrow to a door lies over its warning or the heir. */
+	hunted?(): boolean;
 	/** The heir pressed E at a barred door: world/ answers with a line and a knock (#209). */
 	onBarred?(doorId: string): void;
 	/** Whether a waystone is lit (KingdomSave.waystones). Without it the room builds no waystones. */
@@ -128,6 +148,14 @@ export interface DoorVisual {
 	sealed: boolean;
 }
 
+/** How near a tree stands to what shakes it, metres. */
+const SHAKE_REACH = 3.6;
+/** Seconds an ambush's planks take to fall across a door, and how far, metres. */
+const SLAM_SECONDS = 0.16;
+const SLAM_DROP = 2.6;
+/** Seconds from its planks working loose to the last of them gone. */
+const PLANK_FALL = 1.5;
+
 /** A shut door's bar, lifted when the door opens. */
 interface Barrier {
 	open(): void;
@@ -138,10 +166,19 @@ interface LivePlank {
 	piece: Group;
 }
 
+/** The guardian the heir fights: where it stands, and whether a blow is on its way. */
+export interface Opponent {
+	x: number;
+	z: number;
+	windingUp: boolean;
+}
+
 export interface BuiltRoom {
 	group: Group;
 	doors: DoorVisual[];
 	gaps: Rect[];
+	/** Whether a spot has dry floor: inside the room, no water, and no gap or broken plank. */
+	dry(x: number, z: number): boolean;
 	/** Door ids the village signpost points at (doors into changed rooms). */
 	tellBoard: string[];
 	/** Live breakable ids in this room. */
@@ -158,8 +195,21 @@ export interface BuiltRoom {
 	stream: Stream | null;
 	/** Open every door here held by this seal, now that it's broken. The door ids it opened. */
 	unseal(sealId: string): string[];
+	/** Slam every open door behind dropped planks, or lift them again. */
+	/** `still`: lift the planks away with no fall (reduced motion). */
+	shutDoors(shut: boolean, still?: boolean): void;
+	/** Make what `shutDoors` puts up and draw it once, unseen, so the slam has nothing to build. */
+	readyDoors(): void;
 	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
 	point(target: GoalTarget | null): void;
+	/** Hang the picture of the family's chest over this door for a moment: it was left shut (#726). */
+	remind(doorId: string): void;
+	/** Show the family house mended this far, with this many of its lights lit (#700), and the sign where the next coins go. */
+	mendHouse(step: number, lit: number, next: VillageProjectId | null): void;
+	/** Mark the guardian the heir fights while it is out of the picture (#651), or stop. */
+	oppose(foe: (() => Opponent | null) | null): void;
+	/** Shake the trees round a point for a while. */
+	shakeTrees(x: number, z: number, seconds: number): void;
 	/** The star as drawn: where on screen, and whether it is pinned to the edge. Null while it is away. */
 	pointer(): { x: number; y: number; edge: boolean } | null;
 	animate(t: number, player: { x: number; z: number } | null): void;
@@ -168,7 +218,13 @@ export interface BuiltRoom {
 
 type CutawaySide = WallSide | 'interior';
 
+/** Who lives in each of the village's other houses. */
+const NEIGHBOURS: Record<string, Neighbour | undefined> = { 'house-northeast': 'inn', 'house-southwest': 'cottage', 'house-southeast': 'smithy' };
+
 const SIDE_YAW: Record<WallSide, number> = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };
+/** The step under the family house's door, from the house's centre. */
+const DOORSTEP = { x: 1.15, y: 0.32, z: 3.16 };
+
 const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3, bramble: 1, 'rotten-log': 3 };
 
 /** Cracked wall, face-local (x along the wall, y up): the crack every heir sees, and the branches hits open. */
@@ -251,6 +307,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const ownedMaterials: Material[] = [];
 	const unregister: (() => void)[] = [];
 	const animators: Animator[] = [];
+	/** Trees and thickets that something in them can shake, and the clock time each shakes from and until. */
+	const trees: { piece: Group; x: number; z: number; from: number; until: number }[] = [];
+	animators.push((t) => {
+		for (const { piece, x, from, until } of trees) piece.rotation.z = t < until ? 0.06 * Math.min(1, (t - from) * 8, (until - t) * 4) * Math.sin(t * 24 + x) : 0;
+	});
 	/** Every stretch of water drawn, and what stands in it: for the stream's map. */
 	const currents: StreamLayout['water'][number][] = [];
 	const inWater: { posts: Rect[]; stones: StreamLayout['stones'][number][] } = { posts: [], stones: [] };
@@ -289,6 +350,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		world.removeCollider(c, false);
 	};
 
+	let mendHouse: BuiltRoom['mendHouse'] = () => {};
 	const area = def.area === 'forest' ? 'forest' : 'village';
 	/** A scorched state burns the whole room: ash floor, bare black trees, charred brush and stumps (QA P5). */
 	const burnt = state.tell?.kind === 'scorched';
@@ -335,13 +397,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	if (river) buildRiver(river);
 	/** Pits: earth walls dropping to black, faces inward only. Shallower near the camera side, so none shows under the low south wall (QA P3). */
 	const buildPit = (g: Rect): void => {
-		const toSouth = depth / 2 + WALL_THICKNESS - (g.z + g.d / 2);
-		const pit = kit.pit({ w: g.w, d: g.d, depth: Math.min(2.5, 0.6 + toSouth * 1.2), seed: seedOf(`pit:${g.x}:${g.z}`) });
+		const pit = kit.pit({ w: g.w, d: g.d, depth: pitDepth(def, g), seed: seedOf(`pit:${g.x}:${g.z}`) });
 		pit.position.set(g.x, 0, g.z);
 		pit.name = 'pit';
 		group.add(pit);
 	};
-	if (!river) for (const g of holes) buildPit(g);
+	if (living && !river) buildStreams(living);
+	if (!living) for (const g of holes) buildPit(g);
 	const live = new Map<string, LivePlank>();
 	for (const plank of planks) live.set(plankId(plank), buildPlank(plank));
 	/** What the heir can fall through: the gaps, plus planks broken this visit. */
@@ -355,7 +417,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	// A relic dropped where the floor later gave way rests on a mound of the fallen
 	// floor, level with the lip, instead of hanging over the dark (QA P2). Visual only:
 	// the pit still drops the heir, and loot/ recovers the relic from the lip.
-	for (const relic of ctx.kingdom.get().relics) {
+	for (const relic of lyingRelics(ctx.kingdom.get())) {
 		if (relic.roomId !== roomId) continue;
 		const { x, z } = relic.position;
 		const gap = gaps.find((g) => Math.abs(x - g.x) < g.w / 2 && Math.abs(z - g.z) < g.d / 2);
@@ -399,7 +461,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const wooded = area === 'forest' || river;
 			// A stone wall's piece stops short of the south wall's outer face (#442); the collider doesn't.
 			const v = wooded ? r : wallPieceRect(def, side, span);
-			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt, ...habitat, side, landmark: landmarks.get(`${side}:${span.join()}`) }) : kit.stoneWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined });
+			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt, ...habitat, side, landmark: landmarks.get(`${side}:${span.join()}`) }) : kit.yardWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined, indoor: INDOOR_ROOMS.has(roomId) });
 			solidPiece(r, h, piece, side, `wall:${side}`).position.z = v.z;
 		}
 	}
@@ -412,8 +474,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'gap':
 				break;
 			case 'water': {
-				// River water is drawn whole by buildRiver.
-				if (river) break;
+				// Drawn whole, by buildRiver or buildStreams.
+				if (living) break;
 				const banks = kit.banks({ w: block.w, d: block.d, seed: seedOf(`water:${block.id ?? block.x}`) });
 				banks.position.set(block.x, 0, block.z);
 				group.add(banks);
@@ -436,9 +498,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				break;
 			case 'platform':
 			case 'rubble':
-			case 'tree':
-				solidPiece(block, block.h ?? (block.kind === 'tree' ? 3 : 0.6), blockPiece(block), 'interior', `block:${block.id ?? block.kind}`);
+			case 'tree': {
+				const piece = solidPiece(block, block.h ?? (block.kind === 'tree' ? 3 : 0.6), blockPiece(block), 'interior', `block:${block.id ?? block.kind}`);
+				if (block.kind === 'tree') trees.push({ piece, x: block.x, z: block.z, from: 0, until: 0 });
 				break;
+			}
 		}
 	}
 
@@ -457,6 +521,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		doorBlocked(ROOMS, roomId, record.stateId, door.id, ctx.kingdom.room(door.to).stateId, { stateOf: (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base', sealBroken });
 	/** Per sealed door: open it live when its seal breaks. */
 	const unsealers = new Map<string, () => boolean>();
+	const slammers: ((shut: boolean, still: boolean) => void)[] = [];
+	const readiers: (() => void)[] = [];
 	const doors = def.doors.map((door) => buildDoor(door));
 	if (def.tellBoard && boardArms.length) buildTellBoard(def.tellBoard, boardArms);
 	const cleared = new Set(record.cleared);
@@ -512,9 +578,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		switch (block.kind) {
 			case 'wall':
 				if (area === 'forest') return thin || f.h < 2 ? kit.thicket({ ...f, ...habitat }) : kit.outcrop(f);
-				return thin ? kit.stoneWall(f) : kit.house(f);
+				if (thin) return kit.stoneWall(f);
+				return NEIGHBOURS[id] ? kit.neighbour({ ...f, kind: NEIGHBOURS[id] }) : kit.house(f);
 			case 'pillar':
-				return area === 'forest' ? kit.standingStone(f) : kit.column(f);
+				return area === 'forest' ? kit.standingStone(f) : kit.column({ ...f, paired: framesDoor(id) });
 			case 'platform':
 				if (/step|plinth|altar/.test(id)) return kit.slab(f);
 				return area === 'forest' && f.h <= 0.3 ? kit.planks(f) : kit.platform(f);
@@ -575,9 +642,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		visual.sealed = showsSeal(RIVER_OPEN, visual.blocked, seal, sealBroken);
 
 		/** What every shut door has: a collider in the opening, a cross where an open door has its light, and an answer when the heir presses E at it (#209). */
-		const shut = (): Barrier => {
+		const shut = (cross = buildBarredMarker(w, mats)): Barrier => {
 			const c = collider(rapier.ColliderDesc.cuboid(along ? w / 2 : 0.2, 1.5, along ? 0.2 : w / 2), Layer.static, p.x, 1.5, p.z);
-			const cross = buildBarredMarker(w, mats);
 			local.add(cross);
 			exitMarkers.push(cross);
 			const at = { x: p.x + n.x * 0.9, y: 0, z: p.z + n.z * 0.9 };
@@ -688,8 +754,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					// The icon steps off the heir too: at an east or west door it sat on an arriving heir's head (#241 review).
 					if (icon && iconHome) placeClearOfHeir(icon, iconHome, heirAt, ctx.camera, dt, TELL_ICON_SIZE);
 					if (!caption || !captionHome) return;
-					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE;
-					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
+					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE && !env.reading?.();
+					if (!caption.visible) return;
+					placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
+					caption.visible = wholeInView(caption as Sprite, ctx.camera);
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
 				const anchor = shown.group.getObjectByName('tell-icon-anchor');
@@ -707,6 +775,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		 * Every open exit gets a lit threshold, and an edge arrow while it's off screen, except the
 		 * door the heir just came through. A door with a tell pin already has its arrow.
 		 */
+		let exitLight: Group | null = null;
 		const openExit = (): void => {
 			const style = INDOOR_ROOMS.has(roomId) ? 'indoor' : area;
 			// A changed room's tell owns the threshold: its flood or scorch marks stay uncovered (#199),
@@ -715,12 +784,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const marker = buildExitMarker(w, style, mats, seedOf(`exit:${door.id}`), bare);
 			marker.group.name = `exit-marker:${door.id}`;
 			local.add(marker.group);
+			exitLight = marker.group;
 			exitMarkers.push(marker.group);
 			animators.push(marker.animate);
 			const hasTellPin = pins.some((pin) => pin.group.name === `tell-pin:${door.id}`);
 			if (door.id !== env.viaDoor && !hasTellPin) {
 				const target = new Vector3();
-				const pin = buildExitPin(mats, () => marker.anchor.getWorldPosition(target), p);
+				const pin = buildExitPin(mats, () => marker.anchor.getWorldPosition(target));
 				pin.group.name = `exit-pin:${door.id}`;
 				group.add(pin.group);
 				pins.push(pin);
@@ -738,6 +808,85 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			barrier = visual.blocked ? barricade() : null;
 			if (!visual.blocked) openExit();
 			return true;
+		});
+
+		/** The planks of an ambush: they drop across an open door, and lift out when it is over. */
+		let slam: { planks: Group; bars: Barrier } | null = null;
+		/** What a slam puts up, made and drawn before it is wanted (`readyDoors`). */
+		interface Slam {
+			planks: Group;
+			cross: Group;
+		}
+		let kept: Slam | null = null;
+		const buildSlam = (): Slam => {
+			const planks = new Group();
+			for (const rz of [0.5, -0.5]) {
+				const plank = kit.plank({ w: w + 0.5, seed: seedOf(`barricade:${door.id}:${rz}`) });
+				plank.position.set(0, 1.1, 0.15 + rz * 0.05);
+				plank.rotation.z = rz;
+				planks.add(plank);
+			}
+			return { planks, cross: buildBarredMarker(w, mats) };
+		};
+		readiers.push(() => {
+			if (kept || slam || visual.blocked) return;
+			const made = (kept = buildSlam());
+			// Drawn for two frames at no size, even off screen: a model goes to the graphics card the first time it is drawn.
+			const waiting = new Group();
+			waiting.name = `door-waiting:${door.id}`;
+			waiting.scale.setScalar(0);
+			waiting.add(made.planks, made.cross);
+			waiting.traverse((o) => (o.frustumCulled = false));
+			local.add(waiting);
+			let frames = 0;
+			animators.push(() => {
+				if (++frames > 2) waiting.visible = false;
+			});
+		});
+		slammers.push((shutIt, still) => {
+			if (!shutIt) {
+				if (!slam) return;
+				slam.bars.open();
+				const { planks } = slam;
+				slam = null;
+				if (still) planks.removeFromParent();
+				else {
+					// Each works loose, topples into the room and is gone.
+					let from: number | null = null;
+					animators.push((t) => {
+						if (!planks.parent) return;
+						from ??= t;
+						const age = t - from;
+						if (age > PLANK_FALL) return void planks.removeFromParent();
+						planks.children.forEach((plank, i) => {
+							const k = Math.max(0, Math.min(1, (age - i * 0.16) / 0.42));
+							plank.position.y = 1.1 - 1.02 * k * k;
+							plank.position.z = 0.15 + 0.75 * k * (i + 0.6);
+							plank.rotation.x = (Math.PI / 2) * k * k;
+							plank.scale.setScalar(Math.max(0.001, Math.min(1, (PLANK_FALL - age) * 4)));
+						});
+					});
+				}
+				visual.blocked = false;
+				if (exitLight) exitLight.visible = true;
+				return;
+			}
+			if (visual.blocked) return;
+			const { planks, cross } = kept ?? buildSlam();
+			kept = null;
+			planks.name = `door-slam:${door.id}`;
+			for (const part of [planks, cross]) part.traverse((o) => (o.frustumCulled = true));
+			local.add(planks);
+			slam = { planks, bars: shut(cross) };
+			visual.blocked = true;
+			if (exitLight) exitLight.visible = false;
+			let from: number | null = null;
+			animators.push((t) => {
+				if (slam?.planks !== planks) return;
+				from ??= t;
+				const k = Math.min(1, (t - from) / SLAM_SECONDS);
+				planks.position.y = SLAM_DROP * (1 - k * k);
+			});
 		});
 
 		doorAnimators.push((player) => {
@@ -1020,7 +1169,6 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group.add(obj);
 		const piece = kit.chest({ family: big, seed: seedOf(prop.id) });
 		obj.add(piece.group);
-		const lidPivot = piece.lid;
 		if (big) {
 			// The family's chest flies a banner, so it reads from across the square.
 			const pole = kit.flagpole();
@@ -1043,7 +1191,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		animators.push(() => {
 			const target = isOpen() ? 1 : 0;
 			lidOpen += (target - lidOpen) * 0.2;
-			lidPivot.rotation.x = -lidOpen * 1.9;
+			piece.open(lidOpen);
 		});
 		const id = `${roomId}:${prop.id}`;
 		unregister.push(
@@ -1120,7 +1268,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			piece.traverse((o) => o instanceof Mesh && (o.userData.noCutaway = true));
 			return { collider: c, piece };
 		}
-		buildPit(block);
+		if (!living) buildPit(block);
 		// Boards span the short side, laid edge to edge along the long one, a split across every other.
 		const across = block.w <= block.d;
 		const span = across ? block.w : block.d;
@@ -1148,9 +1296,33 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 * water blocks are shallows the heir wades through. Visual only: gaps still drop
 	 * the heir and the shallows are still floor.
 	 */
+	function buildStreams({ ford }: Living): void {
+		const water = (r: Rect, material: Material, y: number): void => {
+			const surface = mesh(new PlaneGeometry(r.w, r.d).rotateX(-Math.PI / 2), material);
+			surface.position.set(r.x, y, r.z);
+			surface.castShadow = false;
+			surface.name = 'water';
+			surface.userData.noCutaway = true;
+			currents.push({ x: r.x, z: r.z, w: r.w, d: r.d, along: r.w >= r.d ? 'x' : 'z' });
+		};
+		for (const r of deepWater) water(r, mats.channel, CHANNEL_LEVEL);
+		for (const r of shallows) water(r, mats.brook, -SHALLOWS_DEPTH);
+		if (!ford.length) return;
+		const edge = mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(ford, 3)), mats.brook);
+		edge.geometry.computeVertexNormals();
+		edge.castShadow = false;
+		edge.name = 'water:edge';
+		edge.userData.noCutaway = true;
+	}
+
 	function buildRiver({ riverKit, pierRects, BRIDGE_WATER_DEPTH }: typeof RiverKit): void {
+		/** Where the room ends the water runs on under the trees; everywhere else the floor draws its own banks. */
+		const atWall = (r: Rect, { side }: RiverKit.WaterBank): boolean => {
+			const sign = side === 'n' || side === 'w' ? -1 : 1;
+			return side === 'n' || side === 's' ? sign * r.z + r.d / 2 > depth / 2 - 0.01 : sign * r.x + r.w / 2 > width / 2 - 0.01;
+		};
 		const water = (r: Rect, joined: Rect[], options: Partial<RiverKit.WaterOptions>): void => {
-			const piece = riverKit.water({ w: r.w, d: r.d, seed: seedOf(`water:${r.x}:${r.z}`), banks: openBanks(r, joined), burnt, ...options });
+			const piece = riverKit.water({ w: r.w, d: r.d, seed: seedOf(`water:${r.x}:${r.z}`), banks: openBanks(r, joined).filter((b) => !living || atWall(r, b)), burnt, ...options });
 			piece.group.position.set(r.x, 0, r.z);
 			piece.group.name = 'water';
 			group.add(piece.group);
@@ -1161,6 +1333,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		for (const r of deepWater) water(r, deepWater, bridge && overlaps(r, bridge.rect) ? { depth: BRIDGE_WATER_DEPTH, along: bridge.along === 'z' ? 'x' : 'z' } : {});
 		const wet = [...shallows, ...deepWater];
 		for (const r of shallows) water(r, wet, { shallow: true, depth: SHALLOWS_DEPTH, stones: 0.35 });
+		if (living?.ford.length) group.add(riverKit.fordSurface(living.ford));
 		if (!bridge) return;
 		const { rect, along, condition, look, gaps, fills } = bridge;
 		const z = along === 'z';
@@ -1209,7 +1382,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				return riverKit.sandbar(f);
 			case 'boat':
 			case 'capsized-boat': {
-				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', seed: f.seed });
+				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', loose: block.id === BOAT_ID, seed: f.seed });
 				if (f.w > f.d) boat.rotation.y = Math.PI / 2;
 				return boat;
 			}
@@ -1318,7 +1491,36 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	/** The family house: plaster and timber under a terracotta roof, its door facing south onto the yard. */
 	function buildHouse(prop: PropDef): void {
 		const f = { w: 9, d: 6, h: 3.2, seed: seedOf(prop.id) };
-		solidPiece({ x: prop.x, z: prop.z, w: f.w, d: f.d }, f.h, kit.house(f), 'interior', 'house');
+		const holder = solidPiece({ x: prop.x, z: prop.z, w: f.w, d: f.d }, f.h, new Group(), null, 'house');
+		const sign = kit.coinSign();
+		group.add(sign);
+		mendHouse = (step, lit, next) => {
+			sign.visible = next !== null;
+			if (next) sign.position.set(signSpot(next).x, 0, signSpot(next).z);
+			holder.clear();
+			const piece = kit.house(f, step as Mended);
+			piece.traverse((o) => {
+				if (!(o instanceof Mesh)) return;
+				o.name = 'house';
+				o.userData.cutaway = { side: 'interior' };
+			});
+			holder.add(piece);
+			const lights = piece.userData.lights as HouseLights;
+			holder.add(homeLights(lights, lit));
+			// An heir who came home for good left them on the step (#618).
+			if (!ctx.kingdom.get().history.some((h) => h.cause === 'banked')) return;
+			const pair = kit.boots();
+			pair.position.set(lights.lantern[0] - 0.48, 0.32, f.d / 2 + 0.14);
+			pair.rotation.y = 0.2;
+			holder.add(pair);
+		};
+		const given = ctx.kingdom.get().given ?? 0;
+		mendHouse(projectStep(given, 'house'), projectStep(given, 'house') === 3 ? 4 : 0, nextProject(given)?.id ?? null);
+		// Left for the last heir while the family's latest loss is a death, as story/'s `place.home` line says (#666).
+		if (ctx.kingdom.get().history.at(-1)?.cause !== 'died') return;
+		const flowers = kit.doorstepFlowers();
+		flowers.position.set(prop.x + DOORSTEP.x, DOORSTEP.y, prop.z + DOORSTEP.z);
+		group.add(flowers);
 	}
 
 	/**
@@ -1328,7 +1530,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 */
 	let hudLayoutDirty = true;
 	let pinBottom: number = PIN_EDGE.bottom;
+	let exitBottom: number = PIN_EDGE.bottom;
 	let pinAvoid: ScreenBox | null = null;
+	/** The hearts, the coins, the touch menu buttons and the generation: an exit arrow steps off them. */
+	let corners: ScreenBox[] = [];
+	const pinFrame = { width: 0, height: 0 };
+	/** Which side of the heir each exit arrow stood on last. */
+	const pinSides: number[] = [];
 	const watched = new Set<Element>();
 	const markDirty = () => {
 		hudLayoutDirty = true;
@@ -1348,10 +1556,16 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		watch(ctx.overlay);
 		watch(stack);
 		watch(map, true);
+		const corner = ctx.overlay.querySelectorAll('.hud-tl > *, .hud-tr, .touch-menu-button');
+		corner.forEach((el) => watch(el));
 		if (!hudLayoutDirty && resizes && shows) return;
 		hudLayoutDirty = false;
 		pinBottom = hudBottomBand(stack);
+		exitBottom = hudBottomBand(stack, EXIT_BAND_MIN);
 		pinAvoid = minimapBox(map);
+		corners = [...corner].map(screenBox).filter((b) => b !== null);
+		pinFrame.width = ctx.overlay.clientWidth;
+		pinFrame.height = ctx.overlay.clientHeight;
 	}
 
 	/**
@@ -1359,11 +1573,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 * the controls hint), read from the DOM since its height in screen units changes with the
 	 * window size (#249 review).
 	 */
-	function hudBottomBand(stack: Element | null): number {
+	function hudBottomBand(stack: Element | null, min?: number): number {
 		if (!stack) return bottomBand(null, 0);
 		const frame = ctx.overlay.getBoundingClientRect();
 		const top = stack.getBoundingClientRect().top - frame.top;
-		return bottomBand(top, frame.height);
+		return bottomBand(top, frame.height, min);
 	}
 
 	/** `el`'s box on screen, normalised, or null when it isn't drawn. */
@@ -1376,37 +1590,125 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		return { x0: nx(b.left), x1: nx(b.right), y0: ny(b.bottom), y1: ny(b.top) };
 	}
 
-	const banks = currents.flatMap((r) =>
+	const banks = living ? living.shore.filter((l) => l.over === 'ground') : currents.flatMap((r) =>
 		openBanks(r, currents).map((b) => {
 			const ns = b.side === 'n' || b.side === 's';
 			const edge = ((b.side === 'n' || b.side === 'w' ? -1 : 1) * (ns ? r.d : r.w)) / 2;
 			return ns ? { x0: r.x + b.from, x1: r.x + b.to, z0: r.z + edge, z1: r.z + edge } : { x0: r.x + edge, x1: r.x + edge, z0: r.z + b.from, z1: r.z + b.to };
 		}),
 	);
-	// Reeds and willows stand in it on stems too thin to part it.
-	const standing = state.blocks.filter((b) => !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
+	// Reeds and willows stand in it on stems too thin to part it, and Minnow's boat leaves.
+	const standing = state.blocks.filter((b) => b.id !== BOAT_ID && !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
 	const water = currents.length ? stream({ w: width, d: depth, water: currents, banks, posts: [...inWater.posts, ...standing], stones: inWater.stones }) : null;
-	let goal: { pin: GoalPin; doorId: string | null } | null = null;
+	let goal: { pin: GoalPin; doorId: string | null; spawn: boolean } | null = null;
 	let goalAt: { x: number; y: number; edge: boolean } | null = null;
+	/** The chest left shut, until `until` on this room's clock; it starts on the first frame drawn. */
+	let chest: { pin: GoalPin; until: number | null } | null = null;
 	let goalBoxes: ScreenBox[] = [];
 	let goalBoxesAt = -Infinity;
+	/** The screen's height in pixels, read with the boxes. */
+	let goalFrame = 0;
 
-	/** Everything on the HUD the star keeps clear of. Read a few times a second, and only while it is up. */
+	/** Everything on the HUD the star keeps clear of. Read a few times a second, and only while it or a guardian's choice is up. */
 	function readGoalBoxes(): void {
 		if (now - goalBoxesAt < 0.25) return;
 		goalBoxesAt = now;
+		goalFrame = ctx.overlay.clientHeight;
 		goalBoxes = [...ctx.overlay.querySelectorAll('.hud-tl > *, .hud-tr, .hud-guardian > *, .hud-toasts > *, .minimap[data-visible="true"], .touch-menu-button, .touch-button, .touch-rest')].map(screenBox).filter((b) => b !== null);
+	}
+
+	let foe: { pin: GoalPin; now: () => Opponent | null; target: { x: number; y: number; z: number } } | null = null;
+	let foeAt: { x: number; y: number; edge: boolean } | null = null;
+
+	/** Everything another mark keeps off: the HUD, and the door pins as they were placed. */
+	function taken(): ScreenBox[] {
+		readGoalBoxes();
+		const boxes = [...goalBoxes];
+		for (const at of [...aims, foeAt]) if (at) boxes.push({ x0: at.x - 0.05, x1: at.x + 0.05, y0: at.y - 0.06, y1: at.y + 0.06 });
+		return boxes;
+	}
+
+	/** Room round an exit arrow, in pixels: at a slant it is a few wider than its size, and it bobs. */
+	const ARROW_GAP = 9;
+
+	const isExitPin = (pin: TellPin) => pin.group.name.startsWith('exit-pin');
+
+	/** The speech bubbles on screen. They move with the camera, so their boxes are read every frame one is up. */
+	const bubbles = (): ScreenBox[] => [...ctx.overlay.querySelectorAll('.hud-bark[data-anchor="world"]')].map(screenBox).filter((b) => b !== null);
+
+	/**
+	 * An exit arrow under the HUD's corners or the heir steps to one side, or on along the edge to the next clear spot:
+	 * it goes only when there is none. One under a speech bubble goes.
+	 */
+	function clearArrows(player: { x: number; z: number } | null): void {
+		if (!pinFrame.width || !aims.some(Boolean)) return;
+		const px = exitPinSize(pinFrame.height) / 2 + ARROW_GAP;
+		const half = { x: (2 * px) / pinFrame.width, y: (2 * px) / pinFrame.height };
+		const heir = player && screenBoxOf(ctx.camera, player, HEIR_HALF_WIDTH, HEIR_HEIGHT);
+		for (let i = 0; i < pins.length; i++) {
+			const at = aims[i];
+			if (!at || !isExitPin(pins[i]!)) continue;
+			const onHeir = !!heir && sitsOn(at, half, heir);
+			const under = onHeir ? heir : corners.find((b) => sitsOn(at, half, b));
+			if (!onHeir) pinSides[i] = 0;
+			if (!under) continue;
+			readGoalBoxes();
+			const free = (p: PinAt) =>
+				!(heir && sitsOn(p, half, heir)) &&
+				!corners.some((b) => sitsOn(p, half, b)) &&
+				!aims.some((o, j) => o && j !== i && Math.abs(o.x - p.x) < half.x * 2 && Math.abs(o.y - p.y) < half.y * 2);
+			const clear = (p: PinAt) => free(p) && !goalBoxes.some((b) => sitsOn(p, half, b));
+			const slide = (ok: (p: PinAt) => boolean) => nextClear(at, exitBottom, pinFrame.width / pinFrame.height, ok);
+			const moved = besideHeir(at, under, half, pinSides[i] ?? 0, clear);
+			if (onHeir) pinSides[i] = moved?.side ?? 0;
+			// At 200% text the controls lesson covers most of a small screen: then only the corners and the heir count.
+			aims[i] = moved?.at ?? slide(clear) ?? slide(free);
+		}
+		const said = bubbles();
+		if (said.length) for (let i = 0; i < pins.length; i++) if (aims[i] && isExitPin(pins[i]!) && said.some((b) => sitsOn(aims[i]!, half, b))) aims[i] = null;
+	}
+
+	/** A guardian out of the picture has its mark at the edge; in it, it needs none. */
+	function drawFoe(hide: boolean, bottom: number): void {
+		foeAt = null;
+		if (!foe) return;
+		const at = hide ? null : foe.now();
+		if (at) {
+			mats.foePin.color.setHex(at.windingUp ? FOE_COLOUR.windingUp : FOE_COLOUR.calm);
+			foe.target.x = at.x;
+			foe.target.z = at.z;
+			const aim = foe.pin.aim(ctx.camera);
+			if (aim.edge) foeAt = clearSpot(aim, taken(), bottom, FOE_INSET);
+		}
+		foe.pin.group.scale.setScalar(foeSize(goalFrame, at?.windingUp ?? false));
+		foe.pin.place(foeAt, ctx.camera);
+	}
+
+	/** Over the door the heir came in by, or at the edge with an arrow to it. */
+	function drawChest(t: number, hide: boolean, bottom: number): void {
+		if (!chest) return;
+		if (hide) return chest.pin.place(null, ctx.camera);
+		chest.until ??= t + CHEST_PIN_SECONDS;
+		const at = clearSpot(chest.pin.aim(ctx.camera), taken(), bottom);
+		if (t >= chest.until) {
+			chest.pin.dispose();
+			chest = null;
+			return;
+		}
+		chest.pin.animate(t);
+		// It grows in and shrinks away.
+		const age = CHEST_PIN_SECONDS - (chest.until - t);
+		chest.pin.group.scale.setScalar(Math.min(1, age / CHEST_PIN_EASE, (chest.until - t) / CHEST_PIN_EASE) * foeSize(pinFrame.height || ctx.overlay.clientHeight, false));
+		chest.pin.place(at, ctx.camera);
 	}
 
 	/** Drawn last, so it steps round the other pins rather than moving them. */
 	function drawGoal(hide: boolean, bottom: number): void {
 		goalAt = null;
 		if (!goal) return;
-		if (!hide) {
-			readGoalBoxes();
-			const boxes = [...goalBoxes];
-			for (const at of aims) if (at) boxes.push({ x0: at.x - 0.05, x1: at.x + 0.05, y0: at.y - 0.06, y1: at.y + 0.06 });
-			goalAt = clearSpot(goal.pin.aim(ctx.camera), boxes, bottom);
+		// The star over a guardian gives way to its own mark.
+		if (!hide && !(goal.spawn && foeAt)) {
+			goalAt = clearSpot(goal.pin.aim(ctx.camera), taken(), bottom);
 		}
 		goal.pin.place(goalAt, ctx.camera);
 	}
@@ -1422,6 +1724,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group,
 		doors,
 		gaps,
+		dry: (x, z) => inRect({ x, z }, room) && !gaps.some((g) => inRect({ x, z }, g)) && !state.blocks.some((b) => b.kind === 'water' && inRect({ x, z }, b)),
 		living,
 		stream: water,
 		tellBoard: def.tellBoard ? boardArms.map((a) => a.door.id) : [],
@@ -1451,6 +1754,12 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			});
 			return { x: block.x, y: 0, z: block.z };
 		},
+		readyDoors() {
+			for (const ready of readiers) ready();
+		},
+		shutDoors(shut, still = false) {
+			for (const slam of slammers) slam(shut, still);
+		},
 		unseal(sealId) {
 			return doors.filter((d) => d.seal === sealId && unsealers.get(d.def.id)?.()).map((d) => d.def.id);
 		},
@@ -1463,9 +1772,30 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const spawn = 'spawnId' in target ? state.spawns.find((s) => s.id === target.spawnId) : undefined;
 			const at = door ? doorPosition(def, door) : (prop ?? spawn);
 			if (!at) return;
-			goal = { pin: buildGoalPin(mats, { x: at.x, y: door ? 1.8 : spawn ? 4.2 : 2.8, z: at.z }), doorId: door?.id ?? null };
+			goal = { pin: buildGoalPin(mats, { x: at.x, y: door ? 1.8 : spawn ? 4.2 : 2.8, z: at.z }), doorId: door?.id ?? null, spawn: spawn !== undefined };
 			group.add(goal.pin.group);
 			goalBoxesAt = -Infinity;
+		},
+		mendHouse: (step, lit, next) => mendHouse(step, lit, next),
+		remind(doorId) {
+			const door = def.doors.find((d) => d.id === doorId);
+			if (!door || chest) return;
+			const at = doorPosition(def, door);
+			chest = { pin: buildGoalPin(mats, { x: at.x, y: 2.2, z: at.z }, 'chest'), until: null };
+			group.add(chest.pin.group);
+		},
+		oppose(now) {
+			foe?.pin.dispose();
+			foe = foeAt = null;
+			if (!now) return;
+			// Aimed at its chest: with that in the picture, enough of it is.
+			const target = { x: 0, y: 1.8, z: 0 };
+			foe = { pin: buildGoalPin(mats, target, 'horns'), now, target };
+			group.add(foe.pin.group);
+			goalBoxesAt = -Infinity;
+		},
+		shakeTrees(x, z, seconds) {
+			for (const tree of trees) if (Math.hypot(tree.x - x, tree.z - z) < SHAKE_REACH) Object.assign(tree, { from: now, until: now + seconds });
 		},
 		pointer: () => goalAt,
 		animate(t, player) {
@@ -1476,6 +1806,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			for (const a of doorAnimators) a(player);
 			for (const a of animators) a(t);
 			const hide = env.inCinematic?.() ?? false;
+			const choosing = env.choosing?.() ?? false;
 			for (const m of exitMarkers) m.visible = !hide;
 			if (pins.length) {
 				readHudLayout();
@@ -1483,15 +1814,27 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				// Each pin's point is its own and rewritten every frame, so spread them in place (#200).
 				aims.length = pins.length;
 				for (let i = 0; i < pins.length; i++) {
-					// The star stands in for the plain arrow to the same door.
-					const starred = goal?.doorId && pins[i]!.group.name === `exit-pin:${goal.doorId}`;
-					aims[i] = hide || starred ? null : pins[i]!.aim(ctx.camera, bottom);
+					// The star stands in for the plain arrow to the same door, while there is a star.
+					const starred = !choosing && goal?.doorId && pins[i]!.group.name === `exit-pin:${goal.doorId}`;
+					aims[i] = hide || starred || env.hunted?.() ? null : pins[i]!.aim(ctx.camera, isExitPin(pins[i]!) ? exitBottom : bottom);
 				}
 				keepClear(spreadPins(aims, bottom, true), pinAvoid, true);
-				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
+				if (choosing) {
+					readGoalBoxes();
+					for (let i = 0; i < pins.length; i++) if (goalBoxes.some((b) => aims[i] && covers(aims[i]!, b))) aims[i] = null;
+				}
+				// An arrow under an enemy's name would be half hidden by it, and make both hard to read.
+				const name = nameplateBox(ctx.camera);
+				if (name) for (let i = 0; i < pins.length; i++) if (aims[i] && covers(aims[i]!, name)) aims[i] = null;
+				clearArrows(player);
+				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera, pinFrame.height);
 			}
 			goal?.pin.animate(t);
-			drawGoal(hide, pins.length ? pinBottom : PIN_EDGE.bottom);
+			const bottom = pins.length ? pinBottom : PIN_EDGE.bottom;
+			foe?.pin.animate(t);
+			drawFoe(hide || choosing, bottom);
+			drawChest(t, hide || choosing, bottom);
+			drawGoal(hide || choosing, bottom);
 		},
 		dispose() {
 			resizes?.disconnect();

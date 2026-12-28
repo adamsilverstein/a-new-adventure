@@ -23,7 +23,6 @@ const VIEWS = [
 ];
 const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 const onScreen = (r: Box, view: { width: number; height: number }) => r.left >= 0 && r.top >= 0 && r.right <= view.width && r.bottom <= view.height;
-const rectOf = (b: { x: number; y: number; width: number; height: number }): Box => ({ left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height });
 
 /** The screen box round world points `points`, through the live camera. */
 async function screenBox(page: Page, points: Vec[]): Promise<Box> {
@@ -73,6 +72,9 @@ async function objectScreenBox(page: Page, names: string[]): Promise<Box> {
 /** The eight corners of a world box from `min` to `max`. */
 const corners = (min: Vec, max: Vec): Vec[] => [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => ({ x, y, z }))));
 
+/** For tests that only read where boxes are. Pictures for a PR need the room drawn behind them. */
+const UNDRAWN = process.env.PR_MEDIA ? '' : '&renderer=none';
+
 /** PR media: `PR_MEDIA=after npx playwright test qa-lows-screen` (or `before`, on main) shoots each check at 1280x720. */
 const shot = (page: Page, view: { width: number }, name: string) =>
 	process.env.PR_MEDIA && view.width === 1280 ? page.screenshot({ path: `docs/pr-media/339/${name}-${process.env.PR_MEDIA}.png` }) : Promise.resolve();
@@ -98,7 +100,7 @@ for (const view of VIEWS) {
 			const withMap = minimap ? ', with the minimap always on' : '';
 			test(`L3: Old Tollan's bubble at the toll post covers neither him nor the top HUD, at ${view.width}x${view.height} and ${textScale * 100}% text${withMap}`, async ({ page }) => {
 				await page.setViewportSize(view);
-				await bootGame(page, `qa-l3-${view.width}-${textScale}-${minimap}`, 'room=ruined-bridge');
+				await bootGame(page, `qa-l3-${view.width}-${textScale}-${minimap}`, `room=ruined-bridge${UNDRAWN}`);
 				await page.evaluate(({ s, m }) => window.__game!.do('setSettings', { textScale: s, minimap: m }), { s: textScale, m: minimap });
 				if (minimap) {
 					// The whole river known, so the always-on map is as big as it gets in the corner.
@@ -118,6 +120,16 @@ for (const view of VIEWS) {
 					const g = window.__game as Hook;
 					g.ctx.run.pouch = 12;
 					g.ctx.bus.on('pouch:spend', (p) => queueMicrotask(() => g.emit('pouch:refused', { ...p, pouch: g.ctx.run.pouch })));
+					// How far down the bubble gets in any frame, with the camera still on its way.
+					const w = window as unknown as { lowest: number };
+					w.lowest = 0;
+					const watch = () => {
+						const el = document.querySelector('.hud-bark[data-anchor="world"]');
+						// Its rise-in starts it lower.
+						if (el && !el.getAnimations().length) w.lowest = Math.max(w.lowest, el.getBoundingClientRect().bottom);
+						requestAnimationFrame(watch);
+					};
+					requestAnimationFrame(watch);
 					g.ctx.entities.player.teleport({ x: -3, y: 0, z: 12.6 });
 					g.step(2);
 					g.press('interact');
@@ -127,13 +139,24 @@ for (const view of VIEWS) {
 				});
 				const bubble = page.locator('.hud-bark[data-anchor="world"]');
 				await expect(bubble).toContainText('Come back heavier');
-				// Past its rise-in animation.
-				await page.waitForTimeout(600);
+				// Past its rise-in, and with the camera at rest: until then the bubble may have to give way (#690).
+				// Read in that same frame, or a slow machine finds the line over.
+				const rect = await bubble.evaluate(async (el) => {
+					const { position } = (window.__game as Hook).ctx.camera as unknown as { position: Vec };
+					for (;;) {
+						const { x, y, z } = position;
+						await new Promise((r) => setTimeout(r, 100));
+						if (Math.hypot(position.x - x, position.y - y, position.z - z) < 0.02 && !el.getAnimations().length) break;
+					}
+					const { left, top, right, bottom } = el.getBoundingClientRect();
+					return { left, top, right, bottom };
+				});
 				await shot(page, view, `l3-toll-post-${textScale * 100}${minimap ? '-minimap' : ''}`);
 				const troll = await objectScreenBox(page, ['guardian:troll:kit', 'guardian:troll:stand-in']);
-				const rect = rectOf((await bubble.boundingBox())!);
 				expect(overlaps(rect, troll), `bubble ${JSON.stringify(rect)} over the troll ${JSON.stringify(troll)}`).toBe(false);
+				expect(rect.right - rect.left, 'the bubble was still up').toBeGreaterThan(0);
 				expect(onScreen(rect, view), `bubble ${JSON.stringify(rect)}`).toBe(true);
+				expect(await page.evaluate(() => (window as unknown as { lowest: number }).lowest), 'the lowest the bubble got').toBeLessThanOrEqual(view.height);
 				for (const [name, box] of Object.entries(await hudBoxes(page))) {
 					if (box) expect(overlaps(rect, box), `bubble ${JSON.stringify(rect)} over the ${name} ${JSON.stringify(box)}`).toBe(false);
 				}
@@ -143,18 +166,18 @@ for (const view of VIEWS) {
 
 		test(`L4: "Dropped coins" stays on screen by the weir's east wall, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
 			await page.setViewportSize(view);
-			await bootGame(page, `qa-l4-${view.width}-${textScale}`, 'room=weir');
+			await bootGame(page, `qa-l4-${view.width}-${textScale}`, `room=weir${UNDRAWN}`);
 			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
 			await warmShots(page);
-			// On the islet by the east wall, hit with coins in the pouch.
+			// On the islet by the east wall, hit with coins in the pouch. With the caster there up, it would be said by the pouch (#709).
 			await page.evaluate(() => {
 				const g = window.__game as Hook;
+				g.do('clearEnemies');
 				g.ctx.run.pouch = 60;
 				g.ctx.entities.player.teleport({ x: 9.3, y: 0, z: 2 });
 				g.step(2);
-				g.emit('player:damaged', { hearts: 2, amount: 1, position: { x: 9.3, y: 0, z: 2 } });
+				g.emit('player:damaged', { hearts: 2, amount: 1, maxHearts: 3, sourceId: 'weir:caster', position: { x: 9.3, y: 0, z: 2 } });
 			});
-			// A caster on the islet may land a hit of its own and spill a second line: each one must read in full.
 			// Read as soon as a frame has placed them, before any fades out.
 			const handle = await page.waitForFunction(() => {
 				const els = [...document.querySelectorAll<HTMLElement>('.loot-float > div')].filter((e) => e.textContent?.includes('grab them') && e.style.left);
@@ -367,16 +390,23 @@ test('#395: with a note and a bubble up together, the controls panel is back onl
 	// Before the note: only the bubble holds the panel here.
 	await expect(page.locator('#hud-teach')).toBeHidden();
 	const { left } = await teachState(page);
-	// 30 words read for 10.5 s, and a bubble is up for 7 s at most, so the note outlasts it.
-	await page.evaluate(() => (window.__game as Hook).emit('note:shown', { text: Array(10).fill('Mind the troll.').join(' '), author: 'Bryn' }));
+	// A bubble is up for 7 s at most and the note for 5, so the note is shown again until the bubble goes.
+	await page.evaluate(() => (window.__game as Hook).emit('note:shown', { text: 'Mind the troll.', author: 'Bryn' }));
 	await expect(page.locator('#hud-note')).toBeVisible();
-	// Read on the frame the bubble goes, so a slow machine can't let the note go too in between.
-	const handle = await page.waitForFunction(() => {
-		if (document.querySelector('.hud-bark[data-anchor="world"]')) return null;
-		const hidden = (id: string) => document.querySelector<HTMLElement>(id)!.hidden;
-		return { note: !hidden('#hud-note'), panel: !hidden('#hud-teach'), teach: (window.__game as unknown as { hud: { teach: TeachState } }).hud.teach };
-	});
-	const after = (await handle.jsonValue()) as { note: boolean; panel: boolean; teach: TeachState };
+	const after = await page.evaluate(
+		() =>
+			new Promise<{ note: boolean; panel: boolean; teach: TeachState }>((done) => {
+				const hidden = (id: string) => document.querySelector<HTMLElement>(id)!.hidden;
+				const look = () => {
+					// Kept fresh until the bubble goes, so a slow machine can't let the note go too in between.
+					if (document.querySelector('.hud-bark[data-anchor="world"]')) {
+						(window.__game as Hook).emit('note:shown', { text: 'Mind the troll.', author: 'Bryn' });
+						requestAnimationFrame(look);
+					} else done({ note: !hidden('#hud-note'), panel: !hidden('#hud-teach'), teach: (window.__game as unknown as { hud: { teach: TeachState } }).hud.teach });
+				};
+				look();
+			}),
+	);
 	expect(after, 'the note outlasts the bubble and still holds the panel').toMatchObject({ note: true, panel: false, teach: { held: true, left } });
 	await expect(page.locator('#hud-note')).toBeHidden({ timeout: 20_000 });
 	await expect(page.locator('#hud-teach')).toBeVisible();
@@ -387,7 +417,7 @@ for (const view of VIEWS) {
 	for (const textScale of [1, 2]) {
 		test(`L5: by generation 4 the minimap stays a corner glance, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
 			await page.setViewportSize(view);
-			await bootGame(page, `qa-l5-${view.width}-${textScale}`);
+			await bootGame(page, `qa-l5-${view.width}-${textScale}`, UNDRAWN);
 			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s, minimap: true, damageTaken: 0 }), textScale);
 			await page.evaluate(
 				({ known, flooded }) =>
@@ -400,7 +430,8 @@ for (const view of VIEWS) {
 			);
 			for (const room of ['willow-gate', 'ferry-landing']) {
 				await page.evaluate((r) => window.__game!.do('enterRoom', r), room);
-				await expect.poll(() => page.evaluate(() => window.__game!.currentRoom)).toBe(room);
+				// A room takes a few frames to open, and a busy machine draws only three or four a second.
+				await expect.poll(() => page.evaluate(() => window.__game!.currentRoom), { timeout: 15_000 }).toBe(room);
 				await expect(page.locator('#minimap')).toHaveAttribute('data-visible', 'true');
 				await page.waitForTimeout(400);
 				const { mm, em } = await page.evaluate(() => {

@@ -6,8 +6,26 @@ import RAPIER from '@dimforge/rapier3d-compat';
  */
 export async function createPhysics(): Promise<{ rapier: typeof RAPIER; world: RAPIER.World }> {
 	await RAPIER.init();
+	rehearse();
 	const world = new RAPIER.World({ x: 0, y: -20, z: 0 });
 	return { rapier: RAPIER, world };
+}
+
+/**
+ * A few boxes fall on a floor in a world of their own, thrown away after. The browser compiles each part of Rapier
+ * the first time it runs, and nothing but splinters falls or tumbles here: the first thing smashed, or an ambush's
+ * doors, held a frame up for all of it.
+ */
+function rehearse(): void {
+	const world = new RAPIER.World({ x: 0, y: -20, z: 0 });
+	world.timestep = 1 / 60;
+	world.createCollider(RAPIER.ColliderDesc.cuboid(5, 0.5, 5));
+	for (let i = 0; i < 6; i++) {
+		const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(i * 0.15, 0.6 + i * 0.1, 0).setAngvel({ x: 9, y: 5, z: -7 }));
+		world.createCollider(RAPIER.ColliderDesc.cuboid(0.1, 0.07, 0.1).setRestitution(0.35).setFriction(0.9), body);
+	}
+	for (let i = 0; i < 20; i++) world.step();
+	world.free();
 }
 
 /** Membership bits for `collisionGroups`. Combine with `groups(member, filter)`. */

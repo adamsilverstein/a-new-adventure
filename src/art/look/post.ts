@@ -19,7 +19,7 @@ import {
 	type WebGLRenderer,
 	WebGLRenderTarget,
 } from 'three';
-import { ATMOSPHERE, ATMOSPHERE_GLSL, MUTE_GLSL } from './atmosphere';
+import { ATMOSPHERE, ATMOSPHERE_GLSL, MUTE_GLSL, SCREEN_GLSL } from './atmosphere';
 import type { Mood } from './moods';
 
 const VERTEX = /* glsl */ `
@@ -44,7 +44,7 @@ vec3 viewAt(vec2 uv) {
 }
 `;
 
-/** Half-size pass, a third at 2x: contact shade in r, sun shafts in g, view depth in b for the blur. */
+/** Half-size pass, a third from 1.5x up: contact shade in r, sun shafts in g, view depth in b for the blur. */
 const OCCLUDE = /* glsl */ `
 precision highp float;
 ${SPACE}
@@ -150,37 +150,20 @@ uniform float bloom;
 /** Saturation, contrast, vignette. */
 uniform vec3 grade;
 ${MUTE_GLSL}
-// Khronos PBR Neutral, the renderer's own tone map (NeutralToneMapping).
-vec3 neutral(vec3 color) {
-	const float startCompression = 0.8 - 0.04;
-	const float desaturation = 0.15;
-	float x = min(color.r, min(color.g, color.b));
-	float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
-	color -= offset;
-	float peak = max(color.r, max(color.g, color.b));
-	if (peak < startCompression) return color;
-	float d = 1.0 - startCompression;
-	float newPeak = 1.0 - d * d / (peak + d - startCompression);
-	color *= newPeak / peak;
-	float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
-	return mix(color, vec3(newPeak), g);
-}
-vec3 toSrgb(vec3 c) {
-	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-}
+${SCREEN_GLSL}
 void main() {
 	vec4 drawn = texture2D(tColor, vUv);
 	vec3 c = drawn.rgb;
-	if (useShade > 0.5) {
+	if (useShade > 0.0) {
 		vec2 s = texture2D(tShade, vUv).rg;
-		c *= mix(shadeColor, vec3(1.0), max(s.r, clamp(drawn.a, 0.0, 1.0)));
-		c += shaftColor * smoothstep(0.22, 0.8, s.g) * (1.0 - clamp(drawn.a, 0.0, 1.0));
+		c *= mix(shadeColor, vec3(1.0), max(mix(1.0, s.r, useShade), clamp(drawn.a, 0.0, 1.0)));
+		c += shaftColor * useShade * smoothstep(0.22, 0.8, s.g) * (1.0 - clamp(drawn.a, 0.0, 1.0));
 	}
 	if (bloom > 0.0) c += (texture2D(tBloomA, vUv).rgb * 0.5 + texture2D(tBloomB, vUv).rgb * 0.7 + texture2D(tBloomC, vUv).rgb * 0.8) * bloom;
 	c = atmMute(c, grade.x);
 	vec2 e = vUv - 0.5;
 	c *= 1.0 - grade.z * smoothstep(0.22, 0.75, dot(e, e) * 1.6);
-	c = toSrgb(clamp(neutral(c), 0.0, 1.0));
+	c = atmSrgb(clamp(atmNeutral(c), 0.0, 1.0));
 	c = clamp((c - 0.4) * grade.y + 0.4, 0.0, 1.0);
 	// Half a step of noise, so smooth mist never bands in 8 bits.
 	float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
@@ -189,10 +172,10 @@ void main() {
 `;
 
 export interface PostSettings {
-	/** Contact shade and sun shafts: the dearest pass. */
-	shade: boolean;
-	/** Glow round flames, lamps and glints. */
-	bloom: boolean;
+	/** Contact shade and sun shafts, 0 to 1: the dearest pass, and not drawn at 0. */
+	shade: number;
+	/** Glow round flames, lamps and glints, 0 to 1. */
+	bloom: number;
 }
 
 /** Whether this browser can draw into the 16-bit colour the passes need. Without it the game draws straight to the canvas. */
@@ -202,7 +185,7 @@ export function canPost(renderer: WebGLRenderer): boolean {
 
 /** The atmosphere's screen passes: contact shade, sun shafts, glow and the grade. */
 export class AtmospherePost {
-	settings: PostSettings = { shade: true, bloom: true };
+	readonly settings: PostSettings = { shade: 1, bloom: 1 };
 	private readonly quad = new Mesh(new PlaneGeometry(2, 2));
 	private readonly ortho = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 	private readonly size = new Vector2();
@@ -278,9 +261,9 @@ export class AtmospherePost {
 		renderer.setRenderTarget(this.color);
 		renderer.render(scene, camera);
 
-		if (settings.shade) {
-			// Soft and blurred, so the finest screens lose nothing at a third.
-			const by = renderer.getPixelRatio() > 1.5 ? 3 : 2;
+		if (settings.shade > 0) {
+			// Soft and blurred, so a sharp screen loses nothing at a third.
+			const by = renderer.getPixelRatio() >= 1.5 ? 3 : 2;
 			const sw = Math.ceil(w / by);
 			const sh = Math.ceil(h / by);
 			this.shade.setSize(sw, sh);
@@ -297,10 +280,10 @@ export class AtmospherePost {
 			(passes.smooth.uniforms.px!.value as Vector2).set(1 / sw, 1 / sh);
 			this.run(passes.smooth, this.shadeB);
 		}
-		if (settings.bloom) this.glow(w, h);
+		if (settings.bloom > 0) this.glow(w, h);
 		const f = passes.finish.uniforms;
-		f.useShade!.value = settings.shade ? 1 : 0;
-		f.bloom!.value = settings.bloom ? this.bloom : 0;
+		f.useShade!.value = settings.shade;
+		f.bloom!.value = this.bloom * settings.bloom;
 		this.run(passes.finish, null);
 	}
 

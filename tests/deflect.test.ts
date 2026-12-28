@@ -40,7 +40,7 @@ function setup(roomId: string, deflect = true) {
 	entities.damageables.add(heir);
 	const debug = new Debug();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'k', 1);
-	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug, rng: new Rng(1), settings: { get: () => ({ damageTaken: 1 }) } } as unknown as GameContext;
+	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug, rng: new Rng(1), options: { skipIntro: true }, settings: { get: () => ({ damageTaken: 1 }) } } as unknown as GameContext;
 	const systems = [createEnemiesSystem({ deflect }), createCombatSystem(), createGuardianSystem({ glade })];
 	for (const s of systems) s.init(ctx);
 	const hook: Record<string, unknown> = {};
@@ -141,6 +141,9 @@ describe('deflect (W1-07)', () => {
 			}
 			d.health = Math.max(0, d.health - 2);
 			d.onHit?.({ attackerId: 'player', amount: 2, direction: { x: 0, y: 0, z: -1 }, knockback: 6, position: d.position() });
+			// At half health it is out of reach for a while (#636).
+			s.heir.health = 3;
+			s.step();
 		}
 		s.step(Math.ceil((KNEEL_GRACE + 0.05) / DT));
 		const at = stag()!.position();

@@ -19,6 +19,8 @@ import {
 	Sprite,
 	SpriteMaterial,
 	TorusGeometry,
+	Vector3,
+	type Camera,
 } from 'three';
 
 /** Per-frame animation hook; `t` is real seconds since the room was built. */
@@ -333,6 +335,15 @@ export function tellIcon(kind: DoorTell['kind'], mats: WorldMaterials): TellVisu
 		}
 	}
 	return { group, animate };
+}
+
+const middle = new Vector3();
+/** Whether all of a caption is in the picture. Cut off at the edge it reads as something else. */
+export function wholeInView(caption: Sprite, camera: Camera): boolean {
+	const size = camera.projectionMatrix.elements;
+	const depth = -caption.getWorldPosition(middle).applyMatrix4(camera.matrixWorldInverse).z;
+	middle.applyMatrix4(camera.projectionMatrix);
+	return depth > 0 && Math.abs(middle.x) + (caption.scale.x / 2) * (size[0]! / depth) <= 1 && Math.abs(middle.y) + (caption.scale.y / 2) * (size[5]! / depth) <= 1;
 }
 
 /** Text sprite for a tell caption, or null without a DOM (unit tests). */

@@ -19,6 +19,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        # Seconds, as a rule, but GitHub's download has hung for half an hour.
+        timeout-minutes: 5
+        with:
+          # Everything but the pictures for PR texts, which are most of the repo. Nothing here reads them.
+          sparse-checkout: |
+            /*
+            !/docs/pr-media/
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -27,6 +35,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      # Every browser test in exactly one shard.
+      - run: npm run shards
+      # The review sheets say what the game says.
+      - run: npm run review-sheet -- --check
       - run: npm run build
 
   # The Playwright image to run e2e in, at the version package-lock.json pins, so the image's browser is
@@ -39,6 +51,7 @@ jobs:
       image: ${{ steps.version.outputs.image }}
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           sparse-checkout: package-lock.json
           sparse-checkout-cone-mode: false
@@ -52,10 +65,12 @@ jobs:
             || { echo "::error file=package-lock.json::$image is not on MCR. Check the @playwright/test version in package-lock.json"; exit 1; }
           echo "image=$image" >> "$GITHUB_OUTPUT"
 
-  # Over an hour of e2e on one worker (#159), so it runs in six shards side by side. --shard splits by
-  # test count in file order, not by time, and the early files are few tests but mostly WebGL: with four,
-  # shard 1 ran 27 of its 30 minutes while the others ran 14 to 18 (#500). Six puts the slowest near 19
-  # on a 2-vCPU runner with one worker; the 4-vCPU runner a public repo gets runs two, and shards take 4 to 7.
+  # About two and a half hours of e2e on one worker, so it runs in twelve shards side by side. --shard splits by test
+  # count in file order, and the slow files, mostly WebGL (#500), stand together: by count, the slowest shard
+  # took over three times as long as the quickest. PWTEST_SHARD_WEIGHTS below evens out their time. It is Playwright's own but
+  # not documented. If it goes away, the shards are even by count again: slower, but every test still runs, and
+  # `npm run shards` in the job above warns of it. A number of weights other than twelve stops every shard at once.
+  # When one shard gets slow, `npm run shards -- refresh` works the weights out from the last runs on main.
   # The 30-minute cap is a backstop while the slow specs get faster (#201).
   # In the Playwright image, Chromium and its system packages come with it: `install --with-deps` once
   # spent 27 of the 30 minutes on a slow apt mirror before any test ran (#493). The image's version is the
@@ -71,18 +86,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 5
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/pr-media/
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
         timeout-minutes: 5
-      - run: npx playwright test --shard=${{ matrix.shard }}/6
+      - run: npx playwright test --shard=${{ matrix.shard }}/12
         env:
           CI: true
+          PWTEST_SHARD_WEIGHTS: '28:80:70:78:69:123:90:83:53:98:101:102'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

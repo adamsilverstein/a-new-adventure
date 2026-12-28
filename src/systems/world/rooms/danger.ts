@@ -30,6 +30,22 @@ export const DANGER_SLOTS: DangerSlots = {
 	castle: [[]],
 };
 
+/** Whether a family is having its first look at the river (#783): danger 1, the least there is there. From the next level on it bites. */
+export const isFirstLook = (area: RoomArea | undefined, level: number): boolean => area === 'river' && level === 1;
+
+/** Hits a weak rusher takes on a first look at the river when no other rusher stands with it: one alone at one hit is no fight. */
+const LONE_HEALTH = 2;
+
+/**
+ * A room's enemies as a first look at the river has them (#783): its rushers are weak ones. The one with an heir's cape
+ * (`thief`) has grown since and stays full, and a gentle room was measured for beginners as it is.
+ */
+export function onFirstLook(room: RoomDef, spawns: readonly SpawnDef[], thief: string | null): SpawnDef[] {
+	if (room.gentle) return [...spawns];
+	const alone = spawns.filter((s) => s.kind === 'rusher' || s.kind === 'weak-rusher').length === 1;
+	return spawns.map((s) => (s.kind === 'rusher' && s.id !== thief ? { ...s, kind: 'weak-rusher', ...(alone && { health: LONE_HEALTH }) } : s));
+}
+
 /** Most bodies danger fills a room to: swarm-hive overgrown's ten, the busiest authored room, so no frame costs more than one already shipped. */
 export const DANGER_BODY_CAP = 10;
 
@@ -40,25 +56,27 @@ export function bodiesOf(spawns: readonly SpawnDef[]): number {
 
 const CELL = 0.5;
 /** Metres kept from walls, prop and block faces, and other spawns. */
-const MARGIN = { wall: 1, prop: 0.6, block: 0.5, spawn: 1.5 } as const;
+export const MARGIN = { wall: 1, prop: 0.6, block: 0.5, spawn: 1.5 } as const;
 /** Metres kept from doors. A swarm hovers up to 2.2 m from its spawn point, so it starts further off than a rusher. */
-function clearanceOf(kind: DangerKind): number {
+export function clearanceOf(kind: DangerKind): number {
 	if (kind === 'caster') return SPAWN_CLEARANCE.ranged;
 	if (kind === 'swarm') return 8;
 	return kind === 'tank' ? SPAWN_CLEARANCE.tank : SPAWN_CLEARANCE.melee;
 }
+/** Someone up to this far from open floor, metres, against a wall or a pot, is taken to stand on it. */
+const FOOTING = 1.5;
 /** Props that seal off what is behind them until the heir breaks them. */
 const SEALING: ReadonlySet<PropKind> = new Set(['cracked-wall', 'rotten-log']);
 /** Extras join the room's own fight: this close to one of its enemies. */
 const NEAR_FIGHT = 8;
 
-interface Spot {
+export interface Spot {
 	x: number;
 	z: number;
 }
 
-/** Floor an extra may stand on: on the grid, off every block and prop, and walkable from an open door. */
-function floorSpots(room: RoomDef, state: RoomStateDef): Spot[] {
+/** Floor an extra may stand on: on the grid, off every block and prop, and walkable from an open door, or from `from` if given. */
+export function floorSpots(room: RoomDef, state: RoomStateDef, from?: Spot): Spot[] {
 	const hw = room.size.width / 2;
 	const hd = room.size.depth / 2;
 	const nx = Math.floor(room.size.width / CELL) + 1;
@@ -78,7 +96,15 @@ function floorSpots(room: RoomDef, state: RoomStateDef): Spot[] {
 		reached.add(i);
 		queue.push(i);
 	};
-	for (const door of room.doors) {
+	if (from) {
+		let nearest = -1;
+		let best = FOOTING;
+		open.forEach((is, i) => {
+			const d = is ? Math.hypot(at(i).x - from.x, at(i).z - from.z) : Infinity;
+			if (d < best) [nearest, best] = [i, d];
+		});
+		if (nearest >= 0) visit(nearest);
+	} else for (const door of room.doors) {
 		if (state.blockedDoors?.includes(door.id)) continue;
 		const a = arrival(room, door);
 		visit(Math.round((a.z + hd) / CELL) * nx + Math.round((a.x + hw) / CELL));
@@ -97,6 +123,21 @@ function floorSpots(room: RoomDef, state: RoomStateDef): Spot[] {
 		.filter((p) => Math.abs(p.x) <= hw - MARGIN.wall && Math.abs(p.z) <= hd - MARGIN.wall && state.props.every((q) => propGap(q, p) >= MARGIN.prop) && (state.npcs ?? []).every((q) => off(p, q, NPC_CLEARANCE)));
 }
 
+/** Picks from some spots those in sight of every open door if there are any, else of as many as can be, so whoever stands there is a threat to read and not an ambush. */
+export function inSight(room: RoomDef, state: RoomStateDef): (spots: readonly Spot[]) => Spot[] {
+	const open = room.doors.filter((d) => !state.blockedDoors?.includes(d.id)).map((d) => arrival(room, d));
+	const sights = new Map<Spot, number>();
+	const seenFrom = (p: Spot): number => {
+		let n = sights.get(p);
+		if (n === undefined) sights.set(p, (n = behindProp(state, p) ? 0 : open.filter((d) => !hiddenFrom(state, d, p)).length));
+		return n;
+	};
+	return (spots) => {
+		const best = Math.max(...spots.map(seenFrom));
+		return spots.filter((p) => seenFrom(p) === best);
+	};
+}
+
 /**
  * The enemies danger adds to a room (#569), by the rules authored spawns follow. The same for the
  * same kingdom seed, and a level only ever adds to the one below. None where the room has no fight
@@ -111,14 +152,7 @@ export function dangerSpawns(room: RoomDef, stateId: RoomStateId, level: number,
 
 	const floor = floorSpots(room, state);
 	const doors = room.doors.map((d) => arrival(room, d));
-	const open = room.doors.flatMap((d, i) => (state.blockedDoors?.includes(d.id) ? [] : [doors[i]!]));
-	// In sight of every door if there is such a spot, else of one, so an extra is a threat to read and not an ambush.
-	const sights = new Map<Spot, number>();
-	const seenFrom = (p: Spot): number => {
-		let n = sights.get(p);
-		if (n === undefined) sights.set(p, (n = behindProp(state, p) ? 0 : open.filter((d) => !hiddenFrom(state, d, p)).length));
-		return n;
-	};
+	const mostSeen = inSight(room, state);
 	const rng = new Rng(seed).fork(`danger:${room.id}:${stateId}`);
 	const extra: SpawnDef[] = [];
 	for (const slot of wanted) {
@@ -134,8 +168,7 @@ export function dangerSpawns(room: RoomDef, stateId: RoomStateId, level: number,
 				return doors.every((d) => to(d) >= clearanceOf(kind)) && all.every((s) => to(s) >= MARGIN.spawn) && state.spawns.some((s) => to(s) <= NEAR_FIGHT);
 			});
 			if (!spots.length) continue;
-			const best = Math.max(...spots.map(seenFrom));
-			extra.push({ ...spawn, ...rng.pick(spots.filter((p) => seenFrom(p) === best)) });
+			extra.push({ ...spawn, ...rng.pick(mostSeen(spots)) });
 			break;
 		}
 	}

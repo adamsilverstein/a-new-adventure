@@ -1,4 +1,4 @@
-import type { GenerationRecord, GiftTier, KingdomSave, RegionEvent } from '@core/kingdom';
+import { lyingRelics, type GenerationRecord, type GiftTier, type KingdomSave, type RegionEvent } from '@core/kingdom';
 import type { ChangeReason, GuardianOutcome, HeirLook, ItemSource, RoomArea, RoomId, RoomStateId } from '@core/types';
 import type { RoomDef } from '../world/rooms';
 
@@ -36,6 +36,10 @@ export interface HeirEntry {
 	coinsLost: number;
 	/** This heir's relics still lying in the world. */
 	waiting: { roomId: RoomId; coins: number }[];
+	/** The enemy that has this heir's cape, and how many of their coins (#638). */
+	thief: { name: string; roomId: RoomId; coins: number } | null;
+	/** Who took the cape back, and from what. */
+	cape: { by: string; from: string } | null;
 	/** Coins from this heir's relics a later heir picked up, and who. */
 	recovered: { coins: number; by: string }[];
 	/** Rooms that changed because of this heir, seen by the next one. */
@@ -52,6 +56,8 @@ export interface HeirEntry {
 	gift: { tier: GiftTier; to: string } | null;
 	/** The heirloom this heir hid for a grandchild, if any. */
 	stashed: string | null;
+	/** The whole letter they left the next heir (#634). Null for the living, and where an older save kept none. */
+	letter: string | null;
 }
 
 /**
@@ -83,7 +89,12 @@ export function familyTree(save: Readonly<KingdomSave>, rooms: Record<RoomId, Ro
 			roomId: isLiving ? null : (last?.roomId ?? null),
 			coinsBanked: records.reduce((n, r) => n + r.coinsBanked, 0),
 			coinsLost: records.reduce((n, r) => n + r.coinsLost, 0),
-			waiting: save.relics.filter((r) => r.generation === generation).map((r) => ({ roomId: r.roomId, coins: r.coins })),
+			thief:
+				save.grudge?.generation === generation
+					? { name: save.grudge.name, roomId: save.grudge.roomId, coins: save.relics.find((r) => r.id === save.grudge!.relicId)?.coins ?? 0 }
+					: null,
+			cape: records.find((r) => r.cape)?.cape ?? null,
+			waiting: lyingRelics(save).filter((r) => r.generation === generation).map((r) => ({ roomId: r.roomId, coins: r.coins })),
 			recovered: records.flatMap((r) => r.recovered ?? []).map((r) => ({ ...r })),
 			changes: changesBy(save, generation, records),
 			finds: findsBy(save, generation, records),
@@ -96,6 +107,8 @@ export function familyTree(save: Readonly<KingdomSave>, rooms: Record<RoomId, Ro
 			turns: (save.regionEvents ?? []).filter((e) => e.generation === generation + 1).map((e) => ({ kind: e.kind, rooms: e.rooms.filter((id) => save.rooms[id]?.visited) })),
 			gift: records.find((r) => r.gift)?.gift ?? null,
 			stashed: save.stashes.find((s) => s.hiddenBy.generation === generation)?.itemId ?? null,
+			// An older save has only the letter now in the chest, from the heir before this one.
+			letter: isLiving ? null : (records.map((r) => r.letter).filter(Boolean).at(-1) ?? (generation === save.heir.generation - 1 ? save.inheritedChest.note?.text : null) ?? null),
 		});
 	}
 	return entries;

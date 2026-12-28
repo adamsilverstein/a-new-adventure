@@ -88,28 +88,27 @@ test.describe('hud', () => {
 	});
 
 	test('at 200% text the ancestor note stays clear of the spell glyph (#127)', async ({ page }) => {
-		await bootGame(page, 'hud-note-200');
-		// Let the opening chronicle caption go first, so the screenshot shows only the note and the glyph.
-		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
-		await page.evaluate(() => {
+		await bootGame(page, 'hud-note-200', 'renderer=none');
+		const { note, spell, seen } = await page.evaluate(async () => {
 			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void; do(a: string, ...args: unknown[]): unknown };
 			hook.do('setSettings', { textScale: 2 });
-			const spell = { id: 'ember', damage: 1, radius: 0.5, cooldownMs: 1200 };
-			const mods = { attackDamage: 0, smashRadius: 1, smashDamage: 0, dashDistance: 1, magnetRadius: 1, maxHearts: 0, spell, glow: [] };
+			const ember = { id: 'ember', damage: 1, radius: 0.5, cooldownMs: 1200 };
+			const mods = { attackDamage: 0, smashRadius: 1, smashDamage: 0, dashDistance: 1, magnetRadius: 1, maxHearts: 0, spell: ember, glow: [] };
 			hook.emit('magic:changed', { items: ['ember-charm'], stacks: { 'ember-charm': 1 }, mods });
-			hook.emit('note:shown', {
-				text: 'I fell in the bramble path. The bramble hedges burned down to stumps. Brambles have crept over the pot trail at the forest edge. The gauntlets are yours now.',
-				author: 'Bryn',
-			});
+			hook.emit('note:shown', { text: 'I fell on the stepping stones. In the woodcutter camp, fire drove the woodcutters out. Their path is still open.', author: 'Bryn' });
+			await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+			// Both read at once: the note is up for five seconds (#634), and a slow machine can spend that between two calls.
+			const box = (sel: string) => {
+				const { x, y, width, height } = document.querySelector(sel)!.getBoundingClientRect();
+				return { x, y, width, height };
+			};
+			return { note: box('.hud-note'), spell: box('.hud-spell'), seen: getComputedStyle(document.querySelector('.hud-note')!).visibility };
 		});
-		const note = page.locator('.hud-note');
-		const spell = page.locator('.hud-spell');
-		await expect(note).toContainText('Bryn');
-		await expect(spell).toBeVisible();
-		if (process.env.CAPTURE === '1') await page.screenshot({ path: 'docs/pr-media/127/note-200.png' });
-		const a = (await note.boundingBox())!;
-		const b = (await spell.boundingBox())!;
-		const overlap = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+		// Out of sight it still has a box (#634), and one that nobody sees proves nothing.
+		expect(seen, 'the note is in sight').toBe('visible');
+		expect(note.height, 'the note is up').toBeGreaterThan(0);
+		expect(spell.height, 'the glyph is up').toBeGreaterThan(0);
+		const overlap = note.x < spell.x + spell.width && spell.x < note.x + note.width && note.y < spell.y + spell.height && spell.y < note.y + note.height;
 		expect(overlap).toBe(false);
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 	});
@@ -143,7 +142,7 @@ test.describe('hud', () => {
 	});
 
 	// #484 review: with the column hidden under the card, a place line sent at load ran most of its time unseen.
-	test('a place line sent under the card on a reload is on screen for its time after the card', async ({ page }) => {
+	test('a place line sent under the card on a reload is on screen for its time after the card and the letter', async ({ page }) => {
 		test.slow();
 		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-card-reload&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), undefined, { timeout: 60_000 });
@@ -156,15 +155,19 @@ test.describe('hud', () => {
 		await gotoGame(page, '/?seed=1&kingdom=hud-card-reload&renderer=none');
 		await expect(page.locator('#generation-card')).toBeVisible({ timeout: 30_000 });
 		const caption = page.locator('.hud-captions .hud-bark', { hasText: 'flowers on the doorstep' });
-		await expect(caption).toHaveCount(1);
+		await page.waitForFunction(() => window.__game!.events.includes('bark:show'));
 		await expect(caption).toBeHidden();
 		const ms = await page.evaluate(() => {
 			const shown = (window.__game as unknown as { bus: { log: { type: string; payload: { text?: string; durationMs?: number } }[] } }).bus.log.find((e) => e.type === 'bark:show' && e.payload.text?.includes('flowers on the doorstep'));
 			return shown!.payload.durationMs!;
 		});
 		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'), undefined, { timeout: 30_000 });
-		await expect(caption).toBeVisible();
-		// Timed in the page from the card's end: up for all but its last fraction of a second.
+		// It lets the ancestor's letter go first (#726).
+		await page.evaluate(() => (window.__game as unknown as { emit(type: string, payload: unknown): void }).emit('chest:opened', { chestId: 'inherited-chest', kind: 'inherited', roomId: 'village', position: { x: -11.6, y: 0, z: -3.5 } }));
+		await expect(page.locator('.hud-note')).toBeVisible();
+		await expect(caption).toBeHidden();
+		await expect(caption).toBeVisible({ timeout: 15_000 });
+		// Timed in the page from its first showing: up for all but its last fraction of a second.
 		const seen = await page.evaluate(
 			() =>
 				new Promise<number>((done) => {
@@ -177,8 +180,6 @@ test.describe('hud', () => {
 	});
 
 	test('death veil and the next heir fit the 10 s budget', async ({ page }) => {
-		// Two cards and a handoff run past Playwright's 30 s default on a loaded CI runner (#98).
-		test.setTimeout(60_000);
 		// No renderer: the budget is hud/ and generation/ timing, and CI's software GL ran under 10 fps, which
 		// stretched the card to 10.07-10.25 s of game time (#159). #169 keeps the card to real time on slow
 		// frames now, and the at-4-fps test covers that; this one stays on hud/ and generation/ alone.
@@ -201,6 +202,14 @@ test.describe('hud', () => {
 			window.__game!.do('damagePlayer', 10);
 		});
 		await expect(page.locator('.hud-death')).toBeVisible();
+		// A place line still up would read as part of the death (#580). Read while it is up: one that has run out is hidden too.
+		const line = await page.evaluate(async () => {
+			(window.__game as unknown as { emit(type: string, payload: unknown): void }).emit('bark:show', { id: 'place', text: 'The market street.', speaker: null, position: null, durationMs: 20_000, channel: 'bark' });
+			await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+			const bark = document.querySelector('.hud-captions .hud-bark');
+			return bark && { text: bark.textContent, visibility: getComputedStyle(bark).visibility, veil: document.querySelector<HTMLElement>('.hud-veil')!.dataset.mode };
+		});
+		expect(line).toEqual({ text: expect.stringContaining('The market street.'), visibility: 'hidden', veil: 'death' });
 		await expect(page.locator('.hud-death-relic')).toContainText('12 left where they fell');
 		await expect(page.locator('.hud-death')).toContainText('has fallen');
 		await page.waitForFunction(() => window.__game!.generation === 2);
@@ -340,8 +349,34 @@ test.describe('hud', () => {
 		await expect.poll(() => continued(page)).toBe(true);
 	});
 
+	for (const [side, z] of [
+		['bottom', -4],
+		['top', 8],
+	] as const) {
+		test(`on a phone the words over a fallen heir stand in the middle, at the ${side} of the screen too`, async ({ page }) => {
+			await page.setViewportSize({ width: 844, height: 390 });
+			// With less motion the camera doesn't close in on the heir, so one by the south door stays low on the screen.
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await bootGame(page, `hud-death-${side}`, 'renderer=none');
+			await page.evaluate((z) => {
+				(window.__game as unknown as { ctx: { entities: { player: { teleport(p: object): void } } } }).ctx.entities.player.teleport({ x: 0, y: 0, z });
+				window.__game!.do('damagePlayer', 99);
+			}, z);
+			// Side and place in one go: the words are up for a moment only.
+			const words = await page.waitForFunction(() => {
+				const el = document.querySelector<HTMLElement>('.hud-death')!;
+				const { left, right, width } = el.getBoundingClientRect();
+				if (width === 0 || Number(getComputedStyle(el).opacity) < 0.5) return null;
+				return { side: el.dataset.side, left, right: innerWidth - right };
+			});
+			const at = (await words.jsonValue())!;
+			expect(at.side).toBe(side);
+			expect(at.left).toBeGreaterThan(20);
+			expect(Math.abs(at.left - at.right)).toBeLessThan(2);
+		});
+	}
+
 	test('mashing Attack or Dash through a death keeps the card and the prompt up (#207)', async ({ page }) => {
-		test.setTimeout(60_000);
 		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-mash&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 		await page.evaluate(() => {
@@ -377,7 +412,6 @@ test.describe('hud', () => {
 	});
 
 	test('pad A mashed through the card does not skip it, and a fresh A confirms the prompt (#207)', async ({ page }) => {
-		test.setTimeout(60_000);
 		await page.addInitScript(() => {
 			const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
 			(window as unknown as { __pad: typeof pad }).__pad = pad;
@@ -538,21 +572,28 @@ test.describe('settings menu', () => {
 	});
 
 	test('a place caption stacks above the ancestor note instead of covering it (#142)', async ({ page }) => {
-		await bootGame(page, 'hud-caption-note');
+		await bootGame(page, 'hud-caption-note', 'renderer=none');
 		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
-		await page.evaluate(() => {
+		const { caption, note } = await page.evaluate(async () => {
 			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void };
 			hook.emit('bark:show', { id: 'place-test', text: "Once upon a time, Aldric set out to find the founder's treasure.", speaker: null, position: null, durationMs: 8000, channel: 'bark' });
-			hook.emit('note:shown', { text: 'I fell in the bramble path. The bramble hedges burned down to stumps. The gauntlets are yours now.', author: 'Bryn' });
+			hook.emit('note:shown', { text: 'I fell in the bramble path. The hedges burned down to stumps. Walk through.', author: 'Bryn' });
+			await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+			// Both read at once: the note is up for five seconds (#634), and a slow machine can spend that between two calls.
+			const box = (sel: string) => {
+				const e = document.querySelector(sel)!;
+				// Where it is laid out, not where its rise has it.
+				for (const a of e.getAnimations()) a.finish();
+				const { top, bottom, height } = e.getBoundingClientRect();
+				return { top, bottom, height, visibility: getComputedStyle(e).visibility };
+			};
+			return { caption: box('.hud-captions .hud-bark'), note: box('.hud-note') };
 		});
-		const caption = page.locator('.hud-captions .hud-bark');
-		const note = page.locator('.hud-note');
-		await expect(caption).toBeVisible();
-		await expect(note).toBeVisible();
-		if (process.env.CAPTURE === '1') await page.screenshot({ path: 'docs/pr-media/142/caption-note.png' });
-		const a = (await caption.boundingBox())!;
-		const b = (await note.boundingBox())!;
-		expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+		for (const [name, box] of Object.entries({ caption, note })) {
+			expect(box.height, `the ${name} is up`).toBeGreaterThan(0);
+			expect(box.visibility, `the ${name} can be seen`).toBe('visible');
+		}
+		expect(caption.bottom).toBeLessThanOrEqual(note.top);
 	});
 
 	test('remaps keys and moves duplicates', async ({ page }) => {

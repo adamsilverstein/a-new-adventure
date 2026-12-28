@@ -332,10 +332,10 @@ function caneShape(seed: number): { cane: BufferGeometry; thorns: BufferGeometry
 		const along = on(k + 0.04).sub(at).normalize();
 		const side = new Vector3(i % 2 ? 1 : -1, 0.55, 0).normalize();
 		// A hooked thorn: two faces, leaning back down the cane.
-		const tip = at.clone().addScaledVector(side, 0.2).addScaledVector(along, -0.08);
-		const a = at.clone().addScaledVector(along, 0.05);
-		const b = at.clone().addScaledVector(along, -0.05);
-		const ridge = at.clone().addScaledVector(UP, 0.07);
+		const tip = at.clone().addScaledVector(side, 0.3).addScaledVector(along, -0.1);
+		const a = at.clone().addScaledVector(along, 0.075);
+		const b = at.clone().addScaledVector(along, -0.075);
+		const ridge = at.clone().addScaledVector(UP, 0.1);
 		thorns.add(a, ridge, tip, along).add(b, ridge, tip, along.clone().negate());
 		// Now and then a leaf on the other side.
 		const flat = new Vector3(-side.x, 0.25, 0.35).normalize();
@@ -354,8 +354,9 @@ export function addBriar(p: Parts, r: number, h: number, canes: number): void {
 		const rot: P3 = [0, ((i + (p.rng.next() - 0.5) * 0.5) / canes) * TAU, 0];
 		const reach = r * (0.88 + p.rng.next() * 0.16);
 		const scale: P3 = [reach, h * (0.82 + p.rng.next() * 0.3), reach];
-		p.add(part('cane'), { color: 0x6e3a2a, top: 0xa8623e, tint: 0.12, rot, scale });
-		p.add(part('thorns'), { color: PALETTE.thorn, top: 0xe8d8b0, rot, scale });
+		p.add(part('cane'), { color: 0xa86a4a, top: 0xf0c090, tint: 0.12, rot, scale });
+		// Red points on pale canes: what reads as thorns in the shade of a wood (#665).
+		p.add(part('thorns'), { color: 0xe0301c, top: 0xff7048, rot, scale });
 		p.add(part('leaves'), { color: PALETTE.bramble, top: 0x7c8a38, tint: 0.16, rot, scale });
 	}
 	for (let i = 0; i < 3; i++) {

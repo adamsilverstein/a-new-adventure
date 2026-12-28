@@ -34,10 +34,17 @@
 .hud-tl,
 .hud-tr,
 .hud-guardian-name,
-.hud-guardian-outcome {
+.hud-guardian-outcome,
+.hud-card-gen,
+.hud-card-heir {
 	-webkit-text-stroke: 0.22em var(--ui-night);
 	paint-order: stroke fill;
 	text-shadow: none;
+}
+
+/* The brightest of the HUD goes with the colour as an heir falls, and comes back with the next (core/fall.ts). */
+.ana-hud :is(.hud-guardian, .hud-tr) {
+	opacity: calc(1 - var(--drained, 0));
 }
 
 /* Colour-safe palette: blue-violet and amber, never a red/green pair. */
@@ -147,6 +154,15 @@
 	block-size: 1.25em;
 	transform-origin: 50% 90%;
 	transition: scale 0.25s ease-out;
+}
+
+/* What a hit knocked out of the pouch in a boss fight: beside the count, so it stays off the boss. */
+.hud-spilled {
+	margin-inline-start: -0.6em;
+	padding: 0 0.3em;
+	background: var(--hud-panel);
+	white-space: nowrap;
+	animation: hud-rise 0.25s ease-out;
 }
 
 /* The bag grows with the coins in it. */
@@ -351,7 +367,7 @@
 	margin: 0;
 }
 
-/* The ancestor's note: linen in a woven border, the one place the HUD uses many words. */
+/* The ancestor's letter: linen in a woven border. Twenty words at most (#634); the whole of it is on the Family tab. */
 .hud-note {
 	max-inline-size: 28em;
 	margin: 0;
@@ -362,29 +378,29 @@
 	color: var(--ui-ink);
 	text-shadow: none;
 	font-size: 1.1em;
+	text-wrap: pretty;
 	animation: hud-rise 0.4s ease-out;
+}
+
+/* With the heir or an enemy where it would stand: at the head of the screen, between the top corners. A fighting lesson does the same (#664). */
+:is(.hud-note, .hud-teach)[data-at='head'] {
+	position: absolute;
+	inset-block-start: 0.5em;
+	inset-inline: 0;
+	inline-size: fit-content;
+	margin-inline: auto;
+	/* index.ts narrows it to the room between the corners, or drops it under them. */
 }
 
 .hud-note blockquote {
 	margin: 0;
 }
 
-.hud-note figcaption {
-	display: flex;
-	justify-content: space-between;
-	gap: 1em;
-	margin-block-start: 0.4em;
-}
-
 .hud-note-author {
-	margin-inline-start: auto;
+	margin-block-start: 0.2em;
 	color: var(--ui-family);
 	font-weight: 700;
-}
-
-/* A long note turns its pages (#286): which one this is. */
-.hud-note-page {
-	font-size: 0.85em;
+	text-align: end;
 }
 
 .hud-veil {
@@ -405,19 +421,34 @@
 	display: none;
 }
 
-/* The painted card leaves its top half clear, so nothing of play's toast column may show through it (#407 L2). */
-.ana-hud:has(> .hud-veil:not([hidden]):is([data-mode='card'], [data-mode='prompt'])) > .hud-toasts {
+/*
+ * The painted card leaves its top half clear, so nothing of play's toast column may show through it (#407 L2). Nor
+ * under "<heir> has fallen", where a place line still up read as part of it (#580).
+ */
+.ana-hud:has(> .hud-veil:not([hidden])) > .hud-toasts {
 	visibility: hidden;
 }
 
 .hud-veil[data-mode='death'] {
-	background: radial-gradient(circle, #0b0a0d99 0%, #0b0a0df2 70%);
+	/* The heir is seen to fall first: core/fall.ts says when, and hud/ sets both. */
+	background: rgb(11 10 13 / calc(var(--dark, 1) * 55%));
+	animation: none;
+}
+
+.hud-death {
+	place-self: end center;
+	padding-block: 2.5em;
+	opacity: var(--words, 1);
+}
+
+.hud-death[data-side='top'] {
+	place-self: start center;
 }
 
 .hud-death-name {
 	margin: 0;
-	font-size: 2em;
-	letter-spacing: 0.04em;
+	color: var(--hud-gold);
+	font: 400 2.8em/1.05 var(--ui-names);
 }
 
 .hud-death-relic {
@@ -432,16 +463,15 @@
 
 .hud-card-gen {
 	margin: 0;
-	font-size: 1.1em;
-	letter-spacing: 0.3em;
-	text-transform: uppercase;
-	opacity: 0.8;
+	font-size: 1.2em;
+	font-weight: 700;
 }
 
 .hud-card-heir {
-	margin: 0.2em 0 0;
-	font-size: 2.6em;
-	font-weight: 700;
+	margin: 0.05em 0 0;
+	color: var(--hud-gold);
+	/* A whole number of px tall at 100% text: it stands right on the chronicle line. */
+	font: 400 3.5em/1 var(--ui-names);
 }
 
 .hud-card-sound {
@@ -531,10 +561,10 @@
 	align-items: center;
 	gap: 0.6em;
 	padding: 0.6em 1.6em;
-	border: 0.15em solid var(--hud-gold);
-	border-radius: 0.4em;
-	background: var(--hud-gold);
-	color: #1d1b22;
+	border: 2px solid var(--ui-night);
+	background: var(--ui-gold);
+	box-shadow: inset 0 0 0 2px #ffee99, inset 0 -6px #ddaa33;
+	color: var(--ui-ink);
 	text-shadow: none;
 	font: inherit;
 	font-size: 1.5em;
@@ -544,6 +574,52 @@
 }
 
 /* A play triangle drawn in CSS, so the button reads without its words. */
+/* The card's words and the button stand together; one alone keeps the middle as before. */
+:where(.hud-veil:has(> .hud-continue:not([hidden]))) {
+	align-content: center;
+	row-gap: 0.75em;
+}
+
+/* The line goes between the name and the button, painted card or not. */
+.hud-veil:has(> .hud-continue:not([hidden])) > .hud-chronicle {
+	position: static;
+}
+
+/* The focus ring stands 0.45em off the button: a clear 12 px between it and the line above, and it stays on the screen. */
+.hud-continue {
+	margin-block: calc(0.45em + 12px) 0.45em;
+}
+
+/* Under a card its place is kept, unseen: the words above it stay put when it comes up (#667). */
+.hud-veil[data-mode='card'] .hud-continue {
+	visibility: hidden;
+	animation: none;
+}
+
+.hud-continue-named {
+	display: none;
+}
+
+.hud-continue-key {
+	display: inline-grid;
+	place-items: center;
+	min-inline-size: 1.5em;
+	block-size: 1.5em;
+	padding: 0 0.3em;
+	border: 0.12em solid currentColor;
+	border-block-end-width: 0.25em;
+	font: inherit;
+	font-size: 0.85em;
+}
+
+.hud-continue-key[data-device='gamepad'] {
+	inline-size: 1.5em;
+	padding: 0;
+	box-sizing: border-box;
+	border-radius: 50%;
+	border-block-end-width: 0.12em;
+}
+
 .hud-continue-play {
 	inline-size: 0;
 	block-size: 0;
@@ -685,6 +761,15 @@
 	transform: translate(-100%, -50%);
 }
 
+/* At the head of the screen, off the speaker and the heir: nobody for a tail to point at. */
+.hud-barks .hud-bark[data-anchor='world'][data-side='head'] {
+	transform: translate(-50%, 0);
+}
+
+.hud-bark[data-anchor='world'][data-side='head']::after {
+	content: none;
+}
+
 .hud-bark[data-anchor='world'][data-side='right']::after,
 .hud-bark[data-anchor='world'][data-side='left']::after {
 	inset-block-start: 50%;
@@ -712,6 +797,24 @@
 	margin-block-end: 4em;
 }
 
+/*
+ * In a guardian's fight index.ts puts it where it is clear of the fight, as wide as a bubble. Large text gives way on
+ * a short screen, where at twice the size no place beside the bridge would hold it.
+ */
+.hud-captions[data-said='true'] {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: max-content;
+	max-inline-size: 18em;
+	font-size: min(1em, max(1rem, 5cqb));
+}
+
+/* Rising into place would cross the guardian's name and bar. */
+.hud-captions[data-said='true'] .hud-bark {
+	animation-name: hud-fade;
+}
+
 /* A place line: no speaker, so no tail, and a running stitch for an edge. */
 .hud-bark[data-anchor='caption'] {
 	max-inline-size: 30em;
@@ -719,6 +822,13 @@
 	background: #f6e2cc;
 	outline: 2px solid #f6e2cc;
 	text-align: center;
+}
+
+/* Somebody's words, in a fight: a bubble's edge. */
+.hud-bark[data-anchor='caption'][data-said='true'] {
+	border: 2px solid var(--ui-ink);
+	outline: 0;
+	background: var(--ui-linen);
 }
 
 .hud-bark-speaker {
@@ -740,10 +850,8 @@
 	max-inline-size: 30em;
 	margin: 0 auto;
 	padding-inline: 1em;
-	font-family: Georgia, 'Times New Roman', serif;
 	font-size: 1.25em;
-	font-style: italic;
-	line-height: 1.4;
+	line-height: 1.35;
 	animation: hud-rise 0.6s ease-out;
 }
 
@@ -1104,10 +1212,21 @@
 }
 
 .hud-turn-label {
-	font-size: 0.95em;
-	letter-spacing: 0.25em;
-	text-transform: uppercase;
-	opacity: 0.85;
+	font-weight: 700;
+}
+
+/* No height for the mark beside the chronicle line: hud/ measures (fitTurn). The name alone, then neither, but for a screen reader. */
+.hud-turn:is([data-fit='name'], [data-fit='heard']) .hud-turn-icon {
+	display: none;
+}
+
+.hud-turn[data-fit='heard'] {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 /*
@@ -1116,6 +1235,22 @@
  */
 .ana-hud:has(> .hud-veil:not([hidden])) .hud-teach {
 	display: none;
+}
+
+/* On a phone the letter's words stop at 20 px, as the other notes' do on the shortest (touch.css). */
+@container hud (max-height: 30em) and (max-width: 960px) {
+	.hud-toasts .hud-note,
+	.hud-note[data-at='head'] {
+		font-size: min(1em, 20px);
+	}
+}
+
+/* On the smallest phone, 20 px words left the letter no room below a heir at mid-screen, so it was seldom seen: 16 px, as the prompts there. */
+@container hud (max-height: 350px) and (max-width: 960px) {
+	.hud-toasts .hud-note,
+	.hud-note[data-at='head'] {
+		font-size: min(1em, 16px);
+	}
 }
 
 /*
@@ -1127,6 +1262,19 @@
 	/* Half the woven border on the note, and a plain gold edge on a find, as on the menus: the height is worth more to the field here. */
 	.hud-note {
 		--ui-stitch: 1px;
+		padding: 0.3em 0.7em;
+		font-size: 1em;
+		line-height: 1.25;
+	}
+
+	/* The name runs on from the last word: a line of its own is a line over the field. */
+	.hud-note > * {
+		display: inline;
+	}
+
+	.hud-note-author {
+		margin-inline-start: 0.5em;
+		white-space: nowrap;
 	}
 
 	.hud-item {
@@ -1186,13 +1334,29 @@
 		overflow: hidden;
 	}
 
-	.hud-turn,
+	.hud-death {
+		align-self: center;
+		margin-block-start: auto;
+		padding-block: 1.25em;
+	}
+
+	.hud-death[data-side='top'] {
+		align-self: center;
+		margin-block: 0 auto;
+	}
+
+	.hud-turn:not([data-fit='heard']),
 	.hud-chronicle {
 		position: static;
 	}
 
 	.hud-turn {
 		order: -1;
+	}
+
+	/* Nothing on the card is squeezed under its own words: the river's mark gives way instead. */
+	.hud-veil > * {
+		flex-shrink: 0;
 	}
 
 	.hud-chronicle {
@@ -1203,7 +1367,7 @@
 
 	/* Still the largest words on the card, with room left for the line under them. */
 	.hud-card-heir {
-		font-size: 2em;
+		font-size: 2.4em;
 	}
 
 	.hud-continue {
@@ -1256,11 +1420,22 @@
 	}
 
 	.hud-card-heir {
-		font-size: 1.6em;
+		font-size: 1.8em;
 	}
 
 	.hud-continue {
 		font-size: 1em;
+	}
+
+	/* No room for the name and the button both: the button takes the name's place, and says it. */
+	.hud-veil[data-mode='card'] .hud-continue,
+	.hud-veil[data-mode='prompt'] .hud-card,
+	.hud-continue-plain {
+		display: none;
+	}
+
+	.hud-continue-named {
+		display: inline;
 	}
 }
 

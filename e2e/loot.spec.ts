@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, gotoGame, test, type GameHook } from './game';
+import { bootGame, expect, gotoGame, noPixels, test, type GameHook } from './game';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 interface LootState {
 	coins: number;
@@ -76,6 +78,158 @@ test('a spill of one coin says coin, not coins (#235)', async ({ page }) => {
 	await expect(page.locator('.loot-float')).toContainText('Dropped 1 coin - grab it!');
 });
 
+test('two hits leave one line over the heir, about the second (#709)', async ({ page }) => {
+	await bootGame(page, 'loot-spill-twice', 'renderer=none');
+	await fillPouch(page, 40);
+	const lines = await page.evaluate(async () => {
+		const g = window.__game as unknown as Hook & { ctx: { run: { pouch: number } } };
+		const texts = () => [...document.querySelectorAll('.loot-float > div')].map((e) => e.textContent);
+		g.do('damagePlayer', 0.5);
+		const first = texts();
+		g.step(90);
+		g.ctx.run.pouch = 20;
+		g.do('damagePlayer', 0.5);
+		return { first, second: texts() };
+	});
+	expect(lines.first).toEqual(['Dropped 6 coins - grab them!']);
+	expect(lines.second).toEqual(['Dropped 3 coins - grab them!']);
+});
+
+test('a spill with nobody about takes the place of the words by the pouch (#709)', async ({ page }) => {
+	await bootGame(page, 'loot-spill-after-foe', 'renderer=none');
+	const seen = await page.evaluate(async () => {
+		const g = window.__game as unknown as Hook & { ctx: { run: { pouch: number }; entities: { foeUp(): boolean; player: { position: { x: number; z: number } } } } };
+		const said = () => [...document.querySelectorAll<HTMLElement>('.hud-spilled, .hud-pouch-short, .loot-float > div')].filter((e) => !e.hidden).map((e) => e.innerText);
+		const { x, z } = g.ctx.entities.player.position;
+		g.do('clearEnemies');
+		g.do('spawnEnemy', 'rusher', x + 3, z);
+		for (let n = 0; n < 300 && !g.ctx.entities.foeUp(); n++) g.step(1);
+		g.ctx.run.pouch = 40;
+		g.do('damagePlayer', 0.5);
+		const near = said();
+		g.do('clearEnemies');
+		g.step(90);
+		g.ctx.run.pouch = 40;
+		g.do('damagePlayer', 0.5);
+		return { near, alone: said() };
+	});
+	expect(seen).toEqual({ near: ['-6', 'Grab the coins!'], alone: ['Dropped 6 coins - grab them!'] });
+});
+
+test('the words by the pouch stay behind when the heir leaves the room, as the coins do not (#709)', async ({ page }) => {
+	await bootGame(page, 'loot-spill-leave', 'room=forest-edge&renderer=none');
+	const seen = await page.evaluate(async () => {
+		const g = window.__game as unknown as Hook & { ctx: { run: { pouch: number }; entities: { foeUp(): boolean; player: { position: { x: number; z: number } } } } };
+		const said = () => [...document.querySelectorAll<HTMLElement>('.hud-spilled, .hud-pouch-short')].filter((e) => !e.hidden).map((e) => e.innerText);
+		const { x, z } = g.ctx.entities.player.position;
+		g.do('clearEnemies');
+		g.do('spawnEnemy', 'rusher', x + 3, z);
+		for (let n = 0; n < 300 && !g.ctx.entities.foeUp(); n++) g.step(1);
+		g.ctx.run.pouch = 40;
+		g.do('damagePlayer', 0.5);
+		const near = said();
+		g.do('enterRoom', 'village');
+		return { near, after: said(), pouch: g.ctx.run.pouch };
+	});
+	expect(seen).toEqual({ near: ['-6', 'Grab the coins!'], after: [], pouch: 40 });
+});
+
+for (const [width, height, scale] of [
+	[844, 390, 1],
+	[568, 320, 1],
+	[568, 320, 2],
+] as const) {
+	test(`with an enemy up, a spill is said by the pouch, the first two with what to do about it, at ${width}x${height} and ${scale * 100}% text (#709)`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await page.addInitScript((s) => localStorage.setItem('ana:settings', JSON.stringify({ textScale: s })), scale);
+		await bootGame(page, `loot-spill-foe-${width}-${scale}`, 'renderer=none');
+		const hits = await page.evaluate(async () => {
+			const g = window.__game as unknown as Hook & { ctx: { run: { pouch: number }; entities: { foeUp(): boolean; player: { position: { x: number; z: number } } } } };
+			const seen = [];
+			for (let i = 0; i < 3; i++) {
+				g.do('clearEnemies');
+				const { x, z } = g.ctx.entities.player.position;
+				g.do('spawnEnemy', 'rusher', x + 3, z);
+				for (let n = 0; n < 300 && !g.ctx.entities.foeUp(); n++) g.step(1);
+				g.ctx.run.pouch = 40;
+				g.do('healPlayer', 9);
+				g.do('damagePlayer', 0.5);
+				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+				for (const a of document.getAnimations()) if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
+				const grab = document.querySelector<HTMLElement>('.hud-pouch-short')!;
+				const box = grab.getBoundingClientRect();
+				const heir = document.querySelector('.hud-tr')!.getBoundingClientRect();
+				seen.push({ pouch: document.querySelector<HTMLElement>('.hud-spilled')!.innerText, grab: grab.hidden ? null : grab.innerText, clear: grab.hidden || (box.left >= 0 && box.right < heir.left), over: document.querySelector('.loot-float')!.textContent });
+				// The next is a new line, not more of this one.
+				g.do('clearEnemies');
+				while (!grab.hidden) await new Promise((done) => requestAnimationFrame(done));
+			}
+			return seen;
+		});
+		const line = { pouch: '-6', clear: true, over: '' };
+		expect(hits).toEqual([{ ...line, grab: 'Grab the coins!' }, { ...line, grab: 'Grab the coins!' }, { ...line, grab: null }]);
+	});
+}
+
+for (const [width, height, scale, touch] of [
+	[844, 390, 1, true],
+	[568, 320, 2, true],
+	[1280, 720, 1, false],
+] as const) {
+	test.describe(`in a boss fight at ${width}x${height} and ${scale * 100}% text`, () => {
+		test.use({ viewport: { width, height }, hasTouch: touch });
+
+		test('a spill is said in the row of the coins, not over the boss', async ({ page }) => {
+			await page.addInitScript((s) => localStorage.setItem('ana:settings', JSON.stringify({ textScale: s })), scale);
+			await bootGame(page, `loot-spill-boss-${width}`, 'renderer=none&room=guardian-glade');
+			if (touch) await page.touchscreen.tap(width * 0.5, height * 0.4);
+			// In one go: the line is up for 2.4 seconds, which a slow machine can spend between two calls.
+			const seen = await page.evaluate(async () => {
+				const g = window.__game as unknown as Hook & { emit(type: string, payload: unknown): void; ctx: { run: { pouch: number }; kingdom: { update(fn: (k: { bank: number }) => void): void } } };
+				const about = { guardianId: 'old-stag', roomId: 'guardian-glade' };
+				const box = (e: Element) => {
+					const { left, top, right, bottom } = e.getBoundingClientRect();
+					return { left, top, right, bottom };
+				};
+				g.ctx.run.pouch = 70;
+				// Three figures at home take the most room the row is likely to need.
+				g.ctx.kingdom.update((k) => void (k.bank = 250));
+				g.emit('guardian:fighting', { ...about, on: true });
+				window.__game!.do('damagePlayer', 1);
+				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+				const el = document.querySelector('.hud-spilled')!;
+				const rises = () => el.getAnimations().filter((a) => a.playState === 'running').length;
+				for (const a of el.getAnimations()) a.finish();
+				// A second hit while the first number is up plays the rise again.
+				const spill = (value: number) => g.emit('loot:dropped', { dropId: 'again', position: { x: 0, y: 0, z: 0 }, value, sourceId: 'pouch' });
+				const done = rises();
+				spill(7);
+				const again = { done, second: rises(), text: el.textContent };
+				spill(11);
+				for (const a of el.getAnimations()) a.finish();
+				const fight = {
+					again,
+					text: el.textContent,
+					box: box(el),
+					row: box(document.querySelector('.hud-coins')!),
+					others: ['.hud-pouch', '.hud-bank', '.hud-hearts', '.hud-tr', '#touch-controls .touch-button:not([hidden])'].flatMap((s) => [...document.querySelectorAll(s)].map(box)),
+					over: document.querySelector('.loot-float')!.textContent,
+				};
+				g.emit('guardian:fighting', { ...about, on: false });
+				return fight;
+			});
+			expect(seen.text).toBe('-11');
+			expect(seen.again).toEqual({ done: 0, second: 1, text: '-7' });
+			expect(seen.over, 'nothing is said over the heir').toBe('');
+			expect(seen.box.right).toBeGreaterThan(seen.box.left);
+			expect(seen.box.top).toBeGreaterThanOrEqual(seen.row.top - 1);
+			expect(seen.box.bottom).toBeLessThanOrEqual(seen.row.bottom + 1);
+			expect(seen.others.filter((o) => o.left < seen.box.right && seen.box.left < o.right && o.top < seen.box.bottom && seen.box.top < o.bottom)).toEqual([]);
+			await expect(page.locator('.hud-spilled')).toBeHidden({ timeout: 20_000 });
+		});
+	});
+}
+
 test('banking at the family house keeps the coins across a reload', async ({ page }) => {
 	await bootGame(page, 'loot-bank');
 	await fillPouch(page, 12);
@@ -92,7 +246,8 @@ test('banking at the family house keeps the coins across a reload', async ({ pag
 });
 
 test('death leaves a relic the next heir recovers and must carry home', async ({ page }) => {
-	await bootGame(page, 'loot-relic');
+	// Drawn in software on CI, this one took 28 to 66 s of its 60, and nothing in it looks at the picture.
+	await bootGame(page, 'loot-relic', 'renderer=none');
 	await teleport(page, 1, 4);
 	await fillPouch(page, 9);
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));

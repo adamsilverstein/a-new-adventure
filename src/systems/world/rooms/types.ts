@@ -113,6 +113,10 @@ export interface SpawnDef {
 	count?: number;
 	/** Casters only: hold this spot and never close in (the river's perched casters). */
 	perch?: boolean;
+	/** Perched casters only: seconds its first bolt waits on top of the usual, so an heir can see it before it fires. */
+	holdFire?: number;
+	/** Hits it takes, instead of its kind's. */
+	health?: number;
 	/** Guardians only: the fight's floor. Leaving it while the guardian kneels spares it; without one, leaving the room does. */
 	arena?: { x: number; z: number; w: number; d: number };
 }
@@ -136,6 +140,8 @@ export interface LampDef {
 	y?: number;
 	/** Y rotation in radians; at 0 the arm points east. */
 	facing?: number;
+	/** How brightly it lights what is round it. Default 1.6; less where several stand together. */
+	strength?: number;
 }
 
 /** One authored state of a room. Every room has `base`; changed states carry a tell. */

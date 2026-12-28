@@ -120,8 +120,10 @@ export function coinLines(heir: HeirEntry, rooms: Record<RoomId, RoomDef>): stri
 	const lines: string[] = [];
 	if (heir.coinsBanked) lines.push(t('family.banked', { coins: heir.coinsBanked }));
 	const allWaiting = heir.waiting.length === 1 && heir.waiting[0]!.coins === heir.coinsLost && !heir.recovered.length;
-	if (heir.coinsLost && !allWaiting) lines.push(t('family.lost', { coins: heir.coinsLost }));
+	if (heir.coinsLost && !allWaiting && !heir.thief) lines.push(t('family.lost', { coins: heir.coinsLost }));
 	for (const r of heir.waiting) lines.push(t('family.waiting', { coins: r.coins, room: inSentence(roomName(rooms, r.roomId)) }));
+	if (heir.thief) lines.push(t(heir.thief.coins ? 'family.thief' : 'family.thief.bare', { enemy: heir.thief.name, coins: heir.thief.coins, room: inSentence(roomName(rooms, heir.thief.roomId)) }));
+	if (heir.cape) lines.push(t('family.cape', { heir: heir.cape.by, enemy: heir.cape.from }));
 	for (const r of heir.recovered) lines.push(t('family.recovered', { coins: r.coins, heir: r.by }));
 	return lines;
 }
@@ -186,7 +188,7 @@ export function findLine(find: HeirFind): string {
 	return t('family.found', { item: inSentence(itemName(find.itemId)) });
 }
 
-/** The Family tab: one card per heir, oldest first, each focusable so a pad can scroll the list. */
+/** The Family tab: one card per heir, oldest first, with the whole letter each left (#634), each focusable so a pad can scroll the list. */
 export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Record<RoomId, RoomDef>): void {
 	list.replaceChildren();
 	for (const heir of heirs) {
@@ -207,6 +209,7 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 			{ className: `family-heir family-${heir.fate}`, tabIndex: 0, id: `family-${heir.generation}` },
 			portrait(heir.look, heir.name, heir.generation),
 			el('div', { className: 'family-text' }, el('p', { className: 'family-gen' }, t('family.generation', { generation: heir.generation })), name, el('p', { className: 'family-fate' }, fateText(heir, rooms)), facts),
+			...(heir.letter ? [el('figure', { className: 'family-letter' }, el('figcaption', {}, t('family.letter')), el('blockquote', {}, heir.letter))] : []),
 		);
 		card.setAttribute('aria-labelledby', `family-${heir.generation}-name`);
 		name.id = `family-${heir.generation}-name`;
@@ -222,6 +225,7 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
 	const name = t('map.room', { room: roomName(rooms, room.roomId), area: t(`map.area.${room.area}`) });
 	const change = room.stateLabel ? t(room.turn ? `map.changed.${room.turn}` : 'map.changed', { generation: room.changedInGeneration, state: room.stateLabel }) : t('map.unchanged');
 	const notes = room.relics.map((relic) => t('map.relic', { heir: relic.heirName, coins: relic.coins }));
+	if (room.thief) notes.unshift(t(room.thief.coins ? 'map.thief' : 'map.thief.bare', { enemy: room.thief.name, heir: room.thief.heirName, coins: room.thief.coins }));
 	if (room.stash) notes.push(t('map.stash'));
 	// Where to go next (#437). On the short screen these come last: the goal has its own line there, and the cut must spare the coins.
 	const ways: string[] = [];
@@ -307,7 +311,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	for (const room of known) {
 		const text = describeRoom(room, rooms);
 		const marks = el('span', { className: 'map-marks' });
-		if (room.relics.length) marks.append(relicIcon());
+		if (room.relics.length || room.thief) marks.append(relicIcon());
 		if (room.stash) marks.append(stashIcon());
 		const marked = marks.childElementCount;
 		const cell = el(

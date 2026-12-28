@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { addFinePointer, bootGame, expect, gotoGame, test } from './game';
+import { addFinePointer, bootGame, expect, gotoGame, noPixels, smallWindow, test } from './game';
 
 /** #423: touch as a third input device. Nothing here is visible; the on-screen controls (#424) call `ctx.input.touch`. */
 
@@ -25,14 +25,18 @@ const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toStrin
 
 test.use({ hasTouch: true });
 // Boots the game; slow on a busy machine.
-test.beforeEach(() => test.slow());
+test.beforeEach(async ({ page }) => {
+	test.slow();
+	await noPixels(page);
+});
 
 const device = (page: Page) => game(page, (g) => g.ctx.input.device);
 const swings = (page: Page) => game(page, (g) => g.bus.log.filter((e) => e.type === 'player:attack').length);
 
 async function boot(page: Page, kingdom: string, query = ''): Promise<void> {
 	await bootGame(page, kingdom, query);
-	await expect.poll(() => game(page, (g) => g.ctx.entities.player?.controllable ?? false)).toBe(true);
+	// With a canvas a busy machine draws a few frames a second, and the heir needs a good many of them.
+	await expect.poll(() => game(page, (g) => g.ctx.entities.player?.controllable ?? false), { timeout: 20_000 }).toBe(true);
 }
 
 /** The middle of the play field, clear of the HUD's corners. */
@@ -78,8 +82,8 @@ test('a real mouse click still swings on a touch screen, and makes the keyboard 
 	await page.touchscreen.tap(at.x, at.y);
 	await expect.poll(() => device(page)).toBe('touch');
 	await page.mouse.move(at.x - 100, at.y - 60);
-	await page.mouse.down();
-	await page.mouse.up();
+	// Sent together: waiting for each on a slow machine holds the button long enough to swing again (#676).
+	await Promise.all([page.mouse.down(), page.mouse.up()]);
 	await expect.poll(() => swings(page)).toBe(1);
 	expect(await device(page)).toBe('keyboard');
 });
@@ -215,7 +219,15 @@ test.describe('browser gestures', () => {
 	const still = { scale: 1, scrollX: 0, scrollY: 0, offsetTop: 0, selection: '' };
 
 	test('a pinch, a double tap, a drag and a long press on the play field do nothing', async ({ page }) => {
-		await boot(page, 'touch-gestures');
+		// It needs the canvas under the fingers, not a good picture: every call into the page waits for a frame.
+		await smallWindow(page);
+		await boot(page, 'touch-gestures', 'quality=5');
+		// The mouse events a browser makes of a touch the canvas didn't cancel, as it would swing.
+		await page.evaluate(() => {
+			const w = window as unknown as { mouse: string[] };
+			w.mouse = [];
+			for (const type of ['mousedown', 'mouseup', 'click']) window.addEventListener(type, () => w.mouse.push(type), true);
+		});
 		const at = await fieldCentre(page);
 		const hud = (await page.locator('.hud-tr').boundingBox())!;
 		const onHud = { x: hud.x + hud.width / 2, y: hud.y + hud.height / 2 };
@@ -226,6 +238,7 @@ test.describe('browser gestures', () => {
 		expect(await pageView(page)).toEqual(still);
 		await drag(page, at, -150);
 		expect(await pageView(page)).toEqual(still);
+		expect(await page.evaluate(() => (window as unknown as { mouse: string[] }).mouse), 'no mouse click made of a touch').toEqual([]);
 		// A long press over the HUD's text, where a selection or a callout would start.
 		let menus = 0;
 		await page.exposeFunction('sawContextMenu', () => menus++);

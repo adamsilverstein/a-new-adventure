@@ -107,7 +107,8 @@ export const TUNING: Record<EnemyKind, EnemyTuning> = {
 		recover: 1.2,
 		stagger: 0,
 		steady: 2,
-		damage: 1.5,
+		// Two mistakes must leave a new heir standing (#611).
+		damage: 1,
 		knockback: 13,
 		turn: 3,
 		armour: { chip: 0.25, open: 2.4, nerve: 6, close: 0.25 },

@@ -38,6 +38,8 @@ export interface Hour {
 	footing?: number;
 	/** Multiplies how bright enemies' outlines are: they are pale blue, and so is some of this light. */
 	ink?: number;
+	/** Multiplies how pale shallow water is. */
+	shallows?: number;
 	/** It rains: drops, rings where they land, and wet ground. */
 	rain?: boolean;
 	/** Lamps are lit behind the windows. */
@@ -54,7 +56,7 @@ export const HOURS = {
 	dawn: { light: [0x6c88c4, 0x8498c4, 0xa8b4cc, 0xdcd0dc, 0xffe4e0], gain: [1.5, 1.5, 1.35, 1.1, 1], share: 1, flat: 0.15, air: 0xe4dcec, airShare: 0.8, low: 0.68, mist: 0.34, mistFar: 0.3, mistFlat: 0.012, shaft: 0.14, shaftColor: 0xffd8d0, saturation: 0.92, contrast: 1.13, rim: 0.8, footing: 0.9, ink: 1.2, places: { village: { light: [0x7488bc, 0xa09cc0, 0xd4bccc, 0xf0d4dc, 0xfae4e6], gain: [1.75, 1.8, 1.55, 1.2, 1.05], share: 1, mist: 0.55 } } },
 	rain: { light: [0x70889c, 0x889cac, 0xa6b6c0, 0xb8c6ce, 0xc8d4da], gain: [2.3, 2.2, 2, 1.45, 1.25], share: 0.85, flat: 0.55, air: 0xb4c4d0, airShare: 0.8, low: 1.35, mist: 0.08, mistFar: 0.28, mistFlat: 0.012, cover: -0.12, soft: 0.3, shaft: -1, saturation: 0.86, contrast: 1.1, lane: 0.6, rim: 0.9, rimColor: 0xc4dcf4, footing: 1.2, ink: 1.1, rain: true },
 	evening: { light: [0x5048a8, 0x7c60b4, 0xb48ca4, 0xffc088, 0xffd498], gain: [2.4, 2.3, 2.1, 1.55, 1.25], share: 0.8, air: 0xffa05c, airShare: 0.4, low: 0.62, mist: 0.02, mistFar: 0.14, mistFlat: 0.02, shaft: 0.22, shaftColor: 0xff9c48, saturation: 1.04, contrast: 1.12, bloom: 1.15, rim: 0.6, rimColor: 0xffc070, footing: 1, places: { village: { light: [0x5c48a4, 0x8060b0, 0xc49498, 0xf4c49c, 0xffd8a8], gain: [2.6, 2.4, 1.85, 1.15, 0.95], saturation: 0.98 }, forest: { gain: [2.7, 2.6, 2.4, 1.7, 1.35] } } },
-	moon: { light: [0x4a5cb4, 0x5c74c4, 0x7894d8, 0x9cbcf0, 0xc8dcff], gain: [2.6, 2.5, 2.2, 1.65, 1.25], share: 0.85, air: 0x5c88dc, airShare: 0.7, low: 0.7, mist: 0.08, mistFar: 0.16, mistFlat: 0.03, cover: -0.04, soft: -0.06, shaft: 0.12, shaftColor: 0xa8ccff, saturation: 1, contrast: 1.25, bloom: 1.4, lane: 0.75, rim: 0.4, rimColor: 0xa4ccff, footing: 1, ink: 1.3, lamps: true, places: { village: { gain: [2.1, 2, 1.65, 1.15, 0.95] }, forest: { gain: [2, 1.9, 1.6, 1.2, 1] } } },
+	moon: { light: [0x4a5cb4, 0x5c74c4, 0x7894d8, 0x9cbcf0, 0xc8dcff], gain: [2.6, 2.5, 2.2, 1.65, 1.25], share: 0.85, air: 0x5c88dc, airShare: 0.7, low: 0.7, mist: 0.08, mistFar: 0.16, mistFlat: 0.03, cover: -0.04, soft: -0.06, shaft: 0.12, shaftColor: 0xa8ccff, saturation: 1, contrast: 1.25, bloom: 1.4, lane: 0.75, rim: 0.4, rimColor: 0xa4ccff, footing: 1, ink: 1.3, shallows: 0.75, lamps: true, places: { village: { gain: [2.1, 2, 1.65, 1.15, 0.95] }, forest: { gain: [2, 1.9, 1.6, 1.2, 1] } } },
 } as const satisfies Record<string, Hour>;
 
 export type HourName = keyof typeof HOURS;
@@ -120,6 +122,7 @@ export function underHour(mood: Mood, hour: Hour, lean = 1): Mood {
 	m.rimStrength = Math.max(mood.rimStrength, (hour.rim ?? 0) * lean);
 	if (hour.rimColor !== undefined) m.rim = mood.rim.clone().lerp(new Color(hour.rimColor), 0.6 * lean);
 	m.ink *= by(hour.ink ?? 1);
+	m.shallows *= by(hour.shallows ?? 1);
 	m.footing = Math.max(mood.footing, (hour.footing ?? 0) * lean);
 	return m;
 }

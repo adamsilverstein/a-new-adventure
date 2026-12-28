@@ -127,6 +127,8 @@ export const ATMOSPHERE = {
 	atmFooting: { value: 1 },
 	/** Rain lies on the ground, 0 or 1. */
 	atmWet: { value: 0 },
+	/** How much of its own colour pale, shallow water keeps. */
+	atmShallows: { value: 1 },
 	/** Saturation graded in the material, for the rungs without post passes. Below 0 is off. */
 	atmSaturation: { value: -1 },
 	/** 1 while drawing for the post passes, 0 straight to the screen. */
@@ -294,6 +296,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	uniform float atmInk;
 	uniform float atmFooting;
 	uniform float atmWet;
+	uniform float atmShallows;
 	uniform float atmPost;
 	uniform vec3 atmMistLow;
 	uniform vec3 atmMistHigh;

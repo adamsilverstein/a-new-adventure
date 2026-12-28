@@ -278,6 +278,9 @@ const PAINT = /* glsl */ `
 	float ripple = mix(crisp(ripplesAlong(waterAt.xy, t)), crisp(ripplesAlong(waterAt.yx, t)), turnZ);
 	// Where the light lies across a current its strokes would cross the ripples like a weave.
 	water = mix(water, rimColour * 1.45, ripple * (0.42 + 0.25 * gust) * (1.0 - 0.75 * lane * turnZ));
+	#ifdef ATM_AIR
+		if (atmOn > 0.5) water *= mix(1.0, atmShallows, smoothstep(0.08, 0.2, dot(water, vec3(0.2126, 0.7152, 0.0722))));
+	#endif
 	// Foam: a broken line against every edge, and a thinner one just off it, both carried along.
 	// Measured across both axes, so it breaks up along a bank whichever way that runs.
 	vec2 q = waterAt * mat2(0.8, 0.6, -0.6, 0.8);

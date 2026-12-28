@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { ROOMS } from '../src/systems/world/rooms';
 import { bootGame, expect, test } from './game';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -395,5 +396,123 @@ for (const [w, h, textScale] of [
 		expect(seen.pinned).toBeGreaterThan(20);
 		expect(seen.hits).toEqual([]);
 		expect(errors).toEqual([]);
+	});
+}
+
+for (const textScale of [1, 2]) {
+	test(`door labels and a fallen heir's name can be read on the smallest phone, at text ${textScale}x (#801)`, async ({ page }) => {
+		test.setTimeout(120_000);
+		await page.setViewportSize({ width: 568, height: 320 });
+		await bootGame(page, `labels-small-${textScale}`, 'renderer=none');
+		const seen = await page.evaluate(async (textScale) => {
+			const g = window.__game as Any;
+			g.do('setSettings', { textScale, damageTaken: 0 });
+			for (const [room, state] of [['forest-edge', 'overgrown'], ['ember-hollow', 'cleared']]) Object.assign(g.ctx.kingdom.room(room), { stateId: state, changedInGeneration: 1 });
+			g.ctx.kingdom.update((k: Any) => {
+				k.generation = 2;
+				k.relics.push({ id: 'relic-small', roomId: 'village', position: { x: 2, y: 0, z: 2 }, coins: 114, generation: 1, heirName: 'Aldric' });
+			});
+			const cam = g.ctx.camera;
+			const out: { text: string; height: number; inside: boolean }[] = [];
+			/** Every sign up now: how tall its smallest letters are in pixels, and whether all of it is on screen. */
+			const read = () => {
+				cam.updateMatrixWorld();
+				g.ctx.scene.updateMatrixWorld(true);
+				g.ctx.scene.traverse((o: Any) => {
+					if (!o.isSprite) return;
+					for (let n = o; n; n = n.parent) if (!n.visible) return;
+					const relic = Math.abs(o.scale.x / o.scale.y - 3.6 / 0.99) < 0.01 && !o.userData.caption;
+					if (!o.userData.caption && !relic) return;
+					const V = cam.position.clone();
+					const p = o.getWorldPosition(V.clone()).applyMatrix4(cam.matrixWorldInverse);
+					const e = cam.projectionMatrix.elements;
+					// A pin's words are drawn larger with their pin.
+					const size = o.getWorldScale(V.clone());
+					const [x, y] = [(p.x * e[0]) / -p.z, ((p.y + size.y * (0.5 - o.center.y)) * e[5]) / -p.z];
+					const [hw, hh] = [(size.x * e[0]) / -p.z / 2, (size.y * e[5]) / -p.z / 2];
+					out.push({ text: o.userData.caption ?? 'relic', height: hh * 320 * (relic ? 0.26 / 0.99 : 0.5), inside: Math.abs(x) + hw <= 1.001 && Math.abs(y) + hh <= 1.001 });
+				});
+			};
+			const wait = () => new Promise((r) => setTimeout(r, 700));
+			g.do('enterRoom', 'village');
+			g.ctx.entities.player.teleport({ x: 0, y: 0, z: 3.5 });
+			await wait();
+			read();
+			g.do('enterRoom', 'bramble-path');
+			// By its west and east doors, 3 m off.
+			for (const x of [-8, 8]) {
+				g.ctx.entities.player.teleport({ x, y: 0, z: 0 });
+				await wait();
+				read();
+			}
+			return out;
+		}, textScale);
+		expect(seen.map((s) => s.text)).toEqual(expect.arrayContaining(['relic', 'Overgrown', 'Cleared']));
+		for (const s of seen) {
+			expect(s.inside, s.text).toBe(true);
+			expect(s.height, s.text).toBeGreaterThanOrEqual(12.5 * Math.min(textScale, 1.6));
+		}
+	});
+}
+
+for (const [w, h, textScale] of [
+	[568, 320, 1],
+	[568, 320, 2],
+	[844, 390, 2],
+] as const) {
+	test(`every changed door says what changed, once and whole, as the heir walks up to it, at ${w}x${h} and text ${textScale}x`, async ({ page }) => {
+		test.setTimeout(300_000);
+		await page.setViewportSize({ width: w, height: h });
+		await bootGame(page, `labels-doors-${w}-${textScale}`, 'renderer=none');
+		// Each room's first change that a door tells of.
+		const changes = Object.values(ROOMS).flatMap((r) => {
+			const change = Object.entries(r.states).find(([id, s]) => id !== 'base' && s.tell);
+			return change ? [[r.id, change[0]]] : [];
+		});
+		const doors = Object.values(ROOMS).flatMap((r) => r.doors.filter((d) => (d.side === 'east' || d.side === 'west') && changes.some(([id]) => id === d.to)).map((d) => ({ room: r.id, door: d.id, inward: d.side === 'east' ? -1 : 1 })));
+		const wrong = await page.evaluate(async ({ textScale, changes, doors }) => {
+			const g = window.__game as Any;
+			g.do('setSettings', { textScale, damageTaken: 0 });
+			const out: string[] = [];
+			const cam = g.ctx.camera;
+			for (const { room, door, inward } of doors) {
+				for (const [id, state] of changes) Object.assign(g.ctx.kingdom.room(id), { stateId: id === room ? 'base' : state, changedInGeneration: 1 });
+				g.do('enterRoom', room, door);
+				const { x, z } = g.ctx.entities.player.position;
+				for (const off of [0, 2, 3.5]) {
+					// Not by the door they came in by: that one stays quiet.
+					g.do('enterRoom', room);
+					g.ctx.entities.player.teleport({ x: x + inward * off, y: 0, z });
+					g.step(20);
+					for (let i = 0; i < 1800 && g.cinematic; i++) g.step(1);
+					for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+					cam.updateMatrixWorld();
+					g.ctx.scene.updateMatrixWorld(true);
+					const e = cam.projectionMatrix.elements;
+					const words: { mine: boolean; box: number[] }[] = [];
+					g.ctx.scene.traverse((o: Any) => {
+						if (!o.isSprite || !o.userData.caption) return;
+						let owner = '';
+						for (let n = o; n; n = n.parent) {
+							if (!n.visible) return;
+							owner ||= /^(?:door|tell-pin):(.*)/.exec(n.name)?.[1] ?? '';
+						}
+						const p = o.getWorldPosition(o.position.clone()).applyMatrix4(cam.matrixWorldInverse);
+						const size = o.getWorldScale(o.position.clone());
+						const [hw, hh] = [(size.x * e[0]) / -p.z / 2, (size.y * e[5]) / -p.z / 2];
+						const [cx, cy] = [(p.x * e[0]) / -p.z, (p.y * e[5]) / -p.z + hh * (1 - 2 * o.center.y)];
+						words.push({ mine: owner === door, box: [cx - hw, cy - hh, cx + hw, cy + hh] });
+					});
+					const at = `${room} ${door} at ${off} m`;
+					const mine = words.filter((s) => s.mine);
+					if (mine.length !== 1) out.push(`${at}: ${mine.length} labels, ${words.length} in all`);
+					if (words.some(({ box }) => box.some((v) => Math.abs(v) > 1.001))) out.push(`${at}: cut off`);
+					words.forEach(({ box: a }, i) => words.slice(i + 1).forEach(({ box: b }) => a[0]! < b[2]! && b[0]! < a[2]! && a[1]! < b[3]! && b[1]! < a[3]! && out.push(`${at}: one on another`)));
+				}
+			}
+			return out;
+		}, { textScale, changes, doors });
+		expect(doors.length).toBeGreaterThan(25);
+		expect(wrong).toEqual([]);
 	});
 }

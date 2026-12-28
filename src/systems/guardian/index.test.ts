@@ -1,5 +1,5 @@
 import { airDimTo } from '@art/look/air';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Box3, Scene, Vector3 } from 'three';
 import { kit } from '@art/kit/index';
 import { EventBus } from '@core/bus';
@@ -10,7 +10,7 @@ import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import { MemoryStorage } from '@core/storage';
-import { barringKeeper, type RoomDef } from '../world/rooms';
+import { barringKeeper, ROOMS as BUILT, type RoomDef } from '../world/rooms';
 import { createGuardianSystem } from '.';
 import { testDeck } from './fixtures';
 import { GIFT_BEATS } from './gift';
@@ -46,7 +46,7 @@ const riverSeal: RoomDef = {
 		base: { label: 'River seal', blocks: [{ id: 'portcullis', kind: 'wall', x: 0, z: -7.55, w: 3.6, d: 0.4, h: 3.2 }], props: [{ id: 'river-seal', kind: 'seal-stone', x: 0, z: -2 }], spawns: [] },
 	},
 };
-const ROOMS = { glade, seal: sealRoom, village, 'test-deck': testDeck, 'river-seal': riverSeal };
+const ROOMS = { glade, seal: sealRoom, village, 'test-deck': testDeck, 'river-seal': riverSeal, 'ruined-bridge': BUILT['ruined-bridge']! };
 
 function setup(storage = new MemoryStorage()) {
 	const bus = new EventBus<GameEvents>();
@@ -128,9 +128,21 @@ function bringLow(s: ReturnType<typeof setup>): void {
 	expect(s.state()?.state).toBe('kneel');
 }
 
-const showOf = (s: ReturnType<typeof setup>) => s.debugSnapshot().sealShow as { ms: number; rooms: string[] } | null;
+const showOf = (s: ReturnType<typeof setup>) => s.debugSnapshot().sealShow as { ms: number } | null;
 
 describe('guardian system', () => {
+	it('thins the waves by the bridge on a machine that had slowed down before it got there (#778)', async () => {
+		const s = setup();
+		const share = () => (s.debugSnapshot().surge as { share: number } | null)?.share;
+		const quality = (level: number) => s.bus.emit('quality:changed', { level, pixelRatio: 1, shadows: true, frameMs: null });
+		quality(3);
+		s.enter('ruined-bridge');
+		await vi.waitFor(() => expect(share()).toBeDefined(), 20_000);
+		expect(share()).toBe(0.25);
+		quality(1);
+		expect(share()).toBe(0.75);
+	}, 30_000);
+
 	it('meets the heir in the glade, wary, and records the meeting', () => {
 		const s = setup();
 		s.enter('glade');
@@ -445,16 +457,13 @@ describe('guardian system', () => {
 		}
 	});
 
-	it('stages the seal break and names the rooms the family changed, and clears on cinematic:ended', () => {
+	it('stages the seal break, and clears on cinematic:ended', () => {
 		const s = setup();
-		s.kingdom.update((k) => {
-			k.history.push({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'glade', coinsBanked: 0, coinsLost: 0, changes: [{ roomId: 'glade', from: 'base', to: 'trampled', reason: 'fought' }] });
-		});
 		s.enter('glade');
 		bringLow(s);
 		s.enter('seal');
 		s.entities.interactables.get('seal:seal-stone')!.interact();
-		expect(showOf(s)).toMatchObject({ ms: 0, rooms: ['glade'] });
+		expect(showOf(s)).toMatchObject({ ms: 0 });
 		s.step(1.6);
 		const cues = s.events.filter((e) => e.type === 'fx:sound').map((e) => (e.payload as { cue: string }).cue);
 		expect(cues).toEqual(expect.arrayContaining(['seal-crack', 'seal-break']));
@@ -1392,7 +1401,7 @@ describe('guardian system, the bridge troll', () => {
 		s.entities.interactables.get('seal:river-seal')!.interact();
 		s.step(1.5);
 		expect(sealOf().way.run).toBe(0);
-		// The light sets off after the burst and reaches the gate while the lines are up.
+		// The light sets off after the burst and reaches the gate while the pieces hang.
 		s.step(1);
 		expect(sealOf().way.run).toBeGreaterThan(0);
 		expect(sealOf().way.run).toBeLessThan(1);

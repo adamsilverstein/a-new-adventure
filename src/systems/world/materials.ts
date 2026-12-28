@@ -6,10 +6,10 @@ import { Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial } from 'thre
 import { applyExitPalette, createExitMaterials } from './exit-markers';
 import { FOE_COLOUR } from './goal-pin';
 
-/** A stream's deep channel, by palette: dark, so it reads as a drop. */
-const CHANNEL = { normal: 0x05121c, safe: 0x101014 } as const;
+/** A stream's deep channel, by palette: much darker than the shallows, so nobody steps in, and still water rather than a black strip. */
+const CHANNEL = { normal: 0x12485a, safe: 0x101014 } as const;
 /** Its edges and ripples: well under the shallows beside it, so nobody takes it for more to wade. */
-const CHANNEL_RIM = { normal: 0x1a4658, safe: 0x34343c } as const;
+const CHANNEL_RIM = { normal: 0x2f7080, safe: 0x34343c } as const;
 /** Pool water's paler edge, by palette. */
 const POOL_RIM = { normal: 0x8fd0d8, safe: 0x9a9aa2 };
 

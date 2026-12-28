@@ -94,7 +94,27 @@ test('talking to somebody takes the letter down, and the line about the place le
 	expect(await page.locator('.hud-bark[data-anchor="world"]').count()).toBe(0);
 });
 
-test('an heir who walks straight out hears nothing of it, and sees the chest they left once', async ({ page }) => {
+test('a line about the place that still waits is not lost on a reload (#801)', async ({ page }) => {
+	test.slow();
+	await secondLife(page, 'doorstep-reload');
+	await page.evaluate(() => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x: -10.4, y: 0, z: -2.6 }));
+	await expect(page.locator('.hud-interact')).toBeVisible();
+	await page.evaluate(() => (window.__game as unknown as Hook).press('interact'));
+	await expect.poll(async () => (await look(page)).stage).toBe('letter');
+	expect((await look(page)).line).toBe(false);
+
+	/** Come back to the page: whether the line about the doorstep comes up. */
+	const back = async () => {
+		await gotoGame(page, '/?seed=1&skipIntro=1&renderer=none&kingdom=doorstep-reload');
+		await page.waitForFunction(() => window.__game?.ready === true && (window.__game as unknown as Hook).ctx.entities.player?.controllable);
+		return page.evaluate(() => (window.__game as unknown as { story: { shown: { id: string }[] } }).story.shown.some((l) => l.id === 'place.home'));
+	};
+	expect(await back()).toBe(true);
+	// Said now, so it doesn't come again.
+	expect(await back()).toBe(false);
+});
+
+test('an heir who walks straight out hears nothing of it there, and sees the chest they left once', async ({ page }) => {
 	test.slow();
 	await secondLife(page, 'doorstep-run');
 	const out = await page.evaluate(async () => {
@@ -111,10 +131,11 @@ test('an heir who walks straight out hears nothing of it, and sees the chest the
 			return pin();
 		};
 		const first = await go('market-street', 'south');
+		const flowers = texts.some((t) => t.includes('flowers'));
 		const stage = g.hud.doorstep;
 		const map = g.minimap.visible;
 		await go('village', 'north');
-		return { first, stage, map, again: await go('market-street', 'south'), flowers: texts.slice(0, 1).some((t) => t.includes('flowers')) };
+		return { first, stage, map, again: await go('market-street', 'south'), flowers };
 	});
 	expect(out).toEqual({ first: true, stage: null, map: true, again: false, flowers: false });
 });

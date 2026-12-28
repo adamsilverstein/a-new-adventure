@@ -44,7 +44,7 @@ import { MERCY_MOTION } from './mercy';
 import { landing, LANDING_OPENS } from './troll';
 import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
-import { BEATS, backOff, SEAL_SHOT, SEAL_STAND, WAY, changedRooms, lineAt, wayAt, type ChangedRoom } from './cinematic';
+import { BEATS, backOff, SEAL_SHOT, SEAL_STAND, WAY, wayAt } from './cinematic';
 import { createSurge, besideBridge, greatSurge, newSurgeTurn, type Surge } from './surge';
 import { createSealView, STONE_LANDS_MS, type SealGate, type SealView } from './seal-view';
 import { type Bloom, createBloom } from './bloom';
@@ -110,7 +110,6 @@ interface Seal {
 /** The seal-break cinematic while it plays (#71). */
 interface Show {
 	ms: number;
-	lines: { room: ChangedRoom; text: string }[];
 	fired: Set<string>;
 	/** Where an heir too close to the stone stood as it began, while they back off its base. */
 	from: { x: number; z: number } | null;
@@ -192,10 +191,6 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** `roomId:propId` of props smashed this run, so a broken bramble no longer stops a charge. */
 	const smashed = new Set<string>();
 	let show: Show | null = null;
-	/** What the family changed, a line at a time as the seal breaks. */
-	let caption: HTMLDivElement | null = null;
-	/** Pixels of the dark band it needs. */
-	let foot = 0;
 
 	const slice = (): Slice => ctx.kingdom.slice<Slice>('guardian', () => ({ resolved: {}, fought: {} }));
 	const generation = () => ctx.kingdom.get().generation;
@@ -706,19 +701,13 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		ctx.bus.emit('bark:show', { id: 'seal-barred', text: t(barredSealLine(keeper, friendly)), speaker: null, position: { x: s.x, y: 2.4, z: s.z }, durationMs: SEAL_ANSWER.durationMs, channel: 'bark' });
 	}
 
-	/** Push the camera in on the seal and stage the break, then name what the family changed. */
+	/** Push the camera in on the seal and stage the break. */
 	function startShow(s: Seal): void {
 		endShow();
 		s.breakMs = 0;
-		const lines = changedRooms(ctx.kingdom.get().history).flatMap((room) => {
-			const def = rooms[room.roomId];
-			const to = def?.states[room.to];
-			return def && to ? [{ room, text: t('seal.changed', { room: t(def.name), state: to.label, heir: room.heirName }) }] : [];
-		});
 		const heir = ctx.entities.player?.position;
 		bands = { id: SEAL_SHOT.id, ms: 0, end: SEAL_SHOT.pushMs + SEAL_SHOT.holdMs };
-		foot = 0;
-		show = { ms: 0, lines, fired: new Set(), from: heir && Math.hypot(heir.x - s.x, heir.z - s.z) < SEAL_STAND.clear ? { x: heir.x, z: heir.z } : null };
+		show = { ms: 0, fired: new Set(), from: heir && Math.hypot(heir.x - s.x, heir.z - s.z) < SEAL_STAND.clear ? { x: heir.x, z: heir.z } : null };
 		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: SEAL_SHOT.focusY, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
 	}
 
@@ -739,7 +728,6 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		show = null;
 		dropBands();
 		if (seal && seal.breakMs !== null) seal.breakMs = SPENT;
-		if (caption) caption.hidden = true;
 		if (!played) return;
 		if (seal) seal.afterMs = 0;
 		const next = sealCaption(seal?.sealId ?? '', RIVER_OPEN);
@@ -1050,32 +1038,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'guardian.old-stag': 'The Old Stag',
 				'guardian.fawn': 'The Fawn',
 				'guardian.troll': 'Old Tollan',
-				'seal.changed': '{room}: {state}, since {heir}',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
 				'seal.after.forest': 'The seal is broken. The west door stands open to the river. The lit waystone leads home.',
 			});
 			if (typeof document !== 'undefined') {
-				caption = document.createElement('div');
-				caption.className = 'guardian-caption';
-				caption.hidden = true;
-				Object.assign(caption.style, {
-					position: 'absolute',
-					left: '50%',
-					// In the middle of the dark band (title.css), or clear of the home indicator (#429).
-					bottom: 'max(var(--safe-bottom, 0px), calc(4.5vh - 1em))',
-					transform: 'translateX(-50%)',
-					padding: '0.35em 0',
-					color: '#fff1c9',
-					font: '600 18px/1.3 var(--ui-text, system-ui, sans-serif)',
-					pointerEvents: 'none',
-					// Its own width, or half the screen is all it gets.
-					width: 'max-content',
-					maxWidth: '90vw',
-					textAlign: 'center',
-					textWrap: 'balance',
-					boxSizing: 'border-box',
-				});
-				c.overlay.appendChild(caption);
 				title = createTitle(c.overlay);
 			}
 			// The camera ended the shot: on time, or skipped. Either way the stage clears.
@@ -1189,7 +1155,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			c.debug.expose('surge', () => surge?.stats() ?? null);
 			c.debug.expose('toll', () => (toll ? { guardianId: toll.guardianId, coins: toll.coins, open: tollOpen(), pending: toll.pending, gifting: gift !== null } : null));
 			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), way: sealWay(seal) } : null));
-			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.lines.map((x) => x.room.roomId) } : null));
+			c.debug.expose('sealShow', () => (show ? { ms: show.ms } : null));
 			// Dev arena: put a guardian or a seal in the current room when its data has none.
 			c.debug.action('spawnGuardian', ((guardianId = 'old-stag', x = 0, z = 0) => {
 				const room = c.entities.currentRoomId;
@@ -1305,21 +1271,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					surge.frame(realDt * ctx.time.speed);
 				}
 			}
-			if (bands) title?.show('', 0, Math.min(1, bands.ms / 250, Math.max(0, 1 - (bands.ms - bands.end) / 350)), show ? foot : 0);
+			if (bands) title?.show('', 0, Math.min(1, bands.ms / 250, Math.max(0, 1 - (bands.ms - bands.end) / 350)));
 			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal), MERCY_MOTION.still);
-			if (show && caption) {
-				const now = lineAt(show.ms, show.lines.length);
-				caption.hidden = !now;
-				if (now) {
-					const { text } = show.lines[now.index]!;
-					const fresh = caption.textContent !== text;
-					if (fresh) caption.textContent = text;
-					caption.style.opacity = String(now.up);
-					// The longest line there is keeps to two rows, or large text would cover the stone.
-					caption.style.fontSize = `min(${18 * ctx.settings.get().textScale}px, 4vw)`;
-					if (fresh || !foot) foot = caption.offsetHeight + parseFloat(getComputedStyle(caption).bottom);
-				}
-			}
 		},
 		dispose() {
 			clear();

@@ -61,6 +61,9 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 			get prompt() {
 				return status() === 'ready' ? 'prompt.open' : 'prompt.stash.locked';
 			},
+			get statement() {
+				return status() !== 'ready';
+			},
 			position: () => chestAt(prop),
 			enabled: () => !playing && (status() === 'locked' || status() === 'ready'),
 			interact: () => interact(),

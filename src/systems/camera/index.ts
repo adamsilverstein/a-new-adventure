@@ -293,7 +293,7 @@ export function createCameraSystem(): GameSystem {
 			}
 			const sight = cinematic?.request.sight?.map((s) => new Vector3(s.x, s.y, s.z)) ?? [];
 			cutaway.update(ctx.scene, ctx.camera, sight.length ? [...targets, ...sight] : targets, player.object, realDt, beheld, inFall, on || cinematic ? null : sees);
-			player.behindFigure = cutaway.figureCut;
+			player.behindFigure = cutaway.figureOver && !inFall;
 
 			// juice/ writes a shake offset here each frame, before this runs.
 			const shake = ctx.camera.userData.shake as { x: number; y: number; z: number } | undefined;

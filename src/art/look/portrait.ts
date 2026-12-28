@@ -21,7 +21,7 @@ import { PALETTE } from '../palette';
 
 /**
  * The painted portrait for the generation card, after Defender of the Crown's
- * portrait and castle screens: the new heir waist-up in warm low light,
+ * portrait and castle screens: the new heir, large, in warm low light,
  * a dusk sky, rolling hills and the family's castle on its hill behind.
  * Its own scene, lights and camera; the game's scene is untouched.
  */
@@ -31,14 +31,21 @@ export interface PortraitStage {
 	heir: HeirModel;
 	/** Swap in another heir, keeping the sky, land and lights. */
 	setHeir(look: HeirLook): void;
+	/** Frame it for a screen this many times as wide as it is tall. */
+	fit(aspect: number): void;
 	dispose(): void;
 }
 
 /**
- * `card`: waist-up on the right third with the castle over the left shoulder, 16:9.
+ * `card`: to the thigh, in the right part of the screen, with the castle over the words in the left.
  * `bust`: head and shoulders, centred and square, for the family tree.
  */
 export type PortraitFraming = 'card' | 'bust';
+
+/** The share of the card, from the left, that is for its words; the heir has the rest (#800). */
+export const CARD_WORDS = 0.56;
+/** Metres of the heir the card shows from top to bottom, for one 1.75 m tall. */
+const CARD_SHOWS = 1.22;
 
 function sky(): Mesh {
 	const geo = new SphereGeometry(80, 24, 16);
@@ -121,11 +128,13 @@ export function buildPortrait(look: HeirLook, framing: PortraitFraming = 'card')
 		scene.add(heir.group);
 		const headY = heir.height * 0.88;
 		if (framing === 'card') {
-			// Waist-up, the head on the upper third, the castle over the left shoulder.
-			heir.group.position.set(0.75, 0, 0);
-			heir.group.rotation.y = -0.45;
-			camera.position.set(0.1, headY - 0.05, 2.4);
-			camera.lookAt(0.25, headY - 0.12, 0);
+			heir.group.position.set(0, 0, 0);
+			heir.group.rotation.y = -0.3;
+			// Shown alike big whatever their age: the hair just under the top edge, and as much of a short heir as of a tall one.
+			const shows = CARD_SHOWS * (0.35 + (0.65 * heir.height) / 1.75);
+			const y = heir.height + 0.07 * shows - shows / 2;
+			camera.position.set(0, y, shows / 2 / Math.tan((15 * Math.PI) / 180));
+			camera.lookAt(0, y, 0);
 		} else {
 			// Head and shoulders, a three-quarter turn, the castle hill low behind.
 			heir.group.position.set(0, 0, 0);
@@ -145,6 +154,12 @@ export function buildPortrait(look: HeirLook, framing: PortraitFraming = 'card')
 			stage.heir.dispose();
 			stage.heir = buildHeir(next);
 			place(stage.heir);
+		},
+		fit(aspect) {
+			if (camera.aspect === aspect && camera.view) return;
+			camera.aspect = aspect;
+			// The heir in the middle of their part, the vanishing point with them.
+			camera.setViewOffset(aspect, 1, -(CARD_WORDS / 2) * aspect, 0, aspect, 1);
 		},
 		dispose() {
 			stage.heir.dispose();

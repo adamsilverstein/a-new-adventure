@@ -947,14 +947,15 @@ export function createHudSystem(): GameSystem {
 	 * screens with the on-screen controls it waits for an item's toast too, with its time untouched, since the two
 	 * stacked are taller than the room beside the hearts and the buttons (#472). There it waits for a place line as well:
 	 * the line over it rose onto what it names, such as the village waystone (#532).
+	 * On every screen it leaves a kneeling guardian the picture until the heir has chosen (#791).
 	 */
 	function holdTeach(): boolean {
 		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
 		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded || kneeling || dread > 0;
 		// A guardian's words take its place, as they would from a bubble (#711).
-		const hold = read || (barks.captioning && (barks.inFight || shorterThan(CAPTION_ALONE_BELOW_EM)));
+		const hold = read || guardian.state === 'yield' || (barks.captioning && (barks.inFight || shorterThan(CAPTION_ALONE_BELOW_EM)));
 		teach.held = hold;
-		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
+		// Out of the way of a place line or a kneeling guardian only for room: what the heir tries meanwhile still ticks (#538).
 		teach.countsWhileHeld = hold && !read;
 		return hold;
 	}

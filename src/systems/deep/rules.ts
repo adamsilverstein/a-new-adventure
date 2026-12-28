@@ -26,6 +26,8 @@ export const DEEP = {
 	quiet: 0.7,
 	/** Seconds of it. */
 	lasts: 3.2,
+	/** Seconds in, its eyes are wide open: from here on the family has seen it. */
+	looks: 0.95,
 	/** Metres it goes in that time. */
 	goes: 4.2,
 	/** It sinks out of sight this fast when something happens. */
@@ -43,7 +45,7 @@ export function deepAt(t: number): { shown: number; eyes: number; gone: number }
 	return {
 		shown: smooth(0, 0.7, t) * (1 - smooth(DEEP.lasts - 0.65, DEEP.lasts, t)),
 		// Open after the shape is there, shut before it goes.
-		eyes: smooth(0.75, 0.95, t) * (1 - smooth(DEEP.lasts - 0.95, DEEP.lasts - 0.7, t)),
+		eyes: smooth(0.75, DEEP.looks, t) * (1 - smooth(DEEP.lasts - 0.95, DEEP.lasts - 0.7, t)),
 		gone: (t / DEEP.lasts) * DEEP.goes,
 	};
 }

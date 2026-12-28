@@ -31,6 +31,8 @@ export function createDeepSystem(): GameSystem {
 	const lines = new Map<string, number>();
 	const cinematics = new Set<string>();
 	let card = false;
+	/** A surprise is on its way or under way: one fright at a time. */
+	let surprise = false;
 
 	const slice = () => ctx.kingdom.slice<DeepSlice>('deep', () => ({ seen: null }));
 	const met = () => (ctx.kingdom.get().guardians.troll?.met.length ?? 0) > 0;
@@ -38,7 +40,7 @@ export function createDeepSystem(): GameSystem {
 	/** Nothing else has the heir's eye: no enemy up, no words, no shot. */
 	function calm(): boolean {
 		const p = ctx.entities.player;
-		if (!p?.controllable || card || cinematics.size || (ctx.entities.damageables.get('player')?.health ?? 0) <= 0) return false;
+		if (!p?.controllable || card || surprise || cinematics.size || (ctx.entities.damageables.get('player')?.health ?? 0) <= 0) return false;
 		if ([...lines.values()].some((until) => until > ctx.time.elapsed)) return false;
 		const room = ctx.entities.currentRoomId;
 		if (ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === room && d.health > 0 && (d.awake?.() ?? true))) return false;
@@ -58,14 +60,11 @@ export function createDeepSystem(): GameSystem {
 		fled = null;
 	}
 
-	/** Seen, once its eyes have shut by themselves. Cut short, it is owed still. */
-	function finish(whole: boolean): void {
+	/** Gone. Cut short before its eyes were open, it is owed still. */
+	function finish(): void {
 		swim = fled = null;
 		quiet = 0;
-		if (!whole) return;
-		slice().seen = ctx.kingdom.get().generation;
-		ctx.kingdom.save();
-		clear();
+		if (slice().seen !== null) clear();
 	}
 
 	return {
@@ -84,6 +83,7 @@ export function createDeepSystem(): GameSystem {
 			c.bus.on('room:exited', () => {
 				clear();
 				lines.clear();
+				surprise = false;
 			});
 			c.bus.on('bark:show', ({ id, durationMs }) => void lines.set(id, c.time.elapsed + durationMs / 1000));
 			c.bus.on('bark:hide', ({ id }) => void lines.delete(id));
@@ -91,7 +91,16 @@ export function createDeepSystem(): GameSystem {
 			c.bus.on('cinematic:started', ({ id }) => void cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => void cinematics.delete(id));
 			// One cut short by a death never sends its end.
-			c.bus.on('run:started', () => cinematics.clear());
+			c.bus.on('run:started', () => {
+				cinematics.clear();
+				surprise = false;
+			});
+			// From its first sign, while nobody has come yet.
+			c.bus.on('surprise:warned', () => (surprise = true));
+			// A runaway breaks out unannounced, and is no enemy.
+			c.bus.on('surprise:started', ({ event }) => (surprise ||= event === 'runaway'));
+			c.bus.on('surprise:called-off', () => (surprise = false));
+			c.bus.on('surprise:ended', () => (surprise = false));
 			c.bus.on('generation:started', () => (card = !c.options?.skipIntro));
 			c.bus.on('intro:finished', () => (card = false));
 			c.debug.expose('deep', () => ({ ready: view !== null && warming === 0, t: swim?.t ?? null, x: swim?.x ?? null, z: view?.mesh.position.z ?? null, fled: fled !== null, seen: slice().seen }));
@@ -111,8 +120,11 @@ export function createDeepSystem(): GameSystem {
 				swim.t += dt;
 				if (fled !== null) fled += dt;
 				else if (!now) fled = 0;
-				if (fled !== null && fled >= DEEP.flees) finish(false);
-				else if (!deepAt(swim.t)) finish(true);
+				if (fled === null && slice().seen === null && swim.t >= DEEP.looks) {
+					slice().seen = ctx.kingdom.get().generation;
+					ctx.kingdom.save();
+				}
+				if ((fled !== null && fled >= DEEP.flees) || !deepAt(swim.t)) finish();
 				return;
 			}
 			const p = ctx.entities.player?.position;

@@ -24,12 +24,12 @@ const on = <T>(page: Page, f: (g: Hook) => T): Promise<T> => page.evaluate(`(${f
 
 const ready = (page: Page) => page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 
-/** A heir out of the village, by way of the forest edge, with the game held still. */
+/** An heir out of the village, by way of the forest edge, with the game held still. */
 async function setOut(page: Page, kingdom: string): Promise<void> {
 	await bootGame(page, kingdom, 'renderer=none&resume=1');
 	await on(page, (g) => {
 		g.ctx.time.speed = 0;
-		g.do('enterRoom', 'forest-edge', 'west');
+		g.do('enterRoom', 'forest-edge');
 		g.step(30);
 	});
 }
@@ -54,7 +54,8 @@ test('comes back right after a hit, with the hearts, the pouch and the rooms see
 	const before = await state(page);
 	expect(before).toMatchObject({ room: 'forest-edge', hearts: 1.5, relics: 0 });
 	await comeBack(page, 'tab-hit');
-	expect(await state(page)).toEqual(before);
+	// Coins the hit knocked loose still lay at their feet.
+	expect(await state(page)).toEqual({ ...before, pouch: 17 });
 	expect(await on(page, (g) => g.ctx.run.roomsVisited)).toEqual(['village', 'forest-edge']);
 	expect(await on(page, (g) => g.events.filter((e) => e === 'generation:started').length)).toBe(0);
 	expect(await on(page, (g) => g.hud.barks)).toContain('Back at the forest edge, with one heart and a half.');
@@ -95,6 +96,13 @@ test('whoever was beaten stays beaten, and whoever stood is back on their feet u
 	});
 	expect(after.map((e) => e.id).sort()).toEqual(ids.slice(1).sort());
 	expect(after.find((e) => e.id === ids[1])!.health).toBeGreaterThan(0.5);
+	// They hold off while the player finds the keys again.
+	expect(
+		await on(page, (g) => {
+			g.step(150);
+			return g.hearts.hearts;
+		}),
+	).toBe(3);
 });
 
 test('a tab closed in the middle of a dash over a gap comes back at the door, on the ground', async ({ page }) => {
@@ -156,10 +164,12 @@ test('an ambush closed behind shut doors is still to come, from the room before'
 		g.step(5);
 		g.do('enterRoom', 'mushroom-ring');
 		g.do('clearEnemies');
+		g.ctx.entities.player.teleport({ x: 0, y: 0, z: 2 });
+		g.step(5);
 		g.do('armSurprise');
 		for (let i = 0; i < 1200 && !g.surprise.ambush?.shut; i++) g.step(1);
 	});
-	expect(await on(page, (g) => [g.surprise.ambush?.shut, g.surprise.done])).toEqual([true, true]);
+	expect(await on(page, (g) => g.surprise)).toMatchObject({ ambush: { shut: true }, done: true });
 	await comeBack(page, 'tab-ambush');
 	expect(await state(page)).toMatchObject({ room: 'thorn-maze' });
 	expect(await on(page, (g) => [g.surprise.ambush, g.surprise.done])).toEqual([null, false]);

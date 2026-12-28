@@ -6,7 +6,7 @@ import { FALL_SECONDS, FALL_SLOW } from '@core/fall';
 import { registerStrings, t } from '@core/strings';
 import type { Grudge, HeirGift, RegionEvent } from '@core/kingdom';
 import type { HeirLook, RoomId } from '@core/types';
-import { ROOMS, changeableRooms, settleGrudge, spawnsIn, wearerFor } from '../world/rooms';
+import { ROOMS, START_ROOM, changeableRooms, settleGrudge, spawnsIn, wearerFor } from '../world/rooms';
 import { giftFrom, giftTier, mayStay, nearlyBetter, readGift } from './gift';
 import { grudgeAfter, killerId } from './grudge';
 import { createHome, HOME_STRINGS } from './home';
@@ -156,8 +156,10 @@ export function createGenerationSystem(): GameSystem {
 	}
 
 	function startRun(resumed: Resumed | null = null): void {
-		if (!resumed) forgetLife(ctx.kingdom);
 		const life = lifeOf(ctx.kingdom);
+		// Not for an heir who hasn't left the village: a second tab would write a save that says nothing new, and the first would be out of date (#406).
+		const setOut = life.at?.roomId !== START_ROOM || life.visited.length > 1 || life.smashed.length > 0;
+		if (!resumed && setOut) forgetLife(ctx.kingdom);
 		if (!card) life.begun = true;
 		ctx.kingdom.tries = resumed ? ctx.kingdom.tries + 1 : 0;
 		holdsAt = resumed ? ctx.time.elapsed + HOLDS_S : null;

@@ -654,7 +654,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			ctx = c;
 			rng = c.rng.fork('enemies');
 
-			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId }) => {
+			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId, resumed }) => {
 				clear();
 				warm = WARM_FRAMES;
 				// Per-run memory resets here, not on run:started: world/ enters the first room inside its own run:started handler, before ours.
@@ -671,7 +671,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				const state = room?.states[stateId] ?? room?.states.base;
 				const broken = [...c.kingdom.room(roomId).cleared, ...[...smashedBrambles].filter((k) => k.startsWith(`${roomId}:`)).map((k) => k.slice(roomId.length + 1))];
 				obstacles = room && state ? buildObstacles(room, state, broken) : null;
-				const calm = fromRoomId === START_ROOM ? HOME_EXIT_CALM.seconds : 0;
+				// Whoever comes back to a closed tab first has to find the keys again (#830).
+				const calm = fromRoomId === START_ROOM || resumed ? HOME_EXIT_CALM.seconds : 0;
 				let perched = 0;
 				const save = c.kingdom.get();
 				const seals = Object.values(save.seals).filter((s) => s.broken).length;

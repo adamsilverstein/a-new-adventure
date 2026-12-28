@@ -9,7 +9,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { ROOMS, type NpcDef } from '../world/rooms';
 import { STORYLETS, STORY_STRINGS } from './content';
 import { chronicleChanges } from './content/chronicle';
-import { buildFacts, lineVars } from './facts';
+import { buildFacts, lineVars, placeName } from './facts';
 import { buildNpcView, npcHeight, npcsFor, type NpcView } from './npcs';
 import { heartsInWords, RESUMED_STRINGS } from './resumed';
 import { pick, placeholders, type Facts, type FactValue, type FiredRecord, type StoryChannel, type Storylet } from './storylets';
@@ -245,7 +245,7 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 					// They know the room: only where they are, and how they are. By the family's own door the letter and the house say enough.
 					if (c.run.roomsVisited.length > 1) {
 						const { hearts } = lifeOf(c.kingdom);
-						c.bus.emit('bark:show', { id: 'place.resumed', text: t('story.resumed', { room: t(`room.${roomId}`), hearts: heartsInWords(hearts ?? c.run.maxHearts) }), speaker: null, position: null, durationMs: 5000, channel: 'bark' });
+						c.bus.emit('bark:show', { id: 'place.resumed', text: t('story.resumed', { room: placeName(ROOMS, roomId), hearts: heartsInWords(hearts ?? c.run.maxHearts) }), speaker: null, position: null, durationMs: 5000, channel: 'bark' });
 					}
 					return;
 				}

@@ -636,6 +636,8 @@ export function createHudSystem(): GameSystem {
 		const player = ctx.entities.player;
 		const free = player?.controllable && veil.hidden && !ctx.entities.hurried ? player : null;
 		const use = free ? nearestInteractable(ctx.entities.interactables.all(), free.position) : null;
+		// A hedge at the very edge of a chest's reach had the two keys take turns: the lean starts over.
+		if (use) leaning = 0;
 		const bramble = free && !use && !paused ? toCut(free.position, realDt) : null;
 		const target = use ?? bramble;
 		if (!target) {

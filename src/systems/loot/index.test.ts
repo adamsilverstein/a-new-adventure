@@ -228,12 +228,20 @@ describe('loot', () => {
 		expect(of('village:given')).toEqual([]);
 
 		kingdom.update((s) => (s.bank = 170));
-		expect(house.prompt).toBe('prompt.give.house');
+		expect([house.prompt, house.promptParams]).toEqual(['prompt.give.house', { coins: 150 }]);
 		house.interact();
-		expect(of('village:given')).toEqual([{ amount: 150, given: 150, landMs: expect.any(Number) }]);
+		expect(of('village:given')).toEqual([{ amount: 150, given: 150, firstMs: 420, landMs: expect.any(Number) }]);
 		expect([house.enabled(), lamps.enabled()]).toEqual([false, true]);
+		// One project an heir (#749): the lamps are the next one's.
+		lamps.interact();
+		expect([lamps.prompt, kingdom.get().bank]).toEqual(['prompt.give.next', 20]);
 		const again = await setup(storage);
 		expect([again.kingdom.get().bank, again.kingdom.get().given]).toEqual([20, 150]);
+		again.enter('village');
+		const later = again.ctx.entities.interactables.get('village:give-lamps')!;
+		expect(later.prompt).toBe('prompt.give.next');
+		again.kingdom.update((s) => (s.generation = 2));
+		expect([later.prompt, later.promptParams]).toEqual(['prompt.give.lamps', { coins: 20 }]);
 	});
 
 	it('takes no savings while the ancestor’s letter hides the sign (#726)', async () => {

@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace, showsPrompt } from './model';
+import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, steadyCap, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeFightLine, placeLetter, type FightLinePlace, type LetterPlace, showsPrompt } from './model';
 
 describe('leanedOn', () => {
 	const bramble = (id: string, x: number, z: number) => ({ id, radius: 0.5, position: () => ({ x, z }) });
@@ -11,6 +11,19 @@ describe('leanedOn', () => {
 	it('is the nearest bramble in touch, whether the heir pushes at it or stands still', () => {
 		expect(leanedOn(gate, stopped, { x: 0, y: -1 })?.id).toBe('gate-bramble-2');
 		expect(leanedOn(gate, stopped, { x: 0, y: 0 })?.id).toBe('gate-bramble-2');
+	});
+
+	it('stays with one of two hedges as near while the heir pushes between them, until the other is clearly nearer (#741)', () => {
+		const seen = new Set<string>();
+		let was = null as (typeof gate)[number] | null;
+		// Pressed between the two, the ground pushes the heir a hair to either side by turns.
+		for (let i = 0; i < 40; i++) {
+			was = leanedOn(gate, { x: i % 2 ? 0.02 : -0.02, z: -5.58 }, { x: 0, y: -1 }, was);
+			seen.add(was!.id);
+		}
+		expect(seen.size).toBe(1);
+		expect(leanedOn(gate, { x: 0.6, z: -5.58 }, { x: 0, y: -1 }, gate[0]!)?.id).toBe('gate-bramble-2');
+		expect(leanedOn(gate, { x: 0, z: -4.9 }, { x: 0, y: -1 }, gate[0]!)).toBeNull();
 	});
 
 	it('is none for an heir who walks away or along, or stands a step off', () => {
@@ -42,6 +55,113 @@ describe('capOffHeir (#665)', () => {
 		expect(at(capOffHeir(cap, heir, [hearts], screen, 4, 8))!.top).toBeGreaterThanOrEqual(hearts.bottom);
 		const walls = [hearts, { left: 0, right: 424, top: 100, bottom: 232 }, { left: 456, right: 844, top: 100, bottom: 232 }];
 		expect(at(capOffHeir(cap, heir, walls, screen, 4, 8))!.top).toBe(heir.bottom + 4);
+	});
+});
+
+describe('steadyCap (#741)', () => {
+	const screen = { width: 1280, height: 720 };
+	const STEP = 5;
+	const cap = { left: 600, right: 630, top: 300, bottom: 330 };
+	const heirAt = (x: number, y: number) => ({ left: x - 15, right: x + 15, top: y - 70, bottom: y });
+	type Way = [number, number][];
+	/** Walks the heir's feet along `way`, `pace` px a frame, then lets the cap settle: its longest hop, whether it was ever on the heir or `avoid`, and where it ends. */
+	function walk(way: Way, avoid: { left: number; right: number; top: number; bottom: number }[] = [], pace = 5) {
+		let at: { x: number; y: number } | null = null;
+		const out = { hop: 0, on: 0, end: { x: 0, y: 0 } };
+		const step = (x: number, y: number) => {
+			const next = steadyCap(at, cap, heirAt(x, y), avoid, screen, 4, 8, STEP);
+			if (at) out.hop = Math.max(out.hop, Math.hypot(next.x - at.x, next.y - at.y));
+			const box = { left: next.x - 15, right: next.x + 15, top: next.y - 30, bottom: next.y };
+			if ([heirAt(x, y), ...avoid].some((r) => box.left < r.right && r.left < box.right && box.top < r.bottom && r.top < box.bottom)) out.on++;
+			at = next;
+			out.end = next;
+		};
+		way.slice(1).forEach(([x, y], i) => {
+			const [fromX, fromY] = way[i]!;
+			const frames = Math.ceil(Math.hypot(x - fromX, y - fromY) / pace);
+			for (let f = 0; f <= frames; f++) step(fromX + ((x - fromX) * f) / frames, fromY + ((y - fromY) * f) / frames);
+		});
+		for (let f = 0; f < 120; f++) step(...way.at(-1)!);
+		return out;
+	}
+
+	it('never hops or sits on an heir who walks by, and is back over its target after', () => {
+		for (const y of [310, 335, 350, 365, 380, 395]) {
+			for (const way of [[[450, y], [800, y]], [[800, y], [450, y]], [[500, y - 90], [730, y + 90]], [[615, y - 200], [615, y + 200]], [[615, y + 200], [615, y - 200]]] as Way[]) {
+				const out = walk(way);
+				expect(out.hop, `${way}`).toBeLessThanOrEqual(STEP + 5);
+				expect(out.on, `${way}`).toBe(0);
+				expect(out.end, `${way}`).toEqual({ x: 615, y: 330 });
+			}
+		}
+	});
+
+	it('jumps back once, with no slide, for reduced motion', () => {
+		let at = steadyCap(null, cap, heirAt(450, 350), [], screen, 4, 8, Infinity);
+		let jumps = 0;
+		for (let x = 450; x <= 800; x += 5) {
+			const next = steadyCap(at, cap, heirAt(x, 350), [], screen, 4, 8, Infinity);
+			if (Math.hypot(next.x - at.x, next.y - at.y) > 10) jumps++;
+			at = next;
+		}
+		expect(at).toEqual({ x: 615, y: 330 });
+		expect(jumps).toBe(1);
+	});
+
+	it('stays put while the heir stands there', () => {
+		const heir = heirAt(615, 350);
+		const first = steadyCap(null, cap, heir, [], screen, 4, 8, STEP);
+		expect(steadyCap(first, cap, heir, [], screen, 4, 8, STEP)).toEqual(first);
+	});
+
+	it('makes way over an heir who would pin it to the edge of the screen', () => {
+		const narrow = { width: 660, height: 720 };
+		for (const y of [350, 365, 380]) {
+			let at = steadyCap(null, cap, heirAt(400, y), [], narrow, 4, 8, STEP);
+			for (let x = 400; x < 640; x += 6) {
+				const next = steadyCap(at, cap, heirAt(x, y), [], narrow, 4, 8, STEP);
+				expect(Math.hypot(next.x - at.x, next.y - at.y), `${x},${y}`).toBeLessThanOrEqual(10);
+				at = next;
+			}
+		}
+	});
+
+	it('makes way beside an heir who walks up to a door at the top of the screen', () => {
+		const door = { ...cap, top: 14, bottom: 44 };
+		let at = steadyCap(null, door, heirAt(610, 220), [], screen, 4, 8, STEP);
+		for (let y = 220; y > 80; y -= 3) {
+			const next = steadyCap(at, door, heirAt(610, y), [], screen, 4, 8, STEP);
+			expect(Math.hypot(next.x - at.x, next.y - at.y), `${y}`).toBeLessThanOrEqual(10);
+			at = next;
+		}
+		expect(at.x).not.toBe(615);
+	});
+
+	it('slides past the corner of a name it was beside', () => {
+		const name = { left: 560, right: 670, top: 268, bottom: 296 };
+		let at = { x: 700, y: 305 };
+		for (let i = 0; i < 40; i++) {
+			const next = steadyCap(at, cap, heirAt(300, 350), [name], screen, 4, 8, STEP);
+			expect(Math.hypot(next.x - at.x, next.y - at.y)).toBeLessThanOrEqual(STEP + 0.01);
+			at = next;
+		}
+		expect(at).toEqual({ x: 615, y: 330 });
+	});
+
+	it('is only nudged when the scrolling room carries it into a name', () => {
+		const name = { left: 560, right: 670, top: 268, bottom: 302 };
+		const next = steadyCap({ x: 615, y: 330 }, { ...cap, left: 680, right: 710, top: 270, bottom: 300 }, heirAt(300, 350), [name], screen, 4, 8, STEP);
+		expect(Math.hypot(next.x - 615, next.y - 330)).toBeLessThan(8);
+	});
+
+	it('goes round the side the minimap leaves free, and never over it', () => {
+		const map = { left: 560, right: 720, top: 200, bottom: 262 };
+		for (const way of [[[450, 350], [800, 350]], [[800, 350], [450, 350]]] as Way[]) {
+			const out = walk(way, [map]);
+			expect(out.on).toBe(0);
+			expect(out.hop).toBeLessThanOrEqual(STEP + 5);
+			expect(out.end).toEqual({ x: 615, y: 330 });
+		}
 	});
 });
 
@@ -593,5 +713,46 @@ describe('headRoom', () => {
 		expect(headRoom([hearts, coins(120), name], 844, 10)).toEqual({ left: 130, right: 740 });
 		expect(headRoom([hearts, coins(141), name], 844, 10)).toEqual({ left: 151, right: 740 });
 		expect(headRoom([], 844, 10)).toEqual({ left: 10, right: 834 });
+	});
+});
+
+describe('placeFightLine (#711)', () => {
+	const screen = { width: 844, height: 390 };
+	const size = { width: 280, height: 50 };
+	const hearts = { left: 10, top: 10, right: 200, bottom: 90 };
+	const bar = { left: 240, top: 350, right: 600, bottom: 370 };
+	const buttons = { left: 660, top: 280, right: 830, bottom: 370 };
+	const hud = [hearts, bar, buttons];
+	const NEW: FightLinePlace = { slot: null, waited: LETTER_RETURN_SECONDS };
+	const place = (fight: { left: number; top: number; right: number; bottom: number }[], was = NEW, dt = 1 / 60) => placeFightLine(was, dt, size, screen, hud, fight, 16);
+	const foot = { left: 400, top: 290, right: 430, bottom: 340 };
+
+	it('is over the guardian\'s bar at the foot, else at the head, else at a side', () => {
+		expect(place([])).toEqual({ slot: 0, waited: 0, at: { x: 282, y: 292 } });
+		expect(place([foot])).toMatchObject({ slot: 1, at: { x: 282, y: 8 } });
+		expect(place([foot, { left: 400, top: 20, right: 430, bottom: 70 }])).toMatchObject({ slot: 2, at: { x: 8, y: 170 } });
+	});
+
+	it('goes under the coins at a side, when large text brings their row down that far', () => {
+		const coins = { left: 10, top: 150, right: 200, bottom: 190 };
+		const middle = { left: 400, top: 20, right: 430, bottom: 340 };
+		expect(placeFightLine(NEW, 1 / 60, size, screen, [hearts, coins, bar], [middle], 16)).toMatchObject({ slot: 2, at: { x: 8, y: 198 } });
+	});
+
+	it('stays while its place is clear, though an earlier one is too, and leaves it for a near miss only', () => {
+		const at = place([foot]);
+		expect(place([], at).slot).toBe(1);
+		const brushing = { left: 400, top: 60, right: 430, bottom: 100 };
+		expect(place([brushing], at).slot).toBe(1);
+		expect(place([{ ...brushing, top: 50 }], at).slot).not.toBe(1);
+	});
+
+	it('goes with no place clear, and comes back once one has been for a moment', () => {
+		const everywhere = { left: 0, top: 0, right: 844, bottom: 390 };
+		const gone = place([everywhere], place([]));
+		expect(gone.slot).toBeNull();
+		const soon = place([], gone);
+		expect(soon.slot).toBeNull();
+		expect(place([], soon, LETTER_RETURN_SECONDS).slot).toBe(0);
 	});
 });

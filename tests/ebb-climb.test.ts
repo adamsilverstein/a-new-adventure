@@ -16,8 +16,9 @@ import { createPlayerSystem } from '../src/systems/player';
 import { buildRoom } from '../src/systems/world/build';
 import { createMaterials } from '../src/systems/world/materials';
 import { ROOMS } from '../src/systems/world/rooms';
+import { BOAT } from '../src/systems/world/rooms/boats';
 
-/** The real heir, room, colliders and event: only the picture is missing. */
+/** The real heir, room with Minnow's boat on its bank, colliders and event: only the picture is missing. */
 const DT = 1 / 60;
 const physics = await createPhysics();
 const mats = createMaterials();
@@ -36,7 +37,7 @@ async function setup(roomId: string, stateId: string) {
 	} as unknown as GameContext;
 	const def = ROOMS[roomId]!;
 	kingdom.room(roomId).stateId = stateId;
-	const room = buildRoom({ ctx, mats, smashedThisRun: new Set(), inheritedOpened: () => false, markInheritedOpened: () => {}, attackOrigin: () => null, waystoneLit: () => false, river: RiverKit }, def, def.states[stateId]!);
+	const room = buildRoom({ ctx, mats, smashedThisRun: new Set(), inheritedOpened: () => false, markInheritedOpened: () => {}, attackOrigin: () => null, waystoneLit: () => false, river: RiverKit }, def, { ...def.states[stateId]!, blocks: [...def.states[stateId]!.blocks, BOAT[roomId]!.block] });
 	const heir = createPlayerSystem();
 	const ebb = createEbbSystem();
 	heir.init(ctx);
@@ -117,7 +118,8 @@ describe.each(places)('the bed of %s, %s', (roomId, stateId) => {
 		expect(slowest).toBeLessThan(1.6);
 		expect(taken).toBe(false);
 		expect(climbed).toContain(-7);
-		expect(climbed).not.toContain(2);
+		expect(climbed).toContain(1.5);
+		expect(climbed).not.toContain(3);
 	});
 
 	it('brings down whoever stood in the far shallows, and keeps everyone off that bank after', async () => {

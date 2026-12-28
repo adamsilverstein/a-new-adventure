@@ -171,9 +171,38 @@ export function besideHeir(at: PinAt, heir: ScreenBox, half: { x: number; y: num
 	for (const s of [first, -first]) {
 		const to = s < 0 ? low : high;
 		const p = upright ? { ...at, y: to } : { ...at, x: to };
-		if (Math.abs(p.x) <= PIN_EDGE.x && Math.abs(p.y) <= PIN_EDGE.y && clear(p)) return { at: p, side: s };
+		// A pin on the edge can sit a rounding error past it.
+		if (Math.abs(p.x) <= PIN_EDGE.x + 1e-6 && Math.abs(p.y) <= PIN_EDGE.y + 1e-6 && clear(p)) return { at: p, side: s };
 	}
 	return null;
+}
+
+/** How finely the edge is searched for a clear spot, normalised. */
+const SLIDE_STEP = 0.02;
+
+/**
+ * The clear spot nearest `at` along the whole edge pins ride, or null when there is none. `aspect` is the screen's
+ * width over its height. The arrow turns to its door from wherever it ends up.
+ */
+export function nextClear(at: PinAt, bottom: number, aspect: number, clear: (p: PinAt) => boolean): PinAt | null {
+	let best: PinAt | null = null;
+	let distance = Infinity;
+	const consider = (x: number, y: number) => {
+		const d = Math.hypot((x - at.x) * aspect, y - at.y);
+		if (d < distance && clear({ x, y })) {
+			best = { ...at, x, y };
+			distance = d;
+		}
+	};
+	for (let x = -PIN_EDGE.x; x <= PIN_EDGE.x; x += SLIDE_STEP) {
+		consider(x, PIN_EDGE.y);
+		consider(x, -bottom);
+	}
+	for (let y = -bottom; y <= PIN_EDGE.y; y += SLIDE_STEP) {
+		consider(-PIN_EDGE.x, y);
+		consider(PIN_EDGE.x, y);
+	}
+	return best;
 }
 
 export interface TellPin {

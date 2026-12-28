@@ -302,6 +302,28 @@ describe('HeirVisual', () => {
 		expect(v.kneeling).toBe(false);
 	});
 
+	it('rows with no sword in hand, takes the oars again after a blow, and has the sword back after', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		const { mesh } = v.heir!;
+		const armed = mesh.geometry;
+		v.rowing = true;
+		frames(v, 0.2);
+		expect(v.clip).toBe('row');
+		expect(mesh.geometry).not.toBe(armed);
+		v.onHit();
+		frames(v, 2 * DT);
+		expect(v.clip).toBe('hurt');
+		frames(v, 1);
+		expect(v.clip).toBe('row');
+		v.onHit();
+		frames(v, 2 * DT);
+		v.rowing = false;
+		expect(mesh.geometry).toBe(armed);
+		frames(v, 1);
+		expect(v.clip).toBe('idle');
+	});
+
 	it('tips over on death and stands up on reset', () => {
 		const v = new HeirVisual();
 		v.setLook(lookFor(5, 1, 'old'));

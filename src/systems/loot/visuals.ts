@@ -165,7 +165,7 @@ interface Flyer {
 }
 
 /** One coin's flight, seconds. */
-const FLIGHT_S = 0.42;
+export const FLIGHT_S = 0.42;
 
 /**
  * Banking: the pouch empties into the bank as an arc of coins and a ring
@@ -288,8 +288,8 @@ export class FloatText {
 	 * someone this many metres to each side, so with no room above them it goes beside them, or under them, where it
 	 * covers least of them, of the HUD and of the `heir` standing by. With no clear place at all it isn't shown.
 	 */
-	show(text: string, at: Vec3, big = false, seconds = 1.3, body = 0, heir: Vec3 | null = null): void {
-		if (!this.root) return;
+	show(text: string, at: Vec3, big = false, seconds = 1.3, body = 0, heir: Vec3 | null = null): HTMLElement | null {
+		if (!this.root) return null;
 		const el = document.createElement('div');
 		el.textContent = text;
 		el.setAttribute('role', 'status');
@@ -303,6 +303,13 @@ export class FloatText {
 		});
 		this.root.appendChild(el);
 		this.items.push({ el, at: new Vector3(at.x, at.y, at.z), t: 0, seconds, size: null, body, heir, aside: 0, down: 0, waited: false });
+		return el;
+	}
+
+	/** Take a line down before its time. */
+	drop(el: HTMLElement | null): void {
+		el?.remove();
+		this.items = this.items.filter((i) => i.el !== el);
 	}
 
 	frame(realDt: number, camera: Camera): void {

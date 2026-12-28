@@ -13,6 +13,7 @@ import { registerNoArticle, registerPrepositions, registerStrings, t } from '@co
 import { groups, Layer } from '@core/physics';
 import type { RoomId, RoomStateId, Vec2 } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
+import { BOAT_STRINGS, boatIn, createBoat } from './boat';
 import { buildRoom, type BuiltRoom } from './build';
 import { createReveal, revealSpots } from './glint';
 import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway, stopAtDoor } from './geometry';
@@ -24,9 +25,10 @@ import { clearFade } from './fade';
 import { Footfalls } from './footfalls';
 import { INDOOR_ROOMS } from './indoors';
 import { lightRoom, type RoomLights } from './lamps';
-import { nextProject, projectStep } from '@core/village';
+import { nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
 import { KEY_LIGHTS, wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
+import { BOAT_ID } from './rooms/boats';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
@@ -61,6 +63,7 @@ export function createWorldSystem(): GameSystem {
 	let reading = false;
 	let room: RoomDef | null = null;
 	let built: BuiltRoom | null = null;
+	let boat: ReturnType<typeof createBoat> | null = null;
 	let lights: RoomLights | null = null;
 	/** What the coins just given still have to change, and when, on `clock`. */
 	let works: { at: number; show(): void }[] = [];
@@ -138,25 +141,35 @@ export function createWorldSystem(): GameSystem {
 		});
 	}
 
-	/** Show the coins given at work: the house a step at a time, its lights one after another, then the lamps. */
-	function mend({ amount, given, landMs }: GameEvents['village:given']): void {
-		const was = projectStep(given - amount, 'house');
+	/** Show the coins given at work: the house a step at a time, its lights one after another, then the lamps. The first change comes with the first coin (#749). */
+	function mend({ amount, given, firstMs, landMs }: GameEvents['village:given']): void {
+		const before = given - amount;
+		const was = projectStep(before, 'house');
 		const house = projectStep(given, 'house');
 		const next = nextProject(given)?.id ?? null;
-		const land = landMs / 1000;
+		const first = firstMs / 1000;
+		const pour = (landMs - firstMs) / 1000;
 		works = [];
 		const at = (seconds: number, show: () => void) => void works.push({ at: clock + seconds, show });
-		const lit = () => {
+		const light = (coins: number) => {
 			if (!room || !built || !lights) return;
 			lights.group.removeFromParent();
-			lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), built.group, given);
+			lights = lightRoom(room, stateOf(room, ctx.kingdom.room(room.id).stateId), built.group, coins);
 			built.group.add(lights.group);
 			relight(lights.glows);
 		};
-		for (let step = was + 1; step <= Math.min(house, 2); step++) at((land * (step - was)) / (house - was), () => built?.mendHouse(step, 0, 'house'));
-		if (house === 3 && was < 3) for (let i = 1; i <= HOUSE_LIGHTS; i++) at(land * 0.5 + (i - 1) * LIGHT_GAP_S, () => built?.mendHouse(3, i, i < HOUSE_LIGHTS ? null : next));
-		at(works.length ? works[works.length - 1]!.at - clock : land, lit);
-		if (was === 3) at(land, () => built?.mendHouse(3, HOUSE_LIGHTS, next));
+		if (was < 3) {
+			for (let step = was + 1; step <= Math.min(house, 2); step++) at(first + (pour * (step - was - 1)) / (house - was), () => built?.mendHouse(step, 0, 'house'));
+			const lit = first + (was < 2 ? pour * 0.5 : 0);
+			if (house === 3) for (let i = 1; i <= HOUSE_LIGHTS; i++) at(lit + (i - 1) * LIGHT_GAP_S, () => built?.mendHouse(3, i, i < HOUSE_LIGHTS ? null : next));
+			at(works.length ? works[works.length - 1]!.at - clock : first, () => light(given));
+		} else {
+			// One post after another, the first with the first coin.
+			const price = nextProject(0)!.needs;
+			const posts = VILLAGE_PROJECTS.find(({ id }) => id === 'lamps')!.steps.map((s) => price + s).filter((s) => s > before && s <= given);
+			posts.forEach((coins, i) => at(first + (pour * i) / posts.length, () => light(coins)));
+			at(first + pour, () => built?.mendHouse(3, HOUSE_LIGHTS, next));
+		}
 		works.sort((a, b) => a.at - b.at);
 	}
 
@@ -174,6 +187,7 @@ export function createWorldSystem(): GameSystem {
 			drain(room.id, false);
 		}
 		built?.dispose();
+		boat?.leave();
 		works = [];
 		clippings?.clear();
 		const record = ctx.kingdom.room(roomId);
@@ -213,6 +227,7 @@ export function createWorldSystem(): GameSystem {
 			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)) },
 			newRun,
 		);
+		boat?.enter(roomId, built.group.getObjectByName(`block:${BOAT_ID}`) ?? null);
 		built.living?.setLevel(quality);
 		heirWas = null;
 		cleared = false;
@@ -246,8 +261,8 @@ export function createWorldSystem(): GameSystem {
 
 	function stateOf(def: RoomDef, stateId: RoomStateId): RoomStateDef {
 		const authored = def.states[stateId] ?? def.states.base;
-		const extra = devPlanks.get(def.id);
-		return extra ? { ...authored, blocks: [...authored.blocks, ...extra] } : authored;
+		const extra = [...(devPlanks.get(def.id) ?? []), ...(RIVER_OPEN ? [boatIn(ctx, def.id)?.block ?? []].flat() : [])];
+		return extra.length ? { ...authored, blocks: [...authored.blocks, ...extra] } : authored;
 	}
 
 	/** Work out the ground behind every door, so walking through one doesn't wait for it. */
@@ -541,6 +556,7 @@ export function createWorldSystem(): GameSystem {
 				'door.barred.bridge': 'Barred shut. The bridge has fallen into the river.',
 				'door.barred.ford': 'Barred shut. The ford runs too deep to cross.',
 				'door.held': 'Held fast. Not until they are beaten.',
+				...BOAT_STRINGS,
 				'waystone.held': 'The stone stays dark. Not until they are beaten.',
 				'door.sealed': 'Sealed with the old rune. It will open when the seal breaks.',
 				'prompt.barred': 'Try the door',
@@ -554,6 +570,7 @@ export function createWorldSystem(): GameSystem {
 			registerNoArticle(NO_ARTICLE_NAMES);
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.scene.add(reveal.group);
+			boat = createBoat(c, (to, at) => enterRoom(to, null, false, at), () => held, () => reducedMotion, (x, z, strength) => built?.stream?.touch(x, z, strength));
 			clippings = new Clippings(c.rng.fork('world:clippings'));
 			c.scene.add(clippings.mesh);
 			const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -686,11 +703,13 @@ export function createWorldSystem(): GameSystem {
 					: null,
 			);
 		},
-		update() {
+		update(dt) {
 			attackOrigin = null;
+			boat?.step(dt);
 			checkDoors();
 			checkGate();
-			checkPits();
+			// Whoever rows is over deep water, and isn't falling in.
+			if (!boat?.rowing()) checkPits();
 		},
 		frame(_alpha, realDt) {
 			clock += realDt;
@@ -703,7 +722,7 @@ export function createWorldSystem(): GameSystem {
 			while (works[0] && works[0].at <= clock) works.shift()!.show();
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
 			if (fade > 0) fade = clearFade(fade, realDt);
-			if (fadeEl) fadeEl.style.opacity = fade.toFixed(3);
+			if (fadeEl) fadeEl.style.opacity = Math.max(fade, boat?.dark() ?? 0).toFixed(3);
 		},
 		dispose() {
 			built?.dispose();

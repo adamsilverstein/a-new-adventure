@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, gotoGame, test, type GameHook } from './game';
+import { bootGame, expect, gotoGame, passTitle, test, type GameHook } from './game';
 
 /** #830: a closed tab or a reload comes back to the same room, hearts, pouch and fights won. Every other spec that reloads starts in the village (`resume` in core/options.ts). */
 
@@ -210,4 +210,26 @@ test('an old save, or one that names a room that is gone, starts in the village 
 		await comeBack(page, kingdom);
 		expect(await state(page), kind).toMatchObject({ room: 'village', hearts: 3, pouch: 0, generation: 1, relics: 1 });
 	}
+});
+
+test('a room that fails as it loads gives way to the village, with the pouch lying where it was', async ({ page }) => {
+	await setOut(page, 'tab-fails');
+	await on(page, (g) => {
+		g.ctx.run.pouch = 12;
+		g.step(1);
+	});
+	await page.goto('about:blank');
+	// The room is entered as the title closes, so there is time to break it.
+	await page.goto('/?seed=1&kingdom=tab-fails&renderer=none&resume=1');
+	await page.waitForFunction(() => document.querySelector('#title-start') !== null);
+	await page.evaluate(() => {
+		const { bus } = (window.__game as unknown as Hook & { ctx: { bus: { on(type: string, f: (e: { roomId: string }) => void): void } } }).ctx;
+		bus.on('room:entered', ({ roomId }) => {
+			if (roomId === 'forest-edge') throw new Error('broken on purpose');
+		});
+	});
+	await passTitle(page);
+	await expect.poll(() => on(page, (g) => g.currentRoom)).toBe('village');
+	expect(await state(page)).toMatchObject({ hearts: 3, pouch: 0, generation: 1, relics: 1 });
+	expect(await on(page, (g) => g.kingdom.relics[0]!.roomId)).toBe('forest-edge');
 });

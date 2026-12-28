@@ -46,6 +46,22 @@ test('an older save lights a lantern for each heir known to have come, and the l
 	expect(await game(page, (g) => g.sealLanterns)).toEqual([1, 1, 1]);
 });
 
+test('the castle takes the colour of the air on every visit, under reduced motion too', async ({ page }) => {
+	await bootGame(page, 'seal-castle-air');
+	await game(page, (g) => void g.do('setSettings', { reducedMotion: 'on' }));
+	const colours = () =>
+		game(page, (g) => {
+			g.step(5);
+			const card = g.ctx.scene.getObjectByName('castle:card') as unknown as { geometry: { attributes: { color: { array: ArrayLike<number> } } } };
+			return Math.round(Array.from(card.geometry.attributes.color.array).reduce((a, b) => a + b, 0) * 10) / 10;
+		});
+	await arrive(page);
+	const first = await colours();
+	await game(page, (g) => void g.do('enterRoom', 'ruined-bridge', 'north'));
+	await arrive(page);
+	expect(await colours()).toBe(first);
+});
+
 for (const size of [{ width: 844, height: 390 }, { width: 568, height: 320 }]) {
 	test.describe(`at ${size.width}x${size.height}`, () => {
 		test.use({ viewport: size, hasTouch: true, isMobile: true });

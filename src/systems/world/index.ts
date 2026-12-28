@@ -29,7 +29,7 @@ import { Footfalls } from './footfalls';
 import { INDOOR_ROOMS } from './indoors';
 import { lightRoom, type RoomLights } from './lamps';
 import { nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
-import { lit, SEAL_ROOM, type SealLanterns, sealLanterns } from './seal-lanterns';
+import { lanternSpots, lit, SEAL_ROOM, type SealLanterns, sealLanterns } from './seal-lanterns';
 import { KEY_LIGHTS, wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { BOAT_ID } from './rooms/boats';
@@ -246,9 +246,11 @@ export function createWorldSystem(): GameSystem {
 			state,
 		);
 		// Its own group in the room's, so the lights go when the room does.
-		lights = lightRoom(def, state, built.group, ctx.kingdom.get().given);
+		// Without the river's pieces there are no lanterns at the seal: plain lamps on the low stones then.
+		const lamps = roomId === SEAL_ROOM && !river ? lanternSpots(state).flatMap((s) => (s.y ? [{ ...s, facing: s.x > 0 ? Math.PI : 0, strength: 1.1 }] : [])) : state.lamps;
+		lights = lightRoom(def, { ...state, lamps }, built.group, ctx.kingdom.get().given);
 		built.group.add(lights.group);
-		castle = lanterns = null;
+		castle = lanterns = tinted = null;
 		if (roomId === SEAL_ROOM && river) {
 			const { generation } = ctx.kingdom.get();
 			castle = river.riverKit.castleCard(SEAL_FROM_GATE);

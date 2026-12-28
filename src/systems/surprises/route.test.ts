@@ -2,7 +2,7 @@ import { DANGER } from '@core/danger';
 import { describe, expect, it } from 'vitest';
 import { ROOMS, arrival, spawnsIn } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
-import { SURPRISE, mayAmbush } from './rules';
+import { SURPRISE, isTight, mayAmbush } from './rules';
 import { RUNAWAY } from './runaway';
 import { chestSpots, inSight, lengthOf, lieDry, nearest, runawayRoute } from './route';
 
@@ -37,9 +37,8 @@ describe('the way a runaway takes', () => {
 		}
 	});
 
-	it('is long enough to be seen for 2.5 seconds, nearly everywhere', () => {
-		const long = all.filter((p) => p.route).map((p) => lengthOf(p.route!.path) / RUNAWAY.speed);
-		expect(long.filter((s) => s >= 2.5).length / long.length).toBeGreaterThan(0.85);
+	it('is long enough to be seen for 2.5 seconds, but where it can hardly run', () => {
+		for (const { room, s, route } of all) if (route && !isTight(room.id, s)) expect(lengthOf(route.path) / RUNAWAY.speed, `${room.id}/${s}`).toBeGreaterThanOrEqual(2.5);
 	});
 
 	it('exists from somewhere in nearly every room it may happen in', () => {

@@ -5,6 +5,7 @@ import { spawnsIn, type RoomDef, type RoomStateDef } from '../world/rooms';
 import { byDoor, hedgeBy } from '../world/rooms/ambush';
 import { floorSpots, type Spot } from '../world/rooms/danger';
 import { behindProp } from '../world/rooms/footprints';
+import { isTight } from './rules';
 
 /** Where a runaway goes, in metres: how far off it breaks out, how near it passes the heir, how long its run is, and how long it needs to be seen for 2.5 seconds at its 5.8 m/s, how near the hedge a run may begin and end, how far from the near side of the room it ends, and from water; then how many of each to try. */
 const RUN = { from: [4, 8], pass: [1.8, 4.5], best: 2.4, length: [9, 24], seen: 14.5, hedge: 1.6, near: 4, dry: 0.7, starts: 16, ends: 40 } as const;
@@ -110,6 +111,8 @@ export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, se
 	const spots = floorSpots(room, state, heir);
 	yield;
 	const floor = new Map(spots.map((p) => [key(p.x, p.z), p]));
+	// A run too short to take in is only for a room that has hardly any other.
+	const least = isTight(room.id, stateId) ? RUN.length[0] : RUN.seen;
 	const rng = new Rng(seed).fork(`runaway:${room.id}`);
 	const edge: { p: Spot; from: Spot; ends: boolean }[] = [];
 	for (const [i, p] of spots.entries()) {
@@ -125,7 +128,7 @@ export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, se
 	for (let n = 0; n < RUN.starts && starts.length; n++) {
 		const [start] = starts.splice(rng.int(0, starts.length - 1), 1);
 		const reached = flood(floor, start!.p);
-		const away = edge.filter(({ p, ends }) => ends && (reached.get(p)?.far ?? 0) >= RUN.length[0] && gap(p, start!.p) >= RUN.length[0] * 0.7);
+		const away = edge.filter(({ p, ends }) => ends && (reached.get(p)?.far ?? 0) >= least && gap(p, start!.p) >= RUN.length[0] * 0.7);
 		const far = away.filter(({ p }) => reached.get(p)!.far >= RUN.seen);
 		const ends = far.length ? far : away;
 		for (let i = 0; i < RUN.ends && ends.length; i++) {
@@ -135,8 +138,7 @@ export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, se
 			const path = pull(floor, way);
 			const pass = nearest(path, heir);
 			const length = lengthOf(path);
-			if (pass < RUN.pass[0] || pass > RUN.pass[1] || length < RUN.length[0] || length > RUN.length[1]) continue;
-			// A run too short to take in is only for where there is no longer one.
+			if (pass < RUN.pass[0] || pass > RUN.pass[1] || length < least || length > RUN.length[1]) continue;
 			const score = Math.abs(pass - RUN.best) + rng.next() * 0.5 + Math.max(0, RUN.seen - length) * 2;
 			if (!best || score < best.score) best = { route: { from: start!.from, to: end.from, path }, score };
 		}

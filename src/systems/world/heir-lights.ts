@@ -3,7 +3,7 @@ import { edgedName } from '@art/caption';
 import type { GenerationRecord } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import type { RoomId } from '@core/types';
-import { Color, CylinderGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Quaternion, type Sprite, Vector3 } from 'three';
+import { Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, Quaternion, type Sprite, Vector3 } from 'three';
 import type { RoomDef, RoomStateDef } from './rooms';
 
 /**
@@ -38,6 +38,8 @@ export interface HeirLight {
 	z: number;
 	size: number;
 	name: string | null;
+	/** One of the many at the far bank: a point of light, with no raft to see. */
+	far?: boolean;
 }
 
 /** Where the way through the orchard runs along the water: the newest light floats by here, the rest further and further out. */
@@ -84,7 +86,7 @@ export function heirLights(def: RoomDef, state: RoomStateDef, history: readonly 
 	const line = Math.min(...water.map((b) => b.z - b.d / 2)) + SEEN;
 	const middle = water.reduce((a, b) => (b.w > a.w ? b : a), water[0]!).x;
 	const drift = rest.length ? spots(DRIFT_APART, 0.2, 0.1, (x, z) => Math.abs(z - line) * 2.6 + Math.abs(x - middle) * 0.45).filter((s) => near.every((n) => Math.hypot(n.x - s.x, n.z - s.z) > 0.8)) : [];
-	rest.forEach((name, i) => drift[i] && out.push({ x: drift[i].x, z: drift[i].z, size: sized(i, 0.72), name }));
+	rest.forEach((name, i) => drift[i] && out.push({ x: drift[i].x, z: drift[i].z, size: 0.3 + 0.26 * ((i * 0.618) % 1), name, far: true }));
 	return out;
 }
 
@@ -93,13 +95,18 @@ export function heirGlows(lights: readonly HeirLight[]): Glow[] {
 	return lights
 		.filter((l) => l.name !== null)
 		.slice(0, PAINTED)
-		.map((l, i) => ({ x: l.x, y: 0.35, z: l.z, reach: 2.6, color: 0xff9440, strength: 0.95 - i * 0.14, flame: true }));
+		.map((l, i) => ({ x: l.x, y: 0.35, z: l.z, reach: 2.6, color: 0xffdc38, strength: 0.95 - i * 0.14, flame: true }));
 }
 
-const PAPER = new CylinderGeometry(0.17, 0.12, 0.34, 6, 1);
+/** Candle gold, not the orange that warns: nearly white where the flame is behind the paper, gold at its rims. */
+const HEART = new Color(0xffe9a8);
+const RIM = new Color(0xffc14d);
+const PAPER = new CylinderGeometry(0.17, 0.12, 0.34, 6, 2);
+const paperAt = PAPER.getAttribute('position');
+PAPER.setAttribute('color', new Float32BufferAttribute(Array.from({ length: paperAt.count }, (_, i) => (Math.abs(paperAt.getY(i)) < 0.01 || Math.hypot(paperAt.getX(i), paperAt.getZ(i)) < 0.01 ? HEART : RIM).toArray()).flat(), 3));
 const RAFT = new CylinderGeometry(0.3, 0.24, 0.07, 7);
 PAPER.userData.shared = RAFT.userData.shared = true;
-const PAPER_LIGHT = new MeshBasicMaterial({ color: 0xffffff });
+const PAPER_LIGHT = new MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
 const RAFT_WOOD = new MeshLambertMaterial({ color: 0x5a3418, flatShading: true });
 
 export interface HeirLightsView {
@@ -116,8 +123,8 @@ export function createHeirLights(lights: readonly HeirLight[]): HeirLightsView {
 	const paper = new InstancedMesh(PAPER, PAPER_LIGHT, lights.length);
 	const raft = new InstancedMesh(RAFT, RAFT_WOOD, lights.length);
 	const colour = new Color();
-	// The newest burns brightest, and a light without a name is nearly out.
-	lights.forEach((l, i) => paper.setColorAt(i, colour.setHex(0xff8428).multiplyScalar(l.name === null ? 1.15 : 1.5 + 0.8 / (1 + i * 0.35))));
+	// The newest burns brightest, a light without a name is nearly out, and those far off are as uneven as candles are.
+	lights.forEach((l, i) => paper.setColorAt(i, colour.setScalar(l.name === null ? 0.8 : l.far ? 0.6 + 0.5 * ((i * 0.414) % 1) : 1.2 + 0.6 / (1 + i * 0.35))));
 	for (const o of [raft, paper]) {
 		o.frustumCulled = false;
 		o.userData.noCutaway = true;
@@ -153,8 +160,9 @@ export function createHeirLights(lights: readonly HeirLight[]): HeirLightsView {
 					const x = l.x + 0.05 * Math.sin(t * 0.37 + i * 1.7);
 					const z = l.z + 0.05 * Math.cos(t * 0.31 + i * 2.3);
 					q.setFromAxisAngle(up, i * 1.9 + 0.25 * Math.sin(t * 0.23 + i));
-					s.setScalar(l.size);
+					s.setScalar(l.far ? 0 : l.size);
 					raft.setMatrixAt(i, m.compose(p.set(x, LEVEL + 0.03 + bob, z), q, s));
+					s.setScalar(l.size);
 					paper.setMatrixAt(i, m.compose(p.set(x, LEVEL + 0.06 + 0.17 * l.size + bob, z), q, s));
 				});
 				raft.instanceMatrix.needsUpdate = paper.instanceMatrix.needsUpdate = true;

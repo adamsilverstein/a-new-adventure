@@ -256,6 +256,24 @@ describe('magic system', () => {
 		expect(s.of('item:granted')[1]!.itemId).not.toBe(offer);
 	});
 
+	it('the forest shrine makes good a charm the family never took, once the waystone leads past its chest (#802)', () => {
+		const offers = (reached: boolean, charm: boolean) => {
+			const out = new Set<string>();
+			for (let generation = 2; generation <= 12; generation++) {
+				const s = setup();
+				s.kingdom.update((k) => void (k.generation = generation));
+				if (charm) s.grant('ember-charm', 'chest');
+				if (reached) s.kingdom.visit('guardian-glade');
+				s.start();
+				out.add(s.offer()!);
+			}
+			return out;
+		};
+		expect([...offers(true, false)]).toEqual(['ember-charm']);
+		expect(offers(true, true)).not.toContain('ember-charm');
+		expect(offers(false, false).size).toBeGreaterThan(1);
+	});
+
 	it('the shrine offers stack 2 once the family owns one of everything it offers', () => {
 		const s = setup();
 		s.start();

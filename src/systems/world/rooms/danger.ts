@@ -1,6 +1,7 @@
 import { ADDED_ID } from '@core/danger';
 import { Rng } from '@core/rng';
 import type { RoomArea, RoomStateId } from '@core/types';
+import { waystonesIn } from '../waystones';
 import { NPC_CLEARANCE, SPAWN_CLEARANCE, arrival } from '.';
 import { behindProp, hiddenFrom, propGap } from './footprints';
 import type { PropKind, RoomDef, RoomStateDef, SpawnDef } from './types';
@@ -151,7 +152,7 @@ export function dangerSpawns(room: RoomDef, stateId: RoomStateId, level: number,
 	if (!wanted.length) return [];
 
 	const floor = floorSpots(room, state);
-	const doors = room.doors.map((d) => arrival(room, d));
+	const doors = [...room.doors.map((d) => arrival(room, d)), ...waystonesIn(room.id).map((w) => w.arrive)];
 	const mostSeen = inSight(room, state);
 	const rng = new Rng(seed).fork(`danger:${room.id}:${stateId}`);
 	const extra: SpawnDef[] = [];

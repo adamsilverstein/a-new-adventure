@@ -302,12 +302,16 @@ describe('HeirVisual', () => {
 		expect(v.kneeling).toBe(false);
 	});
 
-	it('rows with no sword in hand, takes the oars again after a blow, and has the sword back after', () => {
+	it('rows with no sword or shield in hand, takes the oars again after a blow, and has both back after', () => {
 		const v = new HeirVisual();
 		v.setLook(lookFor(5, 2, 'adult'));
 		const { mesh } = v.heir!;
 		const armed = mesh.geometry;
+		v.setShield({ tier: 2, left: 2 } as HeirGift);
+		const shield = () => v.heir!.rig.bones['LowerArm.L'].children.find((o) => o.getObjectByName('shield-over'))!;
+		expect(shield().visible).toBe(true);
 		v.rowing = true;
+		expect(shield().visible).toBe(false);
 		frames(v, 0.2);
 		expect(v.clip).toBe('row');
 		expect(mesh.geometry).not.toBe(armed);
@@ -316,9 +320,13 @@ describe('HeirVisual', () => {
 		expect(v.clip).toBe('hurt');
 		frames(v, 1);
 		expect(v.clip).toBe('row');
-		v.onHit();
+		// The next blow is turned, and wears the shield down.
+		v.onBlock({ x: -1, z: 0 });
+		v.setShield({ tier: 2, left: 1 } as HeirGift);
 		frames(v, 2 * DT);
+		expect(shield().visible).toBe(false);
 		v.rowing = false;
+		expect(shield().visible).toBe(true);
 		expect(mesh.geometry).toBe(armed);
 		frames(v, 1);
 		expect(v.clip).toBe('idle');

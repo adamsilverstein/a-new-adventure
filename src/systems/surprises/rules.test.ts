@@ -27,11 +27,12 @@ describe('where an ambush may spring', () => {
 });
 
 describe('where a runaway can hardly run', () => {
-	it('is some of the rooms a surprise may come in, and never most of a region', () => {
+	it('is some of the rooms a surprise may come in, and hardly any in the forest', () => {
 		const tight = places.filter(({ room, s }) => isTight(room.id, s));
-		expect(new Set(tight.map((p) => p.room.id))).toEqual(new Set(['mossy-bridge', 'ferry-landing', 'drowned-orchard', 'stepping-stones', 'heron-island', 'weir', 'bridge-foot']));
+		expect(new Set(tight.map((p) => p.room.id))).toEqual(new Set(['bramble-path', 'mossy-bridge', 'reed-shallows', 'mill-race', 'ferry-landing', 'drowned-orchard', 'stepping-stones', 'heron-island', 'weir', 'bridge-foot']));
+		expect(tight.filter((p) => p.room.area === 'forest')).toHaveLength(2);
 		// Each named state exists and may hold a surprise.
-		expect(tight).toHaveLength(15);
+		expect(tight).toHaveLength(19);
 	});
 });
 

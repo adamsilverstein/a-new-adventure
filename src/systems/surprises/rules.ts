@@ -78,17 +78,20 @@ export interface TravellerRecord extends Spot {
 }
 
 /**
- * Rooms, by state, where a runaway finds a way past the heir from hardly anywhere they may stand, at most 2 of 20 places in play at 1280x720:
+ * Rooms, by state, where a runaway finds a way past the heir, 2.5 seconds of it in the picture, from hardly anywhere they may stand, at most 3 of 20 places at 1280x720:
  * too little dry floor between two hedges in view.
  */
 const TIGHT: Readonly<Record<RoomId, readonly RoomStateId[]>> = {
+	'bramble-path': ['overgrown'],
 	'mossy-bridge': ['base'],
+	'reed-shallows': ['flooded'],
+	'mill-race': ['base', 'collapsed'],
 	'ferry-landing': ['flooded'],
 	'drowned-orchard': ['base', 'overgrown'],
 	'stepping-stones': ['base', 'flooded', 'silted'],
 	'heron-island': ['base', 'overgrown', 'flooded'],
-	weir: ['base', 'collapsed'],
-	'bridge-foot': ['base', 'garden', 'cairn'],
+	weir: ['base', 'flooded', 'collapsed'],
+	'bridge-foot': ['base', 'cairn'],
 };
 
 export const isTight = (roomId: RoomId, stateId: RoomStateId): boolean => TIGHT[roomId]?.includes(stateId) ?? false;

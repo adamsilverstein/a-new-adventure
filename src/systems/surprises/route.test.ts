@@ -12,7 +12,7 @@ const places = Object.values(ROOMS).flatMap((room) => Object.keys(room.states).f
 function heirs({ room, s }: (typeof places)[number]) {
 	const doors = room.doors.map((d) => arrival(room, d));
 	const spots = floorSpots(room, room.states[s]!).filter((p) => doors.every((d) => Math.hypot(d.x - p.x, d.z - p.z) >= SURPRISE.startGap));
-	return spots.filter((_, i) => i % Math.max(1, Math.floor(spots.length / 6)) === 0);
+	return spots.filter((_, i) => i % Math.max(1, Math.floor(spots.length / 12)) === 0);
 }
 
 /** As world/ answers for `ctx.entities.dry`. */
@@ -37,17 +37,12 @@ describe('the way a runaway takes', () => {
 		}
 	});
 
-	it('is long enough to be seen for 2.5 seconds, but where it can hardly run', () => {
-		for (const { room, s, route } of all) if (route && !isTight(room.id, s)) expect(lengthOf(route.path) / RUNAWAY.speed, `${room.id}/${s}`).toBeGreaterThanOrEqual(2.5);
+	it('is long enough to be seen for 2.5 seconds', () => {
+		for (const { room, s, route } of all) if (route) expect(lengthOf(route.path) / RUNAWAY.speed, `${room.id}/${s}`).toBeGreaterThanOrEqual(2.5);
 	});
 
-	it('exists from somewhere in nearly every room it may happen in', () => {
-		for (const area of ['forest', 'river'] as const) {
-			const rooms = new Set(places.filter((p) => p.room.area === area).map((p) => p.room.id));
-			const good = new Set(all.filter((p) => p.route && p.room.area === area).map((p) => p.room.id));
-			// The islands are too small for one.
-			expect(rooms.size - good.size, area).toBeLessThanOrEqual(1);
-		}
+	it('exists from somewhere in every room, as it stands, but where it can hardly run', () => {
+		for (const { room, s } of places) if (!isTight(room.id, s)) expect(all.some((p) => p.room === room && p.s === s && p.route), `${room.id}/${s}`).toBe(true);
 	});
 
 	it('is the same for the same heir and seed', () => {

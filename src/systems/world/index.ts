@@ -29,7 +29,7 @@ import { nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
 import { KEY_LIGHTS, wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { BOAT_ID } from './rooms/boats';
-import { dueToLight, isLit, leadsTo, WAYSTONES, type WaystoneDef } from './waystones';
+import { dueToLight, isLit, leadsTo, STAG_ROOM, WAYSTONES, type WaystoneDef } from './waystones';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
 const BARRED_REPEAT = 2.5;
@@ -237,7 +237,7 @@ export function createWorldSystem(): GameSystem {
 		reveal.setRoom(revealSpots(state.props), (id) => ctx.kingdom.room(roomId).cleared.includes(id));
 		builtWithRiverKit = def.area === 'river' && river !== null;
 		ctx.kingdom.visit(roomId);
-		lightWaystones();
+		if (roomId === STAG_ROOM) lightWaystones();
 		ctx.entities.currentRoomId = roomId;
 		ctx.entities.dry = built.dry;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);

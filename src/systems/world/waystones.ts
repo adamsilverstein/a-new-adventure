@@ -32,7 +32,7 @@ export const WAYSTONES: Record<string, WaystoneDef> = {
 
 /** The seal that opens the river, and the room the forest's guardian keeps. */
 const FOREST_SEAL = 'seal-stone';
-const STAG_ROOM = 'guardian-glade';
+export const STAG_ROOM = 'guardian-glade';
 
 /** Waystones standing in a room. */
 export function waystonesIn(roomId: RoomId): WaystoneDef[] {

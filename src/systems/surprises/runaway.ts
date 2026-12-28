@@ -1,10 +1,10 @@
 import type { GameContext } from '@core/context';
 import { t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
-import { ROOMS } from '../world/rooms';
+import { ROOMS, leaving } from '../world/rooms';
 import type { Spot } from '../world/rooms/danger';
 import { chestSpots, nearest, searchRoute, type Route } from './route';
-import { SURPRISE, type Hoard, type SurprisesSlice } from './rules';
+import { SURPRISE, remember, retell, wording, type Hoard, type SurprisesSlice } from './rules';
 import type { Stage } from './stage';
 import { createHoardView, createRunawayView, type HoardView, type RunawayView } from './runaway-view';
 
@@ -21,13 +21,17 @@ export const RUNAWAY = {
 	reach: 1.4,
 	/** It has to pass at least this near the heir, metres, by the time its way is found. */
 	near: 6,
+	/** Seconds the heir may run on as they were when it breaks out, with the picture following them: its way has to stay in view then too. */
+	runOn: 0.8,
 	/** Metres between two clinks of the coins. */
 	stride: 1.5,
 } as const;
 
 export const RUNAWAY_STRINGS: Record<string, string> = {
 	'surprise.runaway.out': 'Something is running off with a chest!',
+	'surprise.runaway.out.2': 'Look, that beast has a chest on its back!',
 	'surprise.runaway.gone': 'Into the hedge, chest and all.',
+	'surprise.runaway.gone.2': 'Gone to ground, and the chest with it.',
 	'surprise.runaway.found': 'Coins in the leaves! This is what got away from {name}.',
 };
 
@@ -71,7 +75,7 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 
 	function say(id: string, params: Record<string, string> = {}): void {
 		const { x, z } = heir();
-		ctx.bus.emit('bark:show', { id, text: t(id, params), speaker: null, position: { x, y: 2.2, z }, durationMs: 2600, channel: 'bark' });
+		ctx.bus.emit('bark:show', { id, text: t(wording(slice(), 'runaway', id, id === 'surprise.runaway.found' ? 1 : 2), params), speaker: null, position: { x, y: 2.2, z }, durationMs: 2600, channel: 'bark' });
 	}
 
 	/** It bursts out of the hedge, if there is a way past the heir from here: false if there is none, null while it is still looking. */
@@ -80,16 +84,32 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 		const { seed, heir: who } = ctx.kingdom.get();
 		if (!room) return false;
 		const { x, z } = heir();
-		search ??= searchRoute(room, stateId, { x, z }, seed + generation(), stage()?.view().eyes, (px, pz) => dry(px, pz) && foes.every((f) => Math.hypot(f.x - px, f.z - pz) >= SURPRISE.clear));
+		if (!search) {
+			const view = stage()?.view();
+			const good = (px: number, pz: number) => dry(px, pz) && foes.every((f) => Math.hypot(f.x - px, f.z - pz) >= SURPRISE.clear);
+			// As they run now: the search takes a few steps.
+			const { x: vx, z: vz } = ctx.entities.player!.velocity;
+			const [w, d] = [room.size.width / 2, room.size.depth / 2];
+			/** How far the picture has moved with an heir who runs on, once it has run `far` metres itself. */
+			const drift = (far: number) => {
+				const t = Math.min(far / RUNAWAY.speed, RUNAWAY.runOn);
+				return { x: Math.max(-w, Math.min(w, x + vx * t)) - x, z: Math.max(-d, Math.min(d, z + vz * t)) - z };
+			};
+			const shown = view && ((p: Spot, far: number) => {
+				const by = drift(far);
+				return view.body(p) && view.body({ x: p.x - by.x, z: p.z - by.z });
+			});
+			search = searchRoute(room, stateId, { x, z }, seed + generation(), view?.eyes, good, shown);
+		}
 		const { done, value: route } = search.next();
 		if (!done) return null;
 		search = null;
-		// They may have walked off meanwhile.
-		if (!route || nearest(route.path, heir()) > RUNAWAY.near) return false;
+		// They may have walked off meanwhile, or set out for a door.
+		if (!route || nearest(route.path, heir()) > RUNAWAY.near || leaving(room, heir(), ctx.entities.player!.velocity)) return false;
 		const s = slice();
 		const end = route.path.at(-1)!;
-		s.done = true;
-		s.last = { event: 'runaway', roomId };
+		remember(s, 'runaway', roomId);
+		retell(s, 'runaway');
 		// Saved as if it had got away, which is what a reload in the middle of the chase comes to.
 		const lost: Hoard = { generation: generation(), heir: who.name, roomId, x: end.x, z: end.z, coins: RUNAWAY.left };
 		(s.hoards ??= []).push(lost);

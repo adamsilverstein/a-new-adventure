@@ -7,14 +7,16 @@ import { floorSpots, type Spot } from '../world/rooms/danger';
 import { behindProp } from '../world/rooms/footprints';
 import { atOnce, type Steps } from './steps';
 
-/** Where a runaway goes, in metres: how far off it breaks out, how near it passes the heir, how long its run is, how near the hedge a run may begin and end, how far from the near side of the room it ends, and from water; then how many of each to try. */
-const RUN = { from: [4, 8], pass: [1.8, 4.5], best: 2.4, length: [9, 22], hedge: 1.6, near: 4, dry: 0.7, starts: 16, ends: 40 } as const;
+/** Where a runaway goes, in metres: how far off it breaks out, how near it passes the heir, how long its run is, 2.5 seconds at the least at its 5.8 m/s, how much of it has to be in the picture, how far apart its two ends are, how near the hedge a run may begin and end, how far from the near side of the room it ends, and from water; then how many of each to try. */
+const RUN = { from: [4, 8], pass: [1.8, 4.5], best: 2.4, length: [14.5, 24], seen: 15, apart: 6.3, hedge: 1.6, near: 4, dry: 0.7, starts: 16, ends: 40 } as const;
 /** Grid of `floorSpots`. */
 const CELL = 0.5;
 /** Spots looked at in one step of the search. */
 const EACH = 200;
 
 type Dry = (x: number, z: number) => boolean;
+/** Whether a spot is in the picture by the time it has run `far` metres. */
+type Shown = (p: Spot, far: number) => boolean;
 
 export interface Route {
 	/** The place in the hedge it breaks out of, and the one it dives into. */
@@ -99,14 +101,27 @@ export function nearest(path: readonly Spot[], at: Spot): number {
 	}, Infinity);
 }
 
+/** Metres of a line of corners that are in the picture. */
+function lengthIn(path: readonly Spot[], shown: Shown): number {
+	let run = 0;
+	return path.slice(1).reduce((sum, b, i) => {
+		const a = path[i]!;
+		const far = gap(a, b);
+		const n = Math.ceil(far / CELL);
+		const seen = Array.from({ length: n }, (_, k) => (k + 0.5) / n).filter((k) => shown({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }, run + far * k));
+		run += far;
+		return sum + (n ? (far * seen.length) / n : 0);
+	}, 0);
+}
+
 export const lengthOf = (path: readonly Spot[]) => path.slice(1).reduce((sum, p, i) => sum + gap(p, path[i]!), 0);
 
 /**
  * A runaway's way across a room: out of a hedge the heir can see, past them near enough to be caught, and
- * into another, both on dry ground. Only over floor the heir can walk to. Null where no such way exists from here.
+ * into another, both on dry ground, and long enough in the picture (`shown`). Only over floor the heir can walk to. Null where no such way exists from here.
  * It is a long search for one frame, so it stops for breath on the way, and after each start it tries.
  */
-export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true, dry: Dry = () => true): Steps<Route | null> {
+export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true, dry: Dry = () => true, shown: Shown = () => true): Steps<Route | null> {
 	const state = room.states[stateId] ?? room.states.base;
 	const spots = floorSpots(room, state, heir);
 	yield;
@@ -126,7 +141,7 @@ export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, se
 	for (let n = 0; n < RUN.starts && starts.length; n++) {
 		const [start] = starts.splice(rng.int(0, starts.length - 1), 1);
 		const reached = flood(floor, start!.p);
-		const ends = edge.filter((e) => e.ends).filter(({ p }) => (reached.get(p)?.far ?? 0) >= RUN.length[0] && gap(p, start!.p) >= RUN.length[0] * 0.7);
+		const ends = edge.filter(({ p, ends }) => ends && (reached.get(p)?.far ?? 0) >= RUN.length[0] && gap(p, start!.p) >= RUN.apart);
 		for (let i = 0; i < RUN.ends && ends.length; i++) {
 			const end = ends.splice(rng.int(0, ends.length - 1), 1)[0]!;
 			const way: Spot[] = [];
@@ -136,7 +151,7 @@ export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, se
 			const length = lengthOf(path);
 			if (pass < RUN.pass[0] || pass > RUN.pass[1] || length < RUN.length[0] || length > RUN.length[1]) continue;
 			const score = Math.abs(pass - RUN.best) + rng.next() * 0.5;
-			if (!best || score < best.score) best = { route: { from: start!.from, to: end.from, path }, score };
+			if ((!best || score < best.score) && lengthIn([start!.from, ...path, end.from], shown) >= RUN.seen) best = { route: { from: start!.from, to: end.from, path }, score };
 		}
 		yield;
 	}

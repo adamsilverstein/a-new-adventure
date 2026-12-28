@@ -33,7 +33,8 @@ async function breakOut(page: Page): Promise<void> {
 		});
 		g.do('enterRoom', 'mushroom-ring');
 		g.do('clearEnemies');
-		g.ctx.entities.player.teleport({ x: 3, y: 0, z: 3 });
+		// From here a way across stays in the picture; from the middle of the room, or a metre further south, none does.
+		g.ctx.entities.player.teleport({ x: 3, y: 0, z: 2 });
 	});
 	// In real time: the camera has to come to the heir before a hedge counts as on screen.
 	await page.waitForTimeout(700);
@@ -84,17 +85,19 @@ test('an heir at full stride drops back to the ordinary run as it breaks out', a
 		g.do('enterRoom', 'mushroom-ring');
 		g.do('clearEnemies');
 		const heir = g.ctx.entities.player;
-		// Round and round the middle of the room.
+		// Round and round, from side to side: it comes out for nobody on their way to a door (#746), and those are north and south.
+		const corners = [[-6, -2.5], [6, -2.5], [6, 2.5], [-6, 2.5]] as const;
+		let next = 0;
 		const run = () => {
 			const { x, z } = heir.position;
-			const d = Math.hypot(x, z) || 1;
-			const [dx, dz] = [-z / d - (x / d) * (d - 3) * 0.5, x / d - (z / d) * (d - 3) * 0.5];
+			if (Math.hypot(corners[next]![0] - x, corners[next]![1] - z) < 0.8) next = (next + 1) % corners.length;
+			const [dx, dz] = [corners[next]![0] - x, corners[next]![1] - z];
 			g.move(dx / Math.hypot(dx, dz), dz / Math.hypot(dx, dz));
 			g.step(1);
 		};
 		for (let i = 0; i < 150; i++) run();
 		g.do('armSurprise', 'runaway');
-		for (let i = 0; i < 600 && !g.surprise.runaway.run; i++) run();
+		for (let i = 0; i < 3600 && !g.surprise.runaway.run; i++) run();
 		const first = heir.stride;
 		for (let i = 0; i < 8; i++) run();
 		return [first, g.surprise.runaway.run && heir.stride];

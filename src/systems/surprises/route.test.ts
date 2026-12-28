@@ -2,7 +2,8 @@ import { DANGER } from '@core/danger';
 import { describe, expect, it } from 'vitest';
 import { ROOMS, arrival, spawnsIn } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
-import { SURPRISE, mayAmbush } from './rules';
+import { SURPRISE, isTight, mayAmbush } from './rules';
+import { RUNAWAY } from './runaway';
 import { chestSpots, inSight, lengthOf, lieDry, nearest, runawayRoute } from './route';
 
 const places = Object.values(ROOMS).flatMap((room) => Object.keys(room.states).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
@@ -11,7 +12,7 @@ const places = Object.values(ROOMS).flatMap((room) => Object.keys(room.states).f
 function heirs({ room, s }: (typeof places)[number]) {
 	const doors = room.doors.map((d) => arrival(room, d));
 	const spots = floorSpots(room, room.states[s]!).filter((p) => doors.every((d) => Math.hypot(d.x - p.x, d.z - p.z) >= SURPRISE.startGap));
-	return spots.filter((_, i) => i % Math.max(1, Math.floor(spots.length / 6)) === 0);
+	return spots.filter((_, i) => i % Math.max(1, Math.floor(spots.length / 12)) === 0);
 }
 
 /** As world/ answers for `ctx.entities.dry`. */
@@ -36,13 +37,12 @@ describe('the way a runaway takes', () => {
 		}
 	});
 
-	it('exists from somewhere in nearly every room it may happen in', () => {
-		for (const area of ['forest', 'river'] as const) {
-			const rooms = new Set(places.filter((p) => p.room.area === area).map((p) => p.room.id));
-			const good = new Set(all.filter((p) => p.route && p.room.area === area).map((p) => p.room.id));
-			// The islands are too small for one.
-			expect(rooms.size - good.size, area).toBeLessThanOrEqual(1);
-		}
+	it('is long enough to be seen for 2.5 seconds', () => {
+		for (const { room, s, route } of all) if (route) expect(lengthOf(route.path) / RUNAWAY.speed, `${room.id}/${s}`).toBeGreaterThanOrEqual(2.5);
+	});
+
+	it('exists from somewhere in every room, as it stands, but where it can hardly run', () => {
+		for (const { room, s } of places) if (!isTight(room.id, s)) expect(all.some((p) => p.room === room && p.s === s && p.route), `${room.id}/${s}`).toBe(true);
 	});
 
 	it('is the same for the same heir and seed', () => {
@@ -67,5 +67,16 @@ describe('where a chest that got away lies', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
+	});
+});
+
+describe('a way that has to stay in the picture', () => {
+	it('is judged by where the picture is once the runaway gets there', () => {
+		const { room, s, heir } = places.flatMap((p) => heirs(p).map((h) => ({ ...p, heir: h }))).find((p) => runawayRoute(p.room, p.s, p.heir, 3))!;
+		const asked: number[] = [];
+		const way = runawayRoute(room, s, heir, 3, undefined, undefined, (_, far) => (asked.push(far), true))!;
+		expect(Math.max(...asked)).toBeGreaterThan(lengthOf(way.path) - 1);
+		// Out of sight after 10 m: too short a look at any of them.
+		expect(runawayRoute(room, s, heir, 3, undefined, undefined, (_, far) => far < 10)).toBeNull();
 	});
 });

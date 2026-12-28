@@ -1,12 +1,26 @@
 import type { SurpriseKind } from '@core/events';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { STAYED_ID, isAdded } from '@core/danger';
 import type { Grudge } from '@core/kingdom';
 import type { RoomStateId } from '@core/types';
 import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, SPAWN_CLEARANCE, ambushWave, arrival, bodiesOf, canReach, fitsAmbush, spawnsIn, stayedSpot, thiefSpawn } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
-import { SURPRISE, hasOwnFight, isTight, mayAmbush, pickSurprise, roomsBefore } from './rules';
+import { SURPRISE, hasOwnFight, isRepeat, isTight, mayAmbush, pickSurprise, remember, retell, roomsBefore, wording, type SurprisesSlice } from './rules';
 import { restFor, seatFor } from './seat';
+
+// Where the floor is doesn't change with who asks, and these tests ask thousands of times. Each still gets a list of its own.
+vi.mock(import('../world/rooms/danger'), async (original) => {
+	const real = await original();
+	const known = new WeakMap<object, ReturnType<typeof real.floorSpots>>();
+	return {
+		...real,
+		floorSpots(room, state, from) {
+			if (from) return real.floorSpots(room, state, from);
+			if (!known.has(state)) known.set(state, real.floorSpots(room, state));
+			return known.get(state)!.map((p) => ({ ...p }));
+		},
+	};
+});
 
 const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
 
@@ -27,11 +41,12 @@ describe('where an ambush may spring', () => {
 });
 
 describe('where a runaway can hardly run', () => {
-	it('is some of the rooms a surprise may come in, and never most of a region', () => {
+	it('is some of the rooms a surprise may come in, and hardly any in the forest', () => {
 		const tight = places.filter(({ room, s }) => isTight(room.id, s));
-		expect(new Set(tight.map((p) => p.room.id))).toEqual(new Set(['mossy-bridge', 'ferry-landing', 'drowned-orchard', 'stepping-stones', 'heron-island', 'weir', 'bridge-foot']));
+		expect(new Set(tight.map((p) => p.room.id))).toEqual(new Set(['bramble-path', 'mossy-bridge', 'reed-shallows', 'mill-race', 'ferry-landing', 'drowned-orchard', 'stepping-stones', 'heron-island', 'weir', 'bridge-foot']));
+		expect(tight.filter((p) => p.room.area === 'forest')).toHaveLength(2);
 		// Each named state exists and may hold a surprise.
-		expect(tight).toHaveLength(15);
+		expect(tight).toHaveLength(19);
 	});
 });
 
@@ -109,7 +124,8 @@ describe('an ambusher that fells an heir (#715)', () => {
 			}
 		}
 		expect(stayed).toBeGreaterThan(0);
-	});
+		// Two seconds alone, and once past the usual thirty on a busy machine.
+	}, 60_000);
 
 	it('stays in its own room only, and no other thief does', () => {
 		const room = ROOMS['sunken-path']!;
@@ -161,7 +177,7 @@ describe('an ambusher that fells an heir (#715)', () => {
 			expect(stayedSpot(room, s, { grudge, systems: { surprises: { traveller: { ...late, roomId: room.id, helped: false } } } }, 1), at).toEqual(alone);
 		}
 		expect(seated).toBeGreaterThan(0);
-	});
+	}, 60_000);
 });
 
 describe('which surprise a life holds', () => {
@@ -203,6 +219,41 @@ describe('which surprise a life holds', () => {
 
 	it('is never a traveller while the last one still waits with a purse', () => {
 		for (let seed = 0; seed < 50; seed++) for (const last of [null, 'ambush', 'runaway', 'ebb'] as const) expect(pickSurprise(seed, 9, last, {}, true)).not.toBe('traveller');
+	});
+});
+
+describe('what a family has met', () => {
+	const empty = (): SurprisesSlice => ({ generation: 1, rooms: 0, done: false, last: null });
+
+	it('keeps a kind out of a room it came in until three others have come, and it has come somewhere else', () => {
+		const s = empty();
+		remember(s, 'ambush', 'weir');
+		expect(s).toMatchObject({ done: true, last: { event: 'ambush', roomId: 'weir' } });
+		expect(isRepeat(s, 'runaway', 'weir')).toBe(false);
+		expect(isRepeat(s, 'ambush', 'mill-race')).toBe(false);
+		for (const event of ['runaway', 'ambush'] as const) {
+			remember(s, event, 'mill-race');
+			expect(isRepeat(s, 'ambush', 'weir')).toBe(true);
+		}
+		remember(s, 'traveller', 'mill-race');
+		expect(isRepeat(s, 'ambush', 'weir')).toBe(false);
+		const t = empty();
+		remember(t, 'ambush', 'weir');
+		for (const event of ['runaway', 'traveller', 'ebb'] as const) remember(t, event, 'mill-race');
+		expect(isRepeat(t, 'ambush', 'weir')).toBe(true);
+	});
+
+	it('counts the last one on a save from before that was kept', () => {
+		const s: SurprisesSlice = { ...empty(), last: { event: 'ambush', roomId: 'weir' } };
+		remember(s, 'runaway', 'mill-race');
+		expect(isRepeat(s, 'ambush', 'weir')).toBe(true);
+	});
+
+	it('is told in other words each time, and in the same ones all through one surprise', () => {
+		const s = empty();
+		const told = Array.from({ length: 7 }, () => (retell(s, 'ambush'), wording(s, 'ambush', 'a', 3)));
+		expect(told).toEqual(['a', 'a.2', 'a.3', 'a', 'a.2', 'a.3', 'a']);
+		expect(wording(s, 'runaway', 'b', 2)).toBe('b');
 	});
 });
 

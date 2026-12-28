@@ -23,7 +23,7 @@ function setup(storage = new MemoryStorage(), seed = 2) {
 	const bus = new EventBus<GameEvents>();
 	const entities = new Entities();
 	const kingdom = new KingdomStore(storage, bus, 'k', seed);
-	entities.player = { position: new Vector3(), facing: new Vector3(0, 0, 1), controllable: true } as unknown as PlayerHandle;
+	entities.player = { position: new Vector3(), facing: new Vector3(0, 0, 1), velocity: new Vector3(), controllable: true } as unknown as PlayerHandle;
 	const heir = { id: 'player', team: 'player' as const, kind: 'player' as const, subkind: 'heir', roomId: '', radius: 0.45, maxHealth: 3, health: 3, position: () => ({ x: 0, y: 0, z: 0 }) };
 	entities.damageables.add(heir);
 	const held = new Set<string>();
@@ -257,7 +257,7 @@ describe('the wounded traveller', () => {
 		expect(seed).toBeLessThan(60);
 		const at = thief();
 		for (let i = 0; i < 12 && !g.at(); i++) {
-			Object.assign(g.slice(), { rooms: 9, done: false, traveller: null, met: { ambush: g.kingdom.get().generation, runaway: g.kingdom.get().generation, traveller: -20 } });
+			Object.assign(g.slice(), { rooms: 3, done: false, traveller: null, met: { ambush: g.kingdom.get().generation, runaway: g.kingdom.get().generation, traveller: -20 } });
 			g.enter(roomId, stateId);
 		}
 		expect(gap(g.at()!, at)).toBeGreaterThanOrEqual(3);

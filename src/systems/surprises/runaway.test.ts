@@ -18,7 +18,7 @@ function setup(storage = new MemoryStorage()) {
 	const bus = new EventBus<GameEvents>();
 	const entities = new Entities();
 	const kingdom = new KingdomStore(storage, bus, 'k', 1);
-	const player = { position: new Vector3(3, 0, 2), controllable: true };
+	const player = { position: new Vector3(3, 0, 2), velocity: new Vector3(), controllable: true };
 	entities.player = player as unknown as PlayerHandle;
 	const heir = { id: 'player', team: 'player' as const, kind: 'player' as const, subkind: 'heir', roomId: '', radius: 0.45, maxHealth: 3, health: 3, position: () => player.position };
 	entities.damageables.add(heir);
@@ -54,7 +54,7 @@ function setup(storage = new MemoryStorage()) {
 			const met = () => ({ ambush: kingdom.get().generation - 1, traveller: kingdom.get().generation - 1, runaway: kingdom.get().generation - 1 });
 			kingdom.update((s) => void (s.generation = Math.max(2, s.generation)));
 			for (let i = 0; i < 100 && pickSurprise(1, kingdom.get().generation, last, met()) !== kind; i++) kingdom.update((s) => void s.generation++);
-			Object.assign(slice(), { generation: kingdom.get().generation, rooms: 99, done: false, last: last && { event: last, roomId: 'weir' }, met: met() });
+			Object.assign(slice(), { generation: kingdom.get().generation, rooms: 3, done: false, last: last && { event: last, roomId: 'weir' }, recent: undefined, met: met() });
 			this.enter();
 			if (armed) expect(debug.snapshot().surprise).toMatchObject({ armed: ROOM, kind });
 		},
@@ -174,8 +174,9 @@ describe('a runaway', () => {
 		g.log.length = 0;
 		g.next();
 		g.enter();
-		for (let i = 0; i < 2; i++) {
-			const { x, z } = g.glint()!;
+		// Two that lie in the same place are picked up together.
+		for (let at = g.glint(); at; at = g.glint()) {
+			const { x, z } = at;
 			g.player.position.set(x, 0, z);
 			g.run(0.2);
 		}
@@ -236,6 +237,32 @@ describe('a runaway', () => {
 		expect(g.log).toEqual(['started traveller']);
 	});
 
+	it('lets an heir run out of the door, and breaks out once they stop or turn back', () => {
+		const g = setup();
+		g.due();
+		g.player.velocity.set(0, 0, 7);
+		g.run(3);
+		expect(g.log).toEqual([]);
+		g.player.velocity.set(0, 0, 0);
+		g.run(0.8);
+		expect(g.log).toEqual(['started runaway']);
+	});
+
+	it('comes to a hurt heir due an ambush where a traveller has nothing to lean on', () => {
+		for (const [last, comes] of [['traveller', true], [null, true], ['runaway', false]] as const) {
+			const g = setup();
+			g.heir.health = 1;
+			g.due('ambush', last, false);
+			// `due` walks into a room with a seat, so begin again in one without.
+			Object.assign(g.slice(), { rooms: 3, done: false, last: last && { event: last, roomId: 'mushroom-ring' }, traveller: null });
+			g.log.length = 0;
+			g.player.position.set(0, 0, 1);
+			g.enter('bridge-foot');
+			g.run(4);
+			expect(g.log.filter((l) => l.startsWith('started')), `${last}`).toEqual(comes ? ['started runaway'] : []);
+		}
+	});
+
 	it('comes out among enemies who haven’t noticed the heir, well clear of them, and never past anyone who shoots', () => {
 		for (const [subkind, awake, comes] of [['rusher', false, true], ['rusher', true, false], ['caster', false, false]] as const) {
 			const g = setup();
@@ -252,19 +279,21 @@ describe('a runaway', () => {
 		}
 	});
 
-	it('comes past an enemy across the water, awake or a caster, as an ambush does', () => {
+	it('comes past an enemy across the water, but not while a caster there is up and can shoot the heir', () => {
 		const roomId = 'reed-shallows';
-		for (const subkind of ['caster', 'rusher']) {
+		const [near, far] = [{ x: -6, z: 4 }, { x: -7, z: 6 }];
+		for (const [subkind, awake, from, comes] of [['rusher', true, near, true], ['caster', false, near, true], ['caster', true, near, false], ['caster', true, far, true]] as const) {
 			const g = setup();
 			g.due();
 			g.enter(roomId);
-			g.player.position.set(-8, 0, 4);
+			g.player.position.set(from.x, 0, from.z);
 			const at = { x: -4.5, y: 0, z: -7.5 };
 			expect(cutOff(ROOMS[roomId]!, 'base', g.player.position, [at])).toBe(true);
-			g.entities.foesAwake = true;
-			g.foe({ roomId, subkind, awake: () => true, position: () => at });
+			expect(Math.hypot(at.x - from.x, at.z - from.z) <= SURPRISE.shot).toBe(from === near);
+			g.entities.foesAwake = awake;
+			g.foe({ roomId, subkind, awake: () => awake, position: () => at });
 			g.run(4);
-			expect(g.log, subkind).toContain('started runaway');
+			expect(g.log.includes('started runaway'), `${subkind} ${awake} from ${from.x},${from.z}`).toBe(comes);
 		}
 	});
 });

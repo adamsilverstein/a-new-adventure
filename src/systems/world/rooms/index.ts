@@ -121,6 +121,22 @@ export function arrival(room: RoomDef, door: RoomDef['doors'][number]): { x: num
 	return { x: -hw, z: door.offset };
 }
 
+/** Seconds from a door at which a running heir counts as on their way out of it, and the metres their line may miss it by. */
+export const LEAVING = { seconds: 2.5, aside: 3, speed: 1 } as const;
+
+/** Whether an heir here, moving like this, is running for a door and nearly there: whatever starts now, they won't see much of it. */
+export function leaving(room: RoomDef, at: { x: number; z: number }, velocity: { x: number; z: number }): boolean {
+	const speed = Math.hypot(velocity.x, velocity.z);
+	if (speed < LEAVING.speed) return false;
+	return room.doors.some((door) => {
+		const to = arrival(room, door);
+		const [dx, dz] = [to.x - at.x, to.z - at.z];
+		const ahead = (dx * velocity.x + dz * velocity.z) / speed;
+		const aside = Math.abs(dx * velocity.z - dz * velocity.x) / speed;
+		return ahead > 0 && ahead <= speed * LEAVING.seconds && aside <= LEAVING.aside;
+	});
+}
+
 /**
  * A tell board skips doors this close to it: the door's own caption shows within 6 m,
  * so an arm there would only repeat it.

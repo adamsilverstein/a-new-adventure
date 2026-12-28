@@ -52,6 +52,20 @@ const PANE = new PlaneGeometry();
 PANE.userData.shared = true;
 const PANE_LIGHT = new MeshBasicMaterial({ color: new Color(0xff9a3a).multiplyScalar(1.7) });
 
+let warmed = false;
+/** A lit window at no size, drawn once in the first room of a visit: its shader is ready before the first moonlit heir (#804). */
+function warmUp(): Mesh {
+	const mesh = new Mesh(PANE, PANE_LIGHT);
+	mesh.scale.setScalar(0);
+	mesh.frustumCulled = false;
+	mesh.userData.noCutaway = true;
+	mesh.onAfterRender = () => {
+		warmed = true;
+		mesh.visible = false;
+	};
+	return mesh;
+}
+
 export interface RoomLights {
 	/** Lantern posts and campfire flames: only to look at, with no colliders. */
 	group: Group;
@@ -67,6 +81,7 @@ export function lightRoom(def: RoomDef, state: RoomStateDef, built?: Object3D, g
 	const flames: Mesh[] = [];
 	const windows: { glass: Mesh; wall: Mesh }[] = [];
 	const pools: Mesh[] = [];
+	if (!warmed) group.add(warmUp());
 
 	const posts = def.id === START_ROOM && nextProject(given)?.id !== 'house' ? PATH_POSTS : [];
 	const dark = posts.length - projectStep(given, 'lamps');
